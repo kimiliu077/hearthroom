@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: commonroom
+      POSTGRES_PASSWORD: commonroom
+      POSTGRES_DB: commonroom
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U commonroom"], interval: 5s, timeout: 3s, retries: 10}
+  api:
+    build: {context: ., dockerfile: services/api/Dockerfile}
+    env_file: .env
+    depends_on: {db: {condition: service_healthy}}
+    ports: ["8000:8000"]
+  web:
+    build: {context: ., dockerfile: apps/web/Dockerfile}
+    environment: {NEXT_PUBLIC_API_URL: "http://localhost:8000"}
+    depends_on: [api]
+    ports: ["3000:3000"]
+volumes: {postgres_data: {}}

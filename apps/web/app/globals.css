@@ -1,0 +1,2 @@
+@import "tailwindcss";
+:root{color-scheme:dark;--bg:#0b0e14;--panel:#121722;--line:#252c3a;--muted:#8d99ad;--accent:#8b7cf6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf0f7;font-family:Inter,ui-sans-serif,system-ui}button,input,textarea{font:inherit}button{cursor:pointer}.scroll{scrollbar-width:thin;scrollbar-color:#30394b transparent}@media(max-width:850px){.layout{grid-template-columns:72px 1fr!important}.context{display:none}.brand span,.nav-label{display:none}}

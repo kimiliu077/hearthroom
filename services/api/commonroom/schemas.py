@@ -1,0 +1,16 @@
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field
+class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=10,max_length=128)
+class Login(BaseModel): email:EmailStr; password:str
+class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
+class InviteIn(BaseModel): email:EmailStr
+class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None
+class AttachAgent(BaseModel): agent_id:str; can_read_group_memory:bool=True
+class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None
+class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None
+class MemoryPatch(BaseModel): content:str|None=None; validity:str|None=None; permissions:dict|None=None
+class DecisionIn(BaseModel): title:str; description:str; approval_policy:str="all_humans"; source_message_ids:list[str]=[]
+class ApprovalIn(BaseModel): approved:bool=True
+class SupersedeIn(BaseModel): replacement_title:str; replacement_description:str
+class ActionIn(BaseModel): title:str; owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
+class ActionPatch(BaseModel): status:str
