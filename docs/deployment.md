@@ -64,6 +64,10 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
 ```
 
+The API container runs `alembic upgrade head` before starting Uvicorn. If a
+future release adds a migration, redeploying the API image applies it before
+the health check can pass.
+
 Caddy obtains and renews public HTTPS certificates after ports 80 and 443 are reachable and both DNS records resolve to the server.
 
 Check the API:
