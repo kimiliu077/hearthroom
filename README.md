@@ -6,7 +6,7 @@ CommonRoom is a human-first collaboration room where multiple people and explici
 
 - Email/password authentication with Argon2, signed sessions, and global session revocation.
 - Persistent multi-human groups, membership removal, messages, authenticated WebSockets, and reconnection probes.
-- First-class mock, OpenAI, and Gemini agents; encrypted provider keys; explicit `@mention` invocation; four-agent fan-out cap and per-agent run lock.
+- First-class mock, Ollama, OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted agents; encrypted user provider keys; explicit `@mention` invocation; four-agent fan-out cap and per-agent run lock.
 - Personal, group, and agent-private memory with provenance fields, versioning, validity, expiry, revocation, idempotency, and server-side authorization.
 - Proposed/discussing/approved/superseded decisions with human-only approvals, durable history, and linked action items.
 - Responsive three-column web UI with room creation, invitations, agent setup, message search/reply/edit/delete, `@mention` autocomplete, streaming run cards, stop/retry controls, and deterministic no-cost demo agents.
@@ -38,7 +38,11 @@ Open http://localhost:3000. Register, then choose **Try interactive demo** to cr
 
 Register Alice and Bob in separate browser profiles. Alice chooses **Try interactive demo**, clicks **Invite**, and enters Bob's registered email. Both people can now post; `@Planner propose an option` and `@Critic review it` yield deterministic agent messages. The right panel directly supports creating/revoking group memory, proposing/approving/replacing decisions, and creating/updating action items. Alice can also add a real or mock agent from the People tab.
 
-Provider agents use `POST /agents` with `provider` set to `openai` or `gemini`, the provider's official model ID, and an API key. Keys are encrypted at rest and never returned intentionally; a ChatGPT or Gemini consumer subscription does not imply API credit. Authorized group context is transmitted to that provider only when a user explicitly mentions the agent.
+Cloud-provider agents use `POST /agents` with `provider` set to `openai`, `gemini`, or `anthropic`, the provider's official model ID, and an API key. Keys are encrypted at rest and never returned intentionally; consumer chatbot subscriptions generally do not imply API credit. Authorized group context is transmitted to that provider only when a user explicitly mentions the agent.
+
+For no per-token provider bill, install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and choose **Ollama (free, on this computer)** when adding an agent. Set `OLLAMA_BASE_URL` if Ollama is not at `http://127.0.0.1:11434`. Cloud choices support OpenAI, Gemini, and Anthropic user API keys. `OPENAI_COMPATIBLE_BASE_URL` enables a deployment-wide compatible endpoint while each user supplies their own key.
+
+Future hosted deployments can set `HOSTED_MODEL_BASE_URL` and `HOSTED_MODEL_API_KEY` to expose **CommonRoom hosted model**. The operator credential remains server-side and users never receive it. The operator is responsible for quotas, abuse controls, capacity, privacy disclosures, and inference costs; the option is rejected unless configured.
 
 ## Verification
 

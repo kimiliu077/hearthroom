@@ -82,7 +82,8 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    if x.provider not in {"mock","openai","gemini"}: raise HTTPException(422,"Unsupported provider")
+    if x.provider not in {"mock","openai","gemini","anthropic","ollama","openai_compatible","commonroom_hosted"}: raise HTTPException(422,"Unsupported provider")
+    if x.provider=="commonroom_hosted" and not settings.hosted_model_base_url: raise HTTPException(503,"CommonRoom-hosted models are not enabled on this server")
     a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return agent_out(a)
 @app.get("/agents")
 def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return [agent_out(a) for a in db.query(Agent).filter_by(owner_id=u.id).order_by(Agent.name).all()]
@@ -150,7 +151,7 @@ async def run_agent(gid,aid,mid,requester):
             memories=GroupState(db).visible_to_agent(aid,gid)
             msgs=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(20).all()[::-1]
             api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
-            text=await get_adapter(a.provider).generate(agent=a,messages=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs],memories=memories,api_key=api_key)
+            text=await get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=a,messages=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs],memories=memories,api_key=api_key)
             assembled=""
             for word in text.split(" "):
                 assembled+=(" " if assembled else "")+word

@@ -995,6 +995,17 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
   );
 }
 function AgentDialog({ token, gid, close, done, fail }: any) {
+  const [provider, setProvider] = useState("mock");
+  const defaults: Record<string, string> = {
+    mock: "deterministic",
+    ollama: "qwen3:4b",
+    openai: "gpt-5-mini",
+    gemini: "gemini-2.5-flash",
+    anthropic: "claude-sonnet-4-5",
+    openai_compatible: "default",
+    commonroom_hosted: "default",
+  };
+  const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
   return (
     <Modal title="Add an AI agent" close={close}>
       <form
@@ -1002,12 +1013,12 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           try {
-            const provider = String(f.get("provider"));
+            const selectedProvider = String(f.get("provider"));
             const a = await call("/agents", token, {
               method: "POST",
               body: JSON.stringify({
                 name: f.get("name"),
-                provider,
+                provider: selectedProvider,
                 model: f.get("model"),
                 role_description: f.get("role"),
                 api_key: f.get("api_key") || null,
@@ -1039,14 +1050,19 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           className="field mt-2"
           required
         />
-        <select name="provider" className="field mt-2">
+        <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-2">
           <option value="mock">Mock (free demo)</option>
+          <option value="ollama">Ollama (free, on this computer)</option>
           <option value="openai">OpenAI API</option>
           <option value="gemini">Google Gemini API</option>
+          <option value="anthropic">Anthropic Claude API</option>
+          <option value="openai_compatible">OpenAI-compatible server</option>
+          <option value="commonroom_hosted">CommonRoom hosted model (when enabled)</option>
         </select>
         <input
+          key={provider}
           name="model"
-          defaultValue="deterministic"
+          defaultValue={defaults[provider]}
           placeholder="Official model ID"
           className="field mt-2"
           required
@@ -1054,7 +1070,8 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <input
           name="api_key"
           type="password"
-          placeholder="API key (not needed for mock)"
+          placeholder={needsKey ? "Provider API key" : "No API key required"}
+          disabled={!needsKey}
           className="field mt-2"
         />
         <label className="mt-3 flex gap-2 text-sm">
@@ -1062,8 +1079,11 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           group memory
         </label>
         <p className="text-xs text-amber-300">
-          When invoked, recent room messages and authorized memory may be sent
-          to the selected external provider.
+          {provider === "ollama" || provider === "mock"
+            ? "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host."
+            : provider === "commonroom_hosted"
+              ? "The deployment operator pays for and controls this model service; availability and limits are server-defined."
+              : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider."}
         </p>
         <button className="small-primary">Create and attach</button>
       </form>

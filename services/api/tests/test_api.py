@@ -94,6 +94,14 @@ def test_provider_failure_is_safe(client):
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Cloud","provider":"openai","model":"gpt-x"}).json();client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
     r=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Cloud hello"}); assert r.status_code==201
 
+def test_free_and_cloud_provider_options(client):
+    a=reg(client,"providers@example.com","Providers")
+    for provider,model in (("ollama","qwen3:4b"),("anthropic","claude-test"),("openai_compatible","local-model")):
+        response=client.post("/agents",headers=auth(a),json={"name":provider,"provider":provider,"model":model})
+        assert response.status_code==201 and response.json()["provider"]==provider
+    hosted=client.post("/agents",headers=auth(a),json={"name":"Hosted","provider":"commonroom_hosted","model":"default"})
+    assert hosted.status_code==503
+
 def test_multiple_humans_multiple_agents(client):
     a,b,g=setup_group(client)
     for name in ("Alpha","Beta"):
