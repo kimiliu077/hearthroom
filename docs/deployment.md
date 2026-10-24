@@ -28,6 +28,10 @@ sudo ufw enable
 
 Do not expose PostgreSQL, the API port, the web port, or Ollama directly. Caddy is the only public application entry point.
 
+Uploaded photos and files are stored in the persistent Compose `uploads_data`
+volume. Back up that volume alongside PostgreSQL; database dumps do not contain
+attachment contents.
+
 ## 3. Install Docker and fetch the app
 
 Install Docker Engine and the Compose plugin using Docker's official Ubuntu instructions, then:

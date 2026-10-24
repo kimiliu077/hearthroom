@@ -2,7 +2,7 @@
 
 ## Assets and boundaries
 
-Private messages, personal/group memory, identity, decisions, and provider credentials are sensitive. The API—not the UI—is the authorization boundary. External AI providers are separate processors: explicit agent invocation can transmit recent room messages plus memory that agent is currently allowed to read.
+Private messages, personal/group memory, identity, decisions, provider credentials, and attachments are sensitive. The API—not the UI—is the authorization boundary. External AI providers are separate processors: explicit agent invocation can transmit recent room messages plus memory that agent is currently allowed to read. Private messages and attachments are checked against their participants or room membership before access.
 
 ## Implemented controls
 
@@ -19,4 +19,4 @@ Tests cover private/cross-group leakage, removed-member/session revocation, unau
 
 ## Remaining risks
 
-The in-memory limiter/locks and WebSocket hub are single-process. JWTs remain usable until expiry unless token version is checked (it is checked here); already transmitted provider data cannot be recalled. The MVP lacks MFA, password reset, email verification, per-IP durable rate limiting, CSRF-safe cookie sessions, KMS-backed key rotation, attachment malware scanning, and formal penetration testing. Full transcripts sent to providers may contain content beyond structured memory; deployments must obtain participant consent and configure retention. Do not expose the demo defaults publicly.
+The in-memory limiter/locks and WebSocket hub are single-process. JWTs remain usable until expiry unless token version is checked (it is checked here); already transmitted provider data cannot be recalled. The MVP lacks MFA, password reset, email verification, per-IP durable rate limiting, CSRF-safe cookie sessions, KMS-backed key rotation, attachment malware scanning, and formal penetration testing. Uploads have a size/type guard but are not malware-scanned; deployments should add an antivirus quarantine step before accepting untrusted public uploads. Full transcripts sent to providers may contain content beyond structured memory; deployments must obtain participant consent and configure retention. Do not expose the demo defaults publicly.

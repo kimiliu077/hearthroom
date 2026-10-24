@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     openai_compatible_base_url: str = ""
     hosted_model_base_url: str = ""
     hosted_model_api_key: str | None = None
+    uploads_dir: str = "./uploads"
+    max_upload_bytes: int = 10_000_000
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")

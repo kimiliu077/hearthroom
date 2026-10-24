@@ -49,6 +49,9 @@ export default function Home() {
     Record<string, { status: string; content: string; error?: string; startedAt?: number }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
+  const [directTarget, setDirectTarget] = useState<Obj | null>(null);
+  const [attachment, setAttachment] = useState<Obj | null>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const messageScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -145,6 +148,8 @@ export default function Home() {
         );
       if (v.type === "message" && document.visibilityState === "visible")
         void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
+      if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted")
+        new Notification("New room message", { body: v.data.content.slice(0, 120), tag: `commonroom-${gid}` });
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
       if (v.type === "message.deleted")
@@ -185,7 +190,7 @@ export default function Home() {
         "Realtime connection interrupted. Messages still work; reconnecting when the room reloads.",
       );
     return () => ws.close();
-  }, [gid, token]);
+  }, [gid, token, me]);
   function fail(e: any) {
     setError(e instanceof Error ? e.message : String(e));
   }
@@ -250,6 +255,7 @@ export default function Home() {
           body: JSON.stringify({
             content,
             client_request_id: crypto.randomUUID(),
+            attachment_id: attachment?.id || null,
           }),
         });
         setMessages((old) =>
@@ -260,11 +266,31 @@ export default function Home() {
       }
       setText("");
       setReply(null);
+      setAttachment(null);
     } catch (e) {
       fail(e);
     } finally {
       setBusy(false);
     }
+  }
+  async function uploadAttachment(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("group_id", gid);
+    const response = await fetch(`${API}/attachments`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+    if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
+    setAttachment(await response.json());
+  }
+  async function requestNotifications() {
+    if (!("Notification" in window)) return setError("This browser does not support notifications.");
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") setError("Notifications are blocked. Enable them in browser settings.");
+  }
+  async function downloadAttachment(id: string, name: string) {
+    const response = await fetch(`${API}/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) return fail(new Error("Unable to download attachment"));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
   }
   async function createGroup(name?: string) {
     const value = name || prompt("Room name");
@@ -401,6 +427,12 @@ export default function Home() {
                 >
                   Room info
                 </button>
+                <button
+                  onClick={() => void requestNotifications()}
+                  className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
+                >
+                  Notify me
+                </button>
               </div>
             </header>
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
@@ -439,6 +471,7 @@ export default function Home() {
                       }).catch(fail);
                     }
                   }}
+                  onDownload={downloadAttachment}
                 />
               ))}
               {Object.entries(runs).map(([aid, r]) => (
@@ -488,6 +521,12 @@ export default function Home() {
                 </button>
               </div>
             )}
+            {attachment && (
+              <div className="mx-4 mt-2 flex items-center justify-between rounded-xl border border-[#30394b] bg-[#191f2c] px-3 py-2 text-xs">
+                <span>📎 {attachment.name}</span>
+                <button onClick={() => setAttachment(null)} className="text-red-300">Remove</button>
+              </div>
+            )}
             <form
               onSubmit={send}
               className="relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -523,6 +562,8 @@ export default function Home() {
                 rows={2}
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
+              <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
+              <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title="Attach a photo or file">📎</button>
               <button
                 type="button"
                 onClick={() => void send(undefined, composer.current?.value)}
@@ -546,6 +587,7 @@ export default function Home() {
           refresh={refresh}
           fail={fail}
           onAddAgent={() => setDialog("agent")}
+          onMessage={setDirectTarget}
         />
       )}{" "}
       {dialog === "invite" && (
@@ -566,6 +608,9 @@ export default function Home() {
           fail={fail}
         />
       )}{" "}
+      {directTarget && (
+        <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} />
+      )}
     </main>
   );
 }
@@ -649,7 +694,7 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) {
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -682,6 +727,11 @@ function Message({ m, mine, name, onReply, onEdit, onDelete }: any) {
         <div className="prose prose-invert max-w-none text-sm leading-6">
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
+        {m.attachment && (
+          <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">
+            📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB
+          </button>
+        )}
       </div>
     </article>
   );
@@ -720,6 +770,7 @@ function ContextPanel({
   refresh,
   fail,
   onAddAgent,
+  onMessage,
 }: any) {
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
@@ -743,6 +794,8 @@ function ContextPanel({
             refresh={refresh}
             fail={fail}
             onAddAgent={onAddAgent}
+            me={me}
+            onMessage={onMessage}
           />
         )}{" "}
         {active === "memory" && (
@@ -788,12 +841,15 @@ function ContextPanel({
     </aside>
   );
 }
-function People({ ctx, token, gid, refresh, onAddAgent }: any) {
+function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
   return (
     <>
       <PanelTitle title="People" />
       {ctx.members.map((x: Obj) => (
-        <Chip key={x.id} label={`● ${x.display_name}`} />
+        <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
+          <Chip label={`● ${x.display_name}`} />
+          {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">Message</button>}
+        </div>
       ))}
       <PanelTitle title="AI agents" action="Add" onClick={onAddAgent} />
       {ctx.agents.map((a: Obj) => (
@@ -1196,6 +1252,49 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
     </Modal>
   );
 }
+function DirectDialog({ token, me, target, close, fail }: any) {
+  const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
+  const load = async (id: string) => setMessages(await call(`/direct-threads/${id}/messages`, token));
+  useEffect(() => {
+    let active = true;
+    call("/direct-threads", token, { method: "GET" }).then(async (threads) => {
+      const existing = threads.find((x: Obj) => x.other_user.id === target.id);
+      const current = existing || await call("/direct-threads", token, { method: "POST", body: JSON.stringify({ user_id: target.id }) });
+      if (active) { setThread(current); await load(current.id); }
+    }).catch(fail);
+    return () => { active = false; };
+  }, [token, target.id]);
+  useEffect(() => {
+    if (!thread) return;
+    const interval = window.setInterval(() => void load(thread.id).catch(fail), 2500);
+    return () => window.clearInterval(interval);
+  }, [thread?.id]);
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (!thread || !text.trim()) return;
+    setBusy(true);
+    try {
+      const message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify({ content: text.trim(), client_request_id: crypto.randomUUID() }) });
+      setMessages((old) => [...old, message]); setText("");
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
+        <div className="mb-3 flex justify-between"><b>Private chat with {target.display_name}</b><button onClick={close}>×</button></div>
+        <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}>{m.content}</div>)}
+          {!messages.length && <p className="text-sm text-[#8d99ad]">Start a private conversation.</p>}
+        </div>
+        <form onSubmit={send} className="mt-3 flex gap-2">
+          <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder="Write a private message" required />
+          <button disabled={busy} className="small-primary mt-0">Send</button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 function AgentDialog({ token, gid, close, done, fail }: any) {
   const [provider, setProvider] = useState("mock");
   const defaults: Record<string, string> = {

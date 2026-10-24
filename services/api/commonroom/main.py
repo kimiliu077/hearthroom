@@ -1,8 +1,10 @@
-import asyncio, re
+import asyncio, re, os
 from datetime import datetime, timezone
 from collections import defaultdict
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request
+from pathlib import Path
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from .config import settings
@@ -39,6 +41,20 @@ def poll_out(db,poll,user_id):
     votes=db.query(PollVote).filter_by(poll_id=poll.id).all()
     mine={vote.option_id for vote in votes if vote.user_id==user_id}
     return {**out(poll),"options":[{**out(option),"votes":sum(v.option_id==option.id for v in votes),"selected":option.id in mine} for option in options],"total_voters":len({vote.user_id for vote in votes}),"selected_option_ids":sorted(mine)}
+def attachment_out(a): return {"id":a.id,"name":a.original_name,"content_type":a.content_type,"size":a.size}
+def message_out(db,m):
+    d=out(m)
+    if m.attachment_id:
+        a=db.get(Attachment,m.attachment_id)
+        if a: d["attachment"]=attachment_out(a)
+    return d
+def thread_member(t,user_id):
+    if user_id not in {t.user_a_id,t.user_b_id}: raise HTTPException(403,"Direct thread access denied")
+def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
+    if not attachment_id: return None
+    a=db.get(Attachment,attachment_id)
+    if not a or a.uploaded_by!=user_id or a.group_id!=group_id or a.thread_id!=thread_id: raise HTTPException(422,"Attachment is not valid for this conversation")
+    return a
 
 @app.get("/health")
 def health(): return {"status":"ok"}
@@ -105,6 +121,81 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
     else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
     db.commit(); return {"ok":True}
 
+@app.post("/attachments",status_code=201)
+async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(None),thread_id:str|None=Form(None),u:User=Depends(current_user),db:Session=Depends(get_db)):
+    if bool(group_id)==bool(thread_id): raise HTTPException(422,"Choose a group or direct thread")
+    if group_id: require_member(db,u.id,group_id)
+    else:
+        thread=db.get(DirectThread,thread_id)
+        if not thread: raise HTTPException(404,"Direct thread not found")
+        thread_member(thread,u.id)
+    content_type=file.content_type or "application/octet-stream"
+    if content_type in {"text/html","application/javascript","application/x-sh","application/x-msdownload"}: raise HTTPException(415,"This file type is not allowed")
+    original=os.path.basename(file.filename or "attachment")[:240]
+    stored=f"{uid()}-{original}"
+    root=Path(settings.uploads_dir); root.mkdir(parents=True,exist_ok=True); destination=root/stored
+    size=0
+    try:
+        with destination.open("wb") as handle:
+            while chunk:=await file.read(1024*1024):
+                size+=len(chunk)
+                if size>settings.max_upload_bytes:
+                    raise HTTPException(413,"Attachment is too large")
+                handle.write(chunk)
+    except Exception:
+        destination.unlink(missing_ok=True); raise
+    a=Attachment(original_name=original,stored_name=stored,content_type=content_type,size=size,uploaded_by=u.id,group_id=group_id,thread_id=thread_id); db.add(a); db.commit(); return attachment_out(a)
+
+@app.get("/attachments/{aid}")
+def download_attachment(aid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    a=db.get(Attachment,aid)
+    if not a: raise HTTPException(404,"Attachment not found")
+    if a.group_id: require_member(db,u.id,a.group_id)
+    elif a.thread_id:
+        thread=db.get(DirectThread,a.thread_id)
+        if not thread: raise HTTPException(404,"Attachment not found")
+        thread_member(thread,u.id)
+    path=Path(settings.uploads_dir)/a.stored_name
+    if not path.is_file(): raise HTTPException(404,"Attachment file not found")
+    return FileResponse(path,media_type=a.content_type,filename=a.original_name)
+
+@app.get("/direct-threads")
+def direct_threads(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    threads=db.query(DirectThread).filter((DirectThread.user_a_id==u.id)|(DirectThread.user_b_id==u.id)).order_by(DirectThread.created_at.desc()).all()
+    result=[]
+    for thread in threads:
+        other_id=thread.user_b_id if thread.user_a_id==u.id else thread.user_a_id
+        other=db.get(User,other_id); last=db.query(DirectMessage).filter_by(thread_id=thread.id).order_by(DirectMessage.created_at.desc()).first()
+        result.append({"id":thread.id,"other_user":{"id":other.id,"display_name":other.display_name},"last_message":message_out(db,last) if last else None})
+    return result
+
+@app.post("/direct-threads",status_code=201)
+def create_direct_thread(x:DirectThreadIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    if x.user_id==u.id: raise HTTPException(422,"Cannot message yourself")
+    target=db.get(User,x.user_id)
+    if not target: raise HTTPException(404,"User not found")
+    existing=db.query(DirectThread).filter(((DirectThread.user_a_id==u.id)&(DirectThread.user_b_id==target.id))|((DirectThread.user_a_id==target.id)&(DirectThread.user_b_id==u.id))).first()
+    if existing: return {"id":existing.id,"other_user":{"id":target.id,"display_name":target.display_name}}
+    thread=DirectThread(user_a_id=u.id,user_b_id=target.id); db.add(thread); db.commit(); return {"id":thread.id,"other_user":{"id":target.id,"display_name":target.display_name}}
+
+@app.get("/direct-threads/{tid}/messages")
+def direct_messages(tid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    thread=db.get(DirectThread,tid)
+    if not thread: raise HTTPException(404,"Direct thread not found")
+    thread_member(thread,u.id)
+    return [message_out(db,m) for m in db.query(DirectMessage).filter_by(thread_id=tid).order_by(DirectMessage.created_at).limit(500).all()]
+
+@app.post("/direct-threads/{tid}/messages",status_code=201)
+def send_direct_message(tid:str,x:DirectMessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    thread=db.get(DirectThread,tid)
+    if not thread: raise HTTPException(404,"Direct thread not found")
+    thread_member(thread,u.id)
+    if x.client_request_id:
+        old=db.query(DirectMessage).filter_by(thread_id=tid,sender_id=u.id,client_request_id=x.client_request_id).first()
+        if old: return message_out(db,old)
+    attachable(db,x.attachment_id,u.id,thread_id=tid)
+    m=DirectMessage(thread_id=tid,sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m); db.commit(); return message_out(db,m)
+
 @app.post("/groups/{gid}/polls",status_code=201)
 def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
@@ -170,12 +261,12 @@ def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)
 def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
     if q:query=query.filter(Message.content.ilike(f"%{q[:200]}%"))
-    return [out(x) for x in query.order_by(Message.created_at).limit(500).all()]
+    return [message_out(db,x) for x in query.order_by(Message.created_at).limit(500).all()]
 @app.patch("/groups/{gid}/messages/{mid}")
 async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Editable message not found")
-    m.content=x.content; db.commit(); payload=out(m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
+    m.content=x.content; db.commit(); payload=message_out(db,m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
 @app.delete("/groups/{gid}/messages/{mid}")
 async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)
@@ -186,15 +277,16 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     require_member(db,u.id,gid)
     if x.client_request_id:
         old=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()
-        if old:return out(old)
-    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,client_request_id=x.client_request_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":out(m)})
+        if old:return message_out(db,old)
+    attachable(db,x.attachment_id,u.id,group_id=gid)
+    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     selected=[a for a in agents if a.name.lower() in {n.lower() for n in names}][:4]
     for a in selected:
         key=f"{gid}:{a.id}"
         if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id))
-    return out(m)
+    return message_out(db,m)
 async def run_agent(gid,aid,mid,requester):
     key=f"{gid}:{aid}"
     await hub.emit(gid,{"type":"agent.started","agent_id":aid})
@@ -210,7 +302,7 @@ async def run_agent(gid,aid,mid,requester):
                 assembled+=(" " if assembled else "")+word
                 await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":assembled})
                 await asyncio.sleep(.001)
-            reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=out(reply)
+            reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=message_out(db,reply)
         await hub.emit(gid,{"type":"message","data":payload})
     except asyncio.CancelledError:
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})

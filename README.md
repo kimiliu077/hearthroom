@@ -36,6 +36,8 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
 - **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
+- **Private chats and sharing** — message a family member privately, or attach a photo/file to a room message.
+- **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
@@ -57,6 +59,8 @@ The fastest path is deliberately no-cost:
 5. Open **Remember**, **Plans**, **Next**, or **Vote** in the room panel.
 
 The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item. The web app also includes a mobile-friendly PWA manifest for adding the room to a phone home screen.
+
+Attachments are limited by `MAX_UPLOAD_BYTES` (10 MB by default) and are stored in the persistent `uploads_data` volume in Compose deployments.
 
 ## Quick start
 

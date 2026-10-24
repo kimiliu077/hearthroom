@@ -6,7 +6,7 @@ Authentication, group membership/invitations, persistent realtime chat with poll
 
 ## Next priorities
 
-1. Direct messages, unread state, notifications, attachments, and richer reply threads.
+1. Richer private-chat threads, attachment previews/quarantine scanning, and transactional notifications.
 2. Provider-native streaming and cancellable HTTP requests with visible, durable usage budgets.
 3. PostgreSQL FTS ranking, conflict-resolution UX, credential rotation, and multi-instance WebSocket fan-out.
 

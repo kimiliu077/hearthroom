@@ -7,7 +7,7 @@ class InviteIn(BaseModel): email:EmailStr
 class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None
 class AgentPatch(BaseModel): name:str|None=None; role_description:str|None=None; system_instructions:str|None=None; max_output_tokens:int|None=None; temperature:float|None=None; api_key:str|None=None
 class AttachAgent(BaseModel): agent_id:str; can_read_group_memory:bool=True
-class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None
+class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
 class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None
 class MemoryPatch(BaseModel): content:str|None=None; validity:str|None=None; permissions:dict|None=None
@@ -18,3 +18,5 @@ class ActionIn(BaseModel): title:str; owner_id:str|None=None; due_at:datetime|No
 class ActionPatch(BaseModel): status:str
 class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); options:list[str]=Field(min_length=2,max_length=10); allow_multiple:bool=False
 class PollVoteIn(BaseModel): option_ids:list[str]=Field(min_length=1,max_length=10)
+class DirectThreadIn(BaseModel): user_id:str
+class DirectMessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); attachment_id:str|None=None; client_request_id:str|None=None

@@ -26,6 +26,22 @@ def test_room_unread_count_and_mark_read(client):
     listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
     assert listed["unread_count"]==1
 
+def test_direct_messages_and_group_attachments_are_private(client):
+    a,b,g=setup_group(client)
+    thread=client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]}).json()
+    assert client.get(f"/direct-threads/{thread['id']}/messages",headers=auth(b)).status_code==200
+    sent=client.post(f"/direct-threads/{thread['id']}/messages",headers=auth(a),json={"content":"Just between us","client_request_id":"dm-1"}).json()
+    assert sent["content"]=="Just between us"
+    assert client.get(f"/direct-threads/{thread['id']}/messages",headers=auth(b)).json()[0]["id"]==sent["id"]
+    outsider=reg(client,"attachment-outsider@example.com","Outsider")
+    uploaded=client.post("/attachments",headers=auth(a),data={"group_id":g["id"]},files={"file":("note.txt",b"hello family","text/plain")})
+    assert uploaded.status_code==201,uploaded.text
+    attachment=uploaded.json()
+    message=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"See this note","attachment_id":attachment["id"]}).json()
+    assert message["attachment"]["name"]=="note.txt"
+    assert client.get(f"/attachments/{attachment['id']}",headers=auth(b)).content==b"hello family"
+    assert client.get(f"/attachments/{attachment['id']}",headers=auth(outsider)).status_code==403
+
 def test_private_memory_not_visible_to_other_user(client):
     a,b,g=setup_group(client)
     m=client.post("/memories",headers=auth(a),json={"content":"Alice secret","visibility":"personal"}); assert m.status_code==201
