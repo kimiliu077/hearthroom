@@ -48,7 +48,7 @@ export default function Home() {
     Record<string, { status: string; content: string; error?: string }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const messageScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const t = localStorage.getItem("cr_token") || "",
@@ -94,7 +94,8 @@ export default function Home() {
     return () => window.clearInterval(interval);
   }, [gid, token, search]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
+    const area = messageScroll.current;
+    if (area) area.scrollTo({ top: area.scrollHeight, behavior: "smooth" });
   }, [messages, runs]);
   useEffect(() => {
     if (!gid) return;
@@ -267,7 +268,7 @@ export default function Home() {
     );
   return (
     <main
-      className={`layout grid h-screen ${showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : "grid-cols-[250px_minmax(360px,1fr)]"} overflow-hidden`}
+      className={`layout grid h-dvh max-h-dvh ${showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : "grid-cols-[250px_minmax(360px,1fr)]"} overflow-hidden`}
     >
       <aside className="relative border-r border-[#252c3a] bg-[#0e121b] p-3">
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
@@ -306,7 +307,7 @@ export default function Home() {
           </button>
         </div>
       </aside>
-      <section className="flex min-w-0 flex-col">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         {!gid ? (
           <Welcome onDemo={bootstrap} onCreate={() => createGroup()} />
         ) : (
@@ -340,7 +341,7 @@ export default function Home() {
                 </button>
               </div>
             </header>
-            <div className="scroll flex-1 overflow-y-auto p-5">
+            <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -398,7 +399,6 @@ export default function Home() {
                   }
                 />
               ))}
-              <div ref={bottom} />
             </div>
             {error && (
               <div className="mx-4 rounded-lg border border-red-900 bg-red-950/50 p-2 text-sm text-red-300">
@@ -660,7 +660,7 @@ function ContextPanel({
   onAddAgent,
 }: any) {
   return (
-    <aside className="context scroll overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
+    <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
       <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
         {(["people", "memory", "decisions", "actions"] as Panel[]).map((x) => (
           <button
