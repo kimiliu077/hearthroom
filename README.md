@@ -1,8 +1,8 @@
 # CommonRoom
 
-### A shared room for people, AI agents, memory, decisions, and follow-through.
+### A shared room for friends, family, helpful AI, memories, plans, and follow-through.
 
-CommonRoom is a human-first collaboration workspace where people and explicitly invoked AI agents work from the same durable context. Conversations stay connected to permission-aware memory, decisions, and action items—so the useful part of a discussion does not disappear in a chat transcript.
+CommonRoom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
 
 <p align="center">
   <img src="docs/assets/commonroom-demo.png" alt="CommonRoom demo room with Planner and Critic agents" width="100%">
@@ -27,14 +27,15 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 
 | Conversation | Context | Follow-through |
 | --- | --- | --- |
-| Human messages, replies, edits, search, and real-time updates | Shared memory with explicit visibility and revocation | Decisions with human approval and linked action items |
+| Human messages, replies, edits, search, and real-time updates | Shared memory with explicit visibility and revocation | Plans with group confirmation and linked next steps |
 | Explicit `@mention` agent invocation | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
 
 ## What it does
 
-- **Human-first AI collaboration** — agents respond only when explicitly mentioned; no autonomous recursive turns.
+- **Human-first shared rooms** — friends and family talk naturally, while agents respond only when explicitly invited.
+- **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
-- **Decisions that become action** — propose, discuss, approve, supersede, and track the resulting work.
+- **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
 - **A compact context surface** — people, agent access, memory, decisions, and action items live beside the conversation.
@@ -51,7 +52,7 @@ The fastest path is deliberately no-cost:
 2. Register a user.
 3. Choose **Try interactive demo**.
 4. Send `@Planner propose three next steps`.
-5. Open **Memory**, **Decisions**, or **Actions** in the context panel.
+5. Open **Remember**, **Plans**, or **Next** in the room panel.
 
 The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item.
 

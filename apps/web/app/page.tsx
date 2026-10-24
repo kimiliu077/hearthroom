@@ -354,7 +354,7 @@ export default function Home() {
                 <b>{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} people · {ctx.agents?.length || 0}{" "}
-                  agents
+                  helpers
                 </p>
               </div>
               <div className="flex gap-2">
@@ -368,13 +368,13 @@ export default function Home() {
                   onClick={() => setDialog("invite")}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  Invite
+                  Invite people
                 </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  Context
+                  Room info
                 </button>
               </div>
             </header>
@@ -388,7 +388,7 @@ export default function Home() {
                   text={
                     search
                       ? "Try a different search."
-                      : "Mention an agent with @, or send a message to your collaborators."
+                      : "Share an idea, ask for help, or mention an AI helper with @."
                   }
                 />
               )}{" "}
@@ -494,7 +494,7 @@ export default function Home() {
                     void send(undefined, e.currentTarget.value);
                   }
                 }}
-                placeholder="Message the room · type @ to invoke an agent"
+                placeholder="Share a thought · type @ to ask a helper"
                 rows={2}
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
@@ -554,7 +554,7 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
       >
         <div className="text-3xl font-bold">CommonRoom</div>
         <p className="text-[#8d99ad]">
-          People and AI, with shared state you control.
+          A shared space for friends, family, and helpful AI.
         </p>
         {registering && (
           <input
@@ -601,17 +601,17 @@ function Welcome({ onDemo, onCreate }: any) {
     <div className="grid h-full place-items-center p-8">
       <div className="max-w-xl text-center">
         <div className="text-5xl">✨</div>
-        <h1 className="mt-4 text-3xl font-bold">Start collaborating</h1>
+        <h1 className="mt-4 text-3xl font-bold">Make plans together</h1>
         <p className="text-[#8d99ad]">
-          Create a room for your team, or launch a ready-made workspace with two
-          safe demo agents, shared memory, a decision, and an action item.
+          Create a room for people you care about, or try a ready-made room with
+          helpful AI, shared memories, a plan, and a next step.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <button
             onClick={onDemo}
             className="rounded-xl bg-[#8b7cf6] px-5 py-3 font-semibold"
           >
-            Try interactive demo
+            Try a shared plan
           </button>
           <button
             onClick={onCreate}
@@ -705,7 +705,7 @@ function ContextPanel({
             onClick={() => setActive(x)}
             className={`flex-1 rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
-            {x}
+            {{ people: "People", memory: "Remember", decisions: "Plans", actions: "Next" }[x]}
           </button>
         ))}
       </nav>
@@ -725,6 +725,7 @@ function ContextPanel({
             ctx={ctx}
             token={token}
             gid={gid}
+            me={me}
             refresh={refresh}
             fail={fail}
           />
@@ -790,7 +791,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
   const [v, setV] = useState("");
   return (
     <>
-      <PanelTitle title="Shared memory" />
+      <PanelTitle title="Things to remember" />
       <p className="text-xs text-[#8d99ad]">
         Only authorized room agents receive these items. Revocation prevents
         future retrieval, but cannot recall data already sent externally.
@@ -818,7 +819,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
         <textarea
           value={v}
           onChange={(e) => setV(e.target.value)}
-          placeholder="Add an intentional shared fact"
+          placeholder="e.g. Mom does not eat spicy food"
           className="field min-h-20"
           required
         />
@@ -848,12 +849,12 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
     </>
   );
 }
-function DecisionPanel({ ctx, token, gid, refresh, fail }: any) {
+function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState("");
   return (
     <>
-      <PanelTitle title="Decisions" />
+      <PanelTitle title="Plans" />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -878,25 +879,30 @@ function DecisionPanel({ ctx, token, gid, refresh, fail }: any) {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Decision title"
+          placeholder="What are we planning?"
           className="field"
           required
         />
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="What is being decided?"
+          placeholder="Add details, options, or what still needs deciding"
           className="field mt-2"
           required
         />
-        <button className="small-primary">Propose</button>
+        <button className="small-primary">Create plan</button>
       </form>
       {ctx.decisions.map((d: Obj) => (
         <Card key={d.id}>
-          <b>{d.title}</b>
+          <div className="flex items-start justify-between gap-2">
+            <b>{d.title}</b>
+            <span className="rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
+              {d.confirmed_count || 0}/{d.people_count || 0} confirmed
+            </span>
+          </div>
           <p className="my-1 text-xs text-[#aab3c4]">{d.description}</p>
           <span className="rounded-full bg-[#29243f] px-2 py-1 text-[10px] text-[#b9b2ff]">
-            {d.state}
+            {d.state === "APPROVED" ? "Everyone agreed" : d.state === "SUPERSEDED" ? "Replaced" : "Still discussing"}
           </span>
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
@@ -909,7 +915,23 @@ function DecisionPanel({ ctx, token, gid, refresh, fail }: any) {
               }}
               className="ml-2 text-xs text-emerald-300"
             >
-              Approve
+              I agree
+            </button>
+          )}
+          {d.state !== "SUPERSEDED" && (
+            <button
+              onClick={async () => {
+                const title = prompt("What is the next step?");
+                if (!title) return;
+                await call(`/groups/${gid}/actions`, token, {
+                  method: "POST",
+                  body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
+                });
+                refresh();
+              }}
+              className="ml-2 text-xs text-cyan-300"
+            >
+              Add next step
             </button>
           )}
           {d.state === "APPROVED" && (
@@ -930,7 +952,7 @@ function DecisionPanel({ ctx, token, gid, refresh, fail }: any) {
               }}
               className="ml-2 text-xs text-amber-300"
             >
-              Replace
+              Change plan
             </button>
           )}
         </Card>
@@ -942,7 +964,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const [v, setV] = useState("");
   return (
     <>
-      <PanelTitle title="Action items" />
+      <PanelTitle title="Next steps" />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -962,11 +984,11 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
-          placeholder="Add an action item"
+          placeholder="What needs to happen next?"
           className="field"
           required
         />
-        <button className="small-primary">Add task</button>
+        <button className="small-primary">Add next step</button>
       </form>
       {ctx.actions.map((a: Obj) => (
         <Card key={a.id}>

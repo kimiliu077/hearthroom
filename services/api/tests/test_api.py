@@ -71,7 +71,11 @@ def test_removed_member_session_revoked(client):
 
 def test_decision_all_humans_approval_and_history(client):
     a,b,g=setup_group(client); d=client.post(f"/groups/{g['id']}/decisions",headers=auth(a),json={"title":"Monterey","description":"Travel","approval_policy":"all_humans"}).json()
+    before=client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()["decisions"][0]
+    assert before["confirmed_count"]==0 and before["people_count"]==2
     assert client.post(f"/decisions/{d['id']}/approve",headers=auth(a),json={"approved":True}).json()["state"]=="DISCUSSING"
+    during=client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()["decisions"][0]
+    assert during["confirmed_count"]==1
     assert client.post(f"/decisions/{d['id']}/approve",headers=auth(b),json={"approved":True}).json()["state"]=="APPROVED"
 
 def test_concurrent_duplicate_approval_is_safe(client):

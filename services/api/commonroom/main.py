@@ -75,7 +75,13 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
     members=db.query(User).join(Membership,Membership.user_id==User.id).filter(Membership.group_id==gid,Membership.active==True).all()
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
-    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":[out(x) for x in db.query(Decision).filter_by(group_id=gid).order_by(Decision.created_at.desc()).all()],"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()]}
+    decisions=[]
+    for decision in db.query(Decision).filter_by(group_id=gid).order_by(Decision.created_at.desc()).all():
+        item=out(decision)
+        item["confirmed_count"]=db.query(Approval).filter_by(decision_id=decision.id,approved=True).count()
+        item["people_count"]=len(members)
+        decisions.append(item)
+    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()]}
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -175,10 +181,10 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
     existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="CommonRoom Demo").first()
     if existing:return out(existing)
     g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))
-    for name,role in (("Planner","Turns discussion into a concrete plan"),("Critic","Challenges assumptions and identifies risks")):
+    for name,role in (("Planner","Turns ideas into a simple plan"),("Critic","Checks the plan for missed details and different preferences")):
         a=Agent(owner_id=u.id,name=name,provider="mock",model="deterministic",role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))
-    db.add(Memory(content="This is a safe demo workspace. Human approval is required for decisions.",owner_id=u.id,group_id=g.id,visibility="group"))
-    d=Decision(group_id=g.id,title="Run a small private beta",description="Invite a few collaborators before a broader launch.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Invite the first collaborator",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner propose next steps, then ask @Critic to review them.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
+    db.add(Memory(content="Plans should respect everyone's preferences. People make the final call.",owner_id=u.id,group_id=g.id,visibility="group"))
+    d=Decision(group_id=g.id,title="Plan a small get-together",description="Choose a day, place, and one simple next step together.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Suggest a day that works for everyone",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner help us make a simple plan, then ask @Critic what we may have missed.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
 
 @app.websocket("/ws/groups/{gid}")
 async def ws(ws:WebSocket,gid:str,token:str):
