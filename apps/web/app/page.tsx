@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 type Obj = Record<string, any>;
-type Panel = "people" | "memory" | "decisions" | "actions";
+type Panel = "people" | "memory" | "decisions" | "actions" | "polls";
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
     ...init,
@@ -34,6 +34,7 @@ export default function Home() {
     memories: [],
     decisions: [],
     actions: [],
+    polls: [],
   });
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -699,13 +700,13 @@ function ContextPanel({
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
       <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
-        {(["people", "memory", "decisions", "actions"] as Panel[]).map((x) => (
+        {(["people", "memory", "decisions", "actions", "polls"] as Panel[]).map((x) => (
           <button
             key={x}
             onClick={() => setActive(x)}
             className={`flex-1 rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
-            {{ people: "People", memory: "Remember", decisions: "Plans", actions: "Next" }[x]}
+            {{ people: "People", memory: "Remember", decisions: "Plans", actions: "Next", polls: "Vote" }[x]}
           </button>
         ))}
       </nav>
@@ -732,6 +733,15 @@ function ContextPanel({
         )}{" "}
         {active === "decisions" && (
           <DecisionPanel
+            ctx={ctx}
+            token={token}
+            gid={gid}
+            refresh={refresh}
+            fail={fail}
+          />
+        )}{" "}
+        {active === "polls" && (
+          <PollPanel
             ctx={ctx}
             token={token}
             gid={gid}
@@ -849,6 +859,94 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
     </>
   );
 }
+function PollPanel({ ctx, token, gid, refresh, fail }: any) {
+  const [question, setQuestion] = useState(""),
+    [options, setOptions] = useState(""),
+    [choices, setChoices] = useState<Record<string, string[]>>({});
+  return (
+    <>
+      <PanelTitle title="Quick votes" />
+      <p className="text-xs text-[#8d99ad]">
+        Let everyone choose a day, place, meal, or any small decision together.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const values = options.split("\n").map((x) => x.trim()).filter(Boolean);
+          try {
+            await call("/groups/" + gid + "/polls", token, {
+              method: "POST",
+              body: JSON.stringify({ question, options: values }),
+            });
+            setQuestion("");
+            setOptions("");
+            refresh();
+          } catch (e) {
+            fail(e);
+          }
+        }}
+        className="mb-4"
+      >
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="What should we choose?"
+          className="field"
+          required
+        />
+        <textarea
+          value={options}
+          onChange={(e) => setOptions(e.target.value)}
+          placeholder={"One option per line\nSaturday\nSunday"}
+          className="field mt-2 min-h-20"
+          required
+        />
+        <button className="small-primary">Start a vote</button>
+      </form>
+      {(ctx.polls || []).map((poll: Obj) => {
+        const selected = choices[poll.id] || poll.selected_option_ids || [];
+        return (
+          <Card key={poll.id}>
+            <div className="flex items-start justify-between gap-2">
+              <b>{poll.question}</b>
+              <span className="text-[10px] text-[#8d99ad]">{poll.total_voters || 0} voted</span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {poll.options.map((option: Obj) => (
+                <button
+                  key={option.id}
+                  onClick={() => setChoices((old) => ({ ...old, [poll.id]: [option.id] }))}
+                  className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${selected.includes(option.id) ? "border-[#8b7cf6] bg-[#29243f]" : "border-[#30394b]"}`}
+                >
+                  <span>{selected.includes(option.id) ? "● " : "○ "}{option.label}</span>
+                  <span className="text-xs text-[#8d99ad]">{option.votes}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={async () => {
+                if (!selected.length) return;
+                try {
+                  await call("/polls/" + poll.id + "/vote", token, {
+                    method: "POST",
+                    body: JSON.stringify({ option_ids: selected }),
+                  });
+                  refresh();
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+              className="small-primary"
+            >
+              Save my choice
+            </button>
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
 function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState("");

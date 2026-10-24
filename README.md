@@ -34,11 +34,12 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 
 - **Human-first shared rooms** — friends and family talk naturally, while agents respond only when explicitly invited.
 - **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
+- **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
-- **A compact context surface** — people, agent access, memory, decisions, and action items live beside the conversation.
+- **A compact context surface** — people, agent access, memory, plans, quick votes, and next steps live beside the conversation.
 
 <p align="center">
   <img src="docs/assets/commonroom-decisions.png" alt="CommonRoom decisions panel showing a proposed decision and approval action" width="100%">
@@ -52,7 +53,7 @@ The fastest path is deliberately no-cost:
 2. Register a user.
 3. Choose **Try interactive demo**.
 4. Send `@Planner propose three next steps`.
-5. Open **Remember**, **Plans**, or **Next** in the room panel.
+5. Open **Remember**, **Plans**, **Next**, or **Vote** in the room panel.
 
 The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item.
 

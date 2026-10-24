@@ -16,3 +16,5 @@ class ApprovalIn(BaseModel): approved:bool=True
 class SupersedeIn(BaseModel): replacement_title:str; replacement_description:str
 class ActionIn(BaseModel): title:str; owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
 class ActionPatch(BaseModel): status:str
+class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); options:list[str]=Field(min_length=2,max_length=10); allow_multiple:bool=False
+class PollVoteIn(BaseModel): option_ids:list[str]=Field(min_length=1,max_length=10)

@@ -33,6 +33,11 @@ def out(o):
 def agent_out(a):
     d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
 def audit(db,actor,action,obj,detail={}): db.add(AuditLog(actor_id=actor,action=action,resource_type=obj.__class__.__name__,resource_id=obj.id,detail=detail))
+def poll_out(db,poll,user_id):
+    options=db.query(PollOption).filter_by(poll_id=poll.id).order_by(PollOption.position).all()
+    votes=db.query(PollVote).filter_by(poll_id=poll.id).all()
+    mine={vote.option_id for vote in votes if vote.user_id==user_id}
+    return {**out(poll),"options":[{**out(option),"votes":sum(v.option_id==option.id for v in votes),"selected":option.id in mine} for option in options],"total_voters":len({vote.user_id for vote in votes}),"selected_option_ids":sorted(mine)}
 
 @app.get("/health")
 def health(): return {"status":"ok"}
@@ -81,7 +86,35 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         item["confirmed_count"]=db.query(Approval).filter_by(decision_id=decision.id,approved=True).count()
         item["people_count"]=len(members)
         decisions.append(item)
-    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()]}
+    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()]}
+
+@app.post("/groups/{gid}/polls",status_code=201)
+def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    if not x.question.strip(): raise HTTPException(422,"Poll question cannot be empty")
+    options=[]
+    seen=set()
+    for label in x.options:
+        value=label.strip()
+        key=value.casefold()
+        if not value or key in seen: raise HTTPException(422,"Poll options must be unique and non-empty")
+        seen.add(key); options.append(value)
+    poll=Poll(group_id=gid,question=x.question.strip(),creator_id=u.id,allow_multiple=x.allow_multiple); db.add(poll); db.flush()
+    for position,label in enumerate(options): db.add(PollOption(poll_id=poll.id,label=label,position=position))
+    audit(db,u.id,"poll.created",poll,{"option_count":len(options)}); db.commit(); return poll_out(db,poll,u.id)
+
+@app.post("/polls/{pid}/vote")
+def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    poll=db.get(Poll,pid)
+    if not poll: raise HTTPException(404,"Poll not found")
+    require_member(db,u.id,poll.group_id)
+    option_ids=list(dict.fromkeys(x.option_ids))
+    if not poll.allow_multiple and len(option_ids)!=1: raise HTTPException(422,"Choose one option")
+    options=db.query(PollOption).filter(PollOption.poll_id==pid,PollOption.id.in_(option_ids)).all()
+    if len(options)!=len(option_ids): raise HTTPException(422,"Poll option not found")
+    db.query(PollVote).filter_by(poll_id=pid,user_id=u.id).delete(synchronize_session=False)
+    for option in options: db.add(PollVote(poll_id=pid,option_id=option.id,user_id=u.id))
+    audit(db,u.id,"poll.voted",poll,{"option_ids":option_ids}); db.commit(); return poll_out(db,poll,u.id)
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):

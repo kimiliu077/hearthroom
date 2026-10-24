@@ -78,6 +78,22 @@ def test_decision_all_humans_approval_and_history(client):
     assert during["confirmed_count"]==1
     assert client.post(f"/decisions/{d['id']}/approve",headers=auth(b),json={"approved":True}).json()["state"]=="APPROVED"
 
+def test_family_poll_counts_votes_and_allows_changing_choice(client):
+    a,b,g=setup_group(client)
+    assert client.post(f"/groups/{g['id']}/polls",headers=auth(a),json={"question":"Pick","options":["Saturday"," saturday "]}).status_code==422
+    poll=client.post(f"/groups/{g['id']}/polls",headers=auth(a),json={"question":"When should we meet?","options":["Saturday","Sunday"]}).json()
+    assert len(poll["options"])==2 and poll["total_voters"]==0
+    first,second=[x["id"] for x in poll["options"]]
+    voted=client.post(f"/polls/{poll['id']}/vote",headers=auth(a),json={"option_ids":[first]}).json()
+    assert voted["selected_option_ids"]==[first] and voted["total_voters"]==1
+    client.post(f"/polls/{poll['id']}/vote",headers=auth(b),json={"option_ids":[second]})
+    changed=client.post(f"/polls/{poll['id']}/vote",headers=auth(a),json={"option_ids":[second]}).json()
+    assert changed["selected_option_ids"]==[second] and changed["total_voters"]==2
+    assert client.post(f"/polls/{poll['id']}/vote",headers=auth(a),json={"option_ids":["missing"]}).status_code==422
+    multi=client.post(f"/groups/{g['id']}/polls",headers=auth(a),json={"question":"What should we bring?","options":["Fruit","Drinks"],"allow_multiple":True}).json()
+    ids=[x["id"] for x in multi["options"]]
+    assert client.post(f"/polls/{multi['id']}/vote",headers=auth(b),json={"option_ids":ids}).json()["selected_option_ids"]==sorted(ids)
+
 def test_concurrent_duplicate_approval_is_safe(client):
     a,b,g=setup_group(client); d=client.post(f"/groups/{g['id']}/decisions",headers=auth(a),json={"title":"Choice","description":"x","approval_policy":"majority"}).json()
     def vote(_): return client.post(f"/decisions/{d['id']}/approve",headers=auth(a),json={"approved":True}).status_code
