@@ -191,7 +191,7 @@ export default function Home() {
   }
   async function send(e?: FormEvent, override?: string) {
     e?.preventDefault();
-    let content = override || composer.current?.value.trim() || text.trim();
+    let content = (override ?? composer.current?.value ?? text).trim();
     if (!content || !gid) return;
     if (reply)
       content = `> Replying to ${nameOf(reply)}: ${reply.content.slice(0, 160)}\n\n${content}`;

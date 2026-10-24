@@ -1,21 +1,63 @@
 # CommonRoom
 
-CommonRoom is a human-first collaboration room where multiple people and explicitly invoked AI agents share persistent conversations, permission-aware memory, decisions, and action items. The MVP is a modular monolith: a Next.js client, FastAPI/WebSocket API, PostgreSQL, and the reusable Python `GroupState` authorization boundary.
+### A shared room for people, AI agents, memory, decisions, and follow-through.
 
-## Implemented MVP
+CommonRoom is a human-first collaboration workspace where people and explicitly invoked AI agents work from the same durable context. Conversations stay connected to permission-aware memory, decisions, and action items—so the useful part of a discussion does not disappear in a chat transcript.
 
-- Email/password authentication with Argon2, signed sessions, and global session revocation.
-- Persistent multi-human groups, membership removal, messages, authenticated WebSockets, and reconnection probes.
-- First-class mock, Ollama, OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted agents; encrypted user provider keys; explicit `@mention` invocation; four-agent fan-out cap and per-agent run lock.
-- Personal, group, and agent-private memory with provenance fields, versioning, validity, expiry, revocation, idempotency, and server-side authorization.
-- Proposed/discussing/approved/superseded decisions with human-only approvals, durable history, and linked action items.
-- Responsive three-column web UI with room creation, invitations, agent setup, message search/reply/edit/delete, `@mention` autocomplete, streaming run cards, stop/retry controls, and deterministic no-cost demo agents.
-- Interactive context panel for members, agent access, shared memory/revocation, decision proposal/approval/supersession, and action-item status.
-- Alembic migration, Docker Compose, GitHub Actions, deterministic benchmark, and security-focused integration tests.
+<p align="center">
+  <img src="docs/assets/commonroom-demo.png" alt="CommonRoom demo room with Planner and Critic agents" width="100%">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#try-the-demo">Try the demo</a> ·
+  <a href="#verification">Verification</a>
+</p>
+
+<video src="docs/assets/commonroom-demo.webm" controls muted loop playsinline width="100%"></video>
+
+_A real browser recording of the interactive demo: create a room, invoke Planner, and turn the discussion into durable context._
+
+[Open the demo video directly](docs/assets/commonroom-demo.webm)
+
+## Why CommonRoom
+
+Most collaboration tools keep conversation, knowledge, and execution in separate places. CommonRoom puts them in one room:
+
+| Conversation | Context | Follow-through |
+| --- | --- | --- |
+| Human messages, replies, edits, search, and real-time updates | Shared memory with explicit visibility and revocation | Decisions with human approval and linked action items |
+| Explicit `@mention` agent invocation | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
+
+## What it does
+
+- **Human-first AI collaboration** — agents respond only when explicitly mentioned; no autonomous recursive turns.
+- **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
+- **Decisions that become action** — propose, discuss, approve, supersede, and track the resulting work.
+- **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
+- **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
+- **A compact context surface** — people, agent access, memory, decisions, and action items live beside the conversation.
+
+<p align="center">
+  <img src="docs/assets/commonroom-decisions.png" alt="CommonRoom decisions panel showing a proposed decision and approval action" width="100%">
+</p>
+
+## Try the demo
+
+The fastest path is deliberately no-cost:
+
+1. Start the API and web app.
+2. Register a user.
+3. Choose **Try interactive demo**.
+4. Send `@Planner propose three next steps`.
+5. Open **Memory**, **Decisions**, or **Actions** in the context panel.
+
+The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item.
 
 ## Quick start
 
-Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 22+, npm. Docker is optional.
+Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 22+, and npm. Docker is optional.
 
 ```bash
 cp .env.example .env
@@ -32,35 +74,85 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Register, then choose **Try interactive demo** to create a ready-to-use room with Planner and Critic agents, a shared memory, a proposed decision, and an action item. API documentation is at http://localhost:8000/docs. For PostgreSQL, generate strong secrets in `.env`, then run `docker compose up --build`.
+Open [http://localhost:3000](http://localhost:3000), register, and choose **Try interactive demo**. API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-## Reproducible two-human/two-agent demo
+For PostgreSQL:
 
-Register Alice and Bob in separate browser profiles. Alice chooses **Try interactive demo**, clicks **Invite**, and enters Bob's registered email. Both people can now post; `@Planner propose an option` and `@Critic review it` yield deterministic agent messages. The right panel directly supports creating/revoking group memory, proposing/approving/replacing decisions, and creating/updating action items. Alice can also add a real or mock agent from the People tab.
+```bash
+docker compose up --build
+```
 
-Cloud-provider agents use `POST /agents` with `provider` set to `openai`, `gemini`, or `anthropic`, the provider's official model ID, and an API key. Keys are encrypted at rest and never returned intentionally; consumer chatbot subscriptions generally do not imply API credit. Authorized group context is transmitted to that provider only when a user explicitly mentions the agent.
+## Run with a local Ollama model
 
-For no per-token provider bill, install [Ollama](https://ollama.com), run `ollama pull qwen3:1.7b`, and choose **Ollama (free, on this computer)** when adding an agent. Set `OLLAMA_BASE_URL` if Ollama is not at `http://127.0.0.1:11434`. Cloud choices support OpenAI, Gemini, and Anthropic user API keys. `OPENAI_COMPATIBLE_BASE_URL` enables a deployment-wide compatible endpoint while each user supplies their own key.
+CommonRoom can keep inference on the CommonRoom host with Ollama:
 
-Future hosted deployments can set `HOSTED_MODEL_BASE_URL` and `HOSTED_MODEL_API_KEY` to expose **CommonRoom hosted model**. The operator credential remains server-side and users never receive it. The operator is responsible for quotas, abuse controls, capacity, privacy disclosures, and inference costs; the option is rejected unless configured.
+```bash
+ollama pull qwen3:1.7b
+ollama serve
+```
+
+Choose **Ollama (free, on this computer)** when adding an agent. The default endpoint is `http://127.0.0.1:11434`; set `OLLAMA_BASE_URL` if Ollama runs elsewhere.
+
+Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypted at rest and are never intentionally returned by the API. An explicitly mentioned agent receives only the authorized room context needed for its response.
+
+## Architecture
+
+CommonRoom is a modular monolith:
+
+```text
+Next.js web UI
+       │ HTTP + authenticated WebSocket
+FastAPI API ─── GroupState authorization boundary
+       │
+SQLAlchemy / SQLite or PostgreSQL
+       │
+Agent adapters: mock · Ollama · OpenAI · Gemini · Claude · compatible · hosted
+```
+
+- `apps/web` — Next.js client and browser E2E tests
+- `services/api` — FastAPI routes, WebSockets, auth, persistence, and provider orchestration
+- `packages/groupstate` — reusable memory visibility and authorization logic
+- `packages/agent_adapters` — provider-neutral model adapters
+- `docs` — architecture, security, roadmap, and research notes
 
 ## Verification
 
+Frontend unit and production checks:
+
 ```bash
-uv run pytest -q
-uv run alembic -c services/api/alembic.ini upgrade head
-uv run python benchmarks/group-memory/evaluate.py
-cd apps/web && npm run build
-cd apps/web && npm test -- --run
-cd apps/web && npm run test:e2e
+cd apps/web
+npm test
+npm run build
+npm run test:e2e
 ```
 
-See [architecture](docs/architecture.md), [security](docs/security.md), [competitive analysis](docs/competitive-analysis.md), and [roadmap](docs/roadmap.md).
+Backend tests:
 
-## Known limitations
+```bash
+uv run pytest services/api/tests
+```
 
-This is an MVP, not a production security certification. It uses process-local WebSocket fan-out/run state with polling recovery, and its apparent streaming splits a completed provider response rather than consuming provider-native deltas. Cancellation stops local rendering but cannot yet abort an in-flight provider HTTP request. Invitations require an already registered email. Direct messages, unread counts, file uploads, notifications, password recovery/email verification, credential rotation, Redis fan-out, pagination, and threaded conversations remain future work. Docker configuration is provided but was not executed on the original development host because Docker was unavailable.
+The E2E suite covers registration/login recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled:
 
-## License recommendation
+```bash
+cd apps/web
+OLLAMA_E2E=1 npm run test:e2e
+```
 
-Apache-2.0 is recommended for a future public release: it is permissive, includes an explicit patent grant, and is friendly to framework adoption. The repository is currently private; no license grant is implied until a `LICENSE` file is deliberately added by the owner.
+## Security notes
+
+The API is the authorization boundary. Membership, agent access, memory visibility, decision approval, and provider context are enforced server-side. See [docs/security.md](docs/security.md) for the threat model and known limitations.
+
+This is an MVP, not a production security certification. Current limitations include process-local WebSocket/run state, polling recovery, no file uploads or notifications, no password recovery/email verification, no Redis fan-out, and provider requests that are not yet cancellable at the HTTP layer.
+
+## Project docs
+
+- [Architecture](docs/architecture.md)
+- [Security](docs/security.md)
+- [Roadmap](docs/roadmap.md)
+- [Competitive analysis](docs/competitive-analysis.md)
+- [Research opportunities](docs/research-opportunities.md)
+
+## License
+
+The repository is currently private. No license grant is implied until a `LICENSE` file is deliberately added by the owner.
