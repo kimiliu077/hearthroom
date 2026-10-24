@@ -101,3 +101,26 @@ def test_multiple_humans_multiple_agents(client):
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Alpha @Beta compare"})
     import time;time.sleep(.1)
     assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json())==3
+
+def test_agent_credentials_are_never_returned(client):
+    a=reg(client,"owner@example.com","Owner")
+    agent=client.post("/agents",headers=auth(a),json={"name":"Cloud","provider":"openai","model":"gpt-test","api_key":"sk-test-not-real"}).json()
+    assert "encrypted_api_key" not in agent and agent["credential_configured"] is True
+    listed=client.get("/agents",headers=auth(a)).json()[0]
+    assert "encrypted_api_key" not in listed
+
+def test_message_search_edit_and_delete(client):
+    a,b,g=setup_group(client)
+    m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"original launch note"}).json()
+    edited=client.patch(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(a),json={"content":"revised launch note"})
+    assert edited.status_code==200 and edited.json()["content"]=="revised launch note"
+    assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(b),params={"q":"revised"}).json())==1
+    assert client.patch(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(b),json={"content":"hijack"}).status_code==404
+    assert client.delete(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(a)).status_code==200
+
+def test_demo_bootstrap_is_complete_and_idempotent(client):
+    a=reg(client,"demo@example.com","Demo")
+    one=client.post("/demo/bootstrap",headers=auth(a)).json(); two=client.post("/demo/bootstrap",headers=auth(a)).json()
+    assert one["id"]==two["id"]
+    ctx=client.get(f"/groups/{one['id']}/context",headers=auth(a)).json()
+    assert len(ctx["agents"])==2 and ctx["memories"] and ctx["decisions"] and ctx["actions"]

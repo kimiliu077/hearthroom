@@ -33,6 +33,8 @@ def startup(): Base.metadata.create_all(engine)
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
     return d
+def agent_out(a):
+    d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
 def audit(db,actor,action,obj,detail={}): db.add(AuditLog(actor_id=actor,action=action,resource_type=obj.__class__.__name__,resource_id=obj.id,detail=detail))
 
 @app.get("/health")
@@ -76,21 +78,55 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
     members=db.query(User).join(Membership,Membership.user_id==User.id).filter(Membership.group_id==gid,Membership.active==True).all()
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
-    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":[out(x) for x in db.query(Decision).filter_by(group_id=gid).order_by(Decision.created_at.desc()).all()],"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()]}
+    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":[out(x) for x in db.query(Decision).filter_by(group_id=gid).order_by(Decision.created_at.desc()).all()],"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()]}
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     if x.provider not in {"mock","openai","gemini"}: raise HTTPException(422,"Unsupported provider")
-    a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return out(a)
+    a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return agent_out(a)
+@app.get("/agents")
+def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return [agent_out(a) for a in db.query(Agent).filter_by(owner_id=u.id).order_by(Agent.name).all()]
+@app.patch("/agents/{aid}")
+def update_agent(aid:str,x:AgentPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    a=db.get(Agent,aid)
+    if not a or a.owner_id!=u.id: raise HTTPException(404,"Agent not found")
+    for key in ("name","role_description","system_instructions","temperature"):
+        value=getattr(x,key)
+        if value is not None:setattr(a,key,value)
+    if x.max_output_tokens is not None:a.max_output_tokens=min(x.max_output_tokens,4096)
+    if x.api_key is not None:a.encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None
+    audit(db,u.id,"agent.updated",a); db.commit(); return agent_out(a)
 @app.post("/groups/{gid}/agents")
 def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid); a=db.get(Agent,x.agent_id)
     if m.role!="owner" or not a or a.owner_id!=u.id: raise HTTPException(403,"Owner and agent ownership required")
-    db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory)); db.commit(); return {"ok":True}
+    existing=db.query(GroupAgent).filter_by(group_id=gid,agent_id=a.id).first()
+    if existing: existing.active=True; existing.can_read_group_memory=x.can_read_group_memory
+    else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory))
+    db.commit(); return {"ok":True}
+@app.delete("/groups/{gid}/agents/{aid}")
+def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    m=require_member(db,u.id,gid)
+    if m.role!="owner":raise HTTPException(403,"Owner role required")
+    link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
+    if not link:raise HTTPException(404,"Attached agent not found")
+    link.active=False; db.commit(); return {"ok":True}
 
 @app.get("/groups/{gid}/messages")
-def messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); return [out(x) for x in db.query(Message).filter_by(group_id=gid).order_by(Message.created_at).limit(500).all()]
+def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
+    if q:query=query.filter(Message.content.ilike(f"%{q[:200]}%"))
+    return [out(x) for x in query.order_by(Message.created_at).limit(500).all()]
+@app.patch("/groups/{gid}/messages/{mid}")
+async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); m=db.get(Message,mid)
+    if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Editable message not found")
+    m.content=x.content; db.commit(); payload=out(m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
+@app.delete("/groups/{gid}/messages/{mid}")
+async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); m=db.get(Message,mid)
+    if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Deletable message not found")
+    db.delete(m); db.commit(); await hub.emit(gid,{"type":"message.deleted","id":mid}); return {"ok":True}
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
@@ -101,12 +137,13 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     selected=[a for a in agents if a.name.lower() in {n.lower() for n in names}][:4]
-    for a in selected: asyncio.create_task(run_agent(gid,a.id,m.id,u.id))
+    for a in selected:
+        key=f"{gid}:{a.id}"
+        if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id))
     return out(m)
 async def run_agent(gid,aid,mid,requester):
     key=f"{gid}:{aid}"
-    if key in running:return
-    running[key]=True; await hub.emit(gid,{"type":"agent.started","agent_id":aid})
+    await hub.emit(gid,{"type":"agent.started","agent_id":aid})
     try:
         with SessionLocal() as db:
             a=db.get(Agent,aid); src=db.get(Message,mid); require_member(db,requester,gid)
@@ -114,15 +151,34 @@ async def run_agent(gid,aid,mid,requester):
             msgs=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(20).all()[::-1]
             api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
             text=await get_adapter(a.provider).generate(agent=a,messages=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs],memories=memories,api_key=api_key)
+            assembled=""
+            for word in text.split(" "):
+                assembled+=(" " if assembled else "")+word
+                await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":assembled})
+                await asyncio.sleep(.001)
             reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=out(reply)
         await hub.emit(gid,{"type":"message","data":payload})
+    except asyncio.CancelledError:
+        await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     except Exception as e:
         safe=str(e) if isinstance(e,ProviderError) else "Agent generation failed"
         await hub.emit(gid,{"type":"agent.error","agent_id":aid,"error":safe})
     finally: running.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
 @app.delete("/groups/{gid}/generations/{aid}")
 def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); running.pop(f"{gid}:{aid}",None); return {"ok":True,"note":"Future streaming adapters should bind provider cancellation handles."}
+    require_member(db,u.id,gid); task=running.get(f"{gid}:{aid}")
+    if task and hasattr(task,"cancel"):task.cancel()
+    return {"ok":True}
+
+@app.post("/demo/bootstrap",status_code=201)
+def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="CommonRoom Demo").first()
+    if existing:return out(existing)
+    g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))
+    for name,role in (("Planner","Turns discussion into a concrete plan"),("Critic","Challenges assumptions and identifies risks")):
+        a=Agent(owner_id=u.id,name=name,provider="mock",model="deterministic",role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))
+    db.add(Memory(content="This is a safe demo workspace. Human approval is required for decisions.",owner_id=u.id,group_id=g.id,visibility="group"))
+    d=Decision(group_id=g.id,title="Run a small private beta",description="Invite a few collaborators before a broader launch.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Invite the first collaborator",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner propose next steps, then ask @Critic to review them.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
 
 @app.websocket("/ws/groups/{gid}")
 async def ws(ws:WebSocket,gid:str,token:str):

@@ -17,3 +17,16 @@ Research snapshot: 2026-10-23. “Verified” means repository structure or sour
 CommonRoom does not claim invention of AI group chat, shared memory, approvals, or structured decisions. Its focused differentiation is combining an ordinary multi-human messaging UX with server-enforced personal/group/agent memory scopes and a simple human-authoritative decision history. Unlike broad agent workbenches, it does not execute arbitrary tools. Unlike protocol/consensus projects, it supplies a complete messaging application. Unlike single-user bot teams, it treats separate human identities and removal as authorization events.
 
 Relevant sources: [OpenBot architecture/security](https://github.com/regnull/openbot#trust-model--security), [GRP packages and server boundary](https://github.com/Group-Resolution-Protocol/grp#what-is-in-this-repository), [LibreChat repository](https://github.com/LibreChat-AI/LibreChat), [Open WebUI repository](https://github.com/open-webui/open-webui), and [Voterpool repository](https://github.com/Voterpool/Voterpool).
+
+## Code-informed interaction choices
+
+The local source snapshots were inspected at Cheers `326929`, Hivemind `538f67`, OpenBot `117536`, Open WebUI `91ea4e`, LibreChat `94ae8a`, GRP `a59bb2`, and Voterpool `7e3594`.
+
+- Cheers' message surfaces informed reply/edit/delete, mentions, stopping generation, and explicit member management. CommonRoom keeps the first pass room-oriented and omits its broader forwarding, draft, and file workflows.
+- Hivemind and LibreChat informed visible agent run state, stop/retry controls, explicit provider configuration, and bounded multi-agent invocation. CommonRoom avoids autonomous recursive turns.
+- OpenBot's setup experience informed the one-click deterministic demo and useful default agents, while preserving CommonRoom's separate-user authorization model.
+- Open WebUI informed the collapsible contextual side panel and room-level member/agent controls.
+- GRP informed explicit decision lifecycle/history and replacement semantics. CommonRoom deliberately reserves approvals for humans.
+- Voterpool informed idempotent state-changing requests and reconnect-safe incremental behavior; CommonRoom reconciles POST responses immediately and uses periodic refresh as a WebSocket recovery path.
+
+These are product-pattern adaptations, not copied source or visual assets. Claims above describe inspected behavior only where the source snapshot supported them; broader capability claims remain labeled as README/documentation claims.

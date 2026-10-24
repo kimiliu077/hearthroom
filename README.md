@@ -9,7 +9,8 @@ CommonRoom is a human-first collaboration room where multiple people and explici
 - First-class mock, OpenAI, and Gemini agents; encrypted provider keys; explicit `@mention` invocation; four-agent fan-out cap and per-agent run lock.
 - Personal, group, and agent-private memory with provenance fields, versioning, validity, expiry, revocation, idempotency, and server-side authorization.
 - Proposed/discussing/approved/superseded decisions with human-only approvals, durable history, and linked action items.
-- Responsive three-column web UI and deterministic no-cost demo agents.
+- Responsive three-column web UI with room creation, invitations, agent setup, message search/reply/edit/delete, `@mention` autocomplete, streaming run cards, stop/retry controls, and deterministic no-cost demo agents.
+- Interactive context panel for members, agent access, shared memory/revocation, decision proposal/approval/supersession, and action-item status.
 - Alembic migration, Docker Compose, GitHub Actions, deterministic benchmark, and security-focused integration tests.
 
 ## Quick start
@@ -31,11 +32,11 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. API documentation is at http://localhost:8000/docs. For PostgreSQL, generate strong secrets in `.env`, then run `docker compose up --build`.
+Open http://localhost:3000. Register, then choose **Try interactive demo** to create a ready-to-use room with Planner and Critic agents, a shared memory, a proposed decision, and an action item. API documentation is at http://localhost:8000/docs. For PostgreSQL, generate strong secrets in `.env`, then run `docker compose up --build`.
 
 ## Reproducible two-human/two-agent demo
 
-Register Alice and Bob in separate browser profiles. Alice creates a group, then use `/docs` to call `POST /groups/{id}/members` with Bob's email. Alice creates and attaches two `mock` agents named `Planner` and `Critic`. Both people can now post; `@Planner propose an option` and `@Critic review it` yield deterministic agent messages. Use the documented endpoints to create a group memory, propose/approve/supersede a decision, add an action, then `DELETE /memories/{id}` and verify it disappears from context.
+Register Alice and Bob in separate browser profiles. Alice chooses **Try interactive demo**, clicks **Invite**, and enters Bob's registered email. Both people can now post; `@Planner propose an option` and `@Critic review it` yield deterministic agent messages. The right panel directly supports creating/revoking group memory, proposing/approving/replacing decisions, and creating/updating action items. Alice can also add a real or mock agent from the People tab.
 
 Provider agents use `POST /agents` with `provider` set to `openai` or `gemini`, the provider's official model ID, and an API key. Keys are encrypted at rest and never returned intentionally; a ChatGPT or Gemini consumer subscription does not imply API credit. Authorized group context is transmitted to that provider only when a user explicitly mentions the agent.
 
@@ -46,13 +47,15 @@ uv run pytest -q
 uv run alembic -c services/api/alembic.ini upgrade head
 uv run python benchmarks/group-memory/evaluate.py
 cd apps/web && npm run build
+cd apps/web && npm test -- --run
+cd apps/web && npm run test:e2e
 ```
 
 See [architecture](docs/architecture.md), [security](docs/security.md), [competitive analysis](docs/competitive-analysis.md), and [roadmap](docs/roadmap.md).
 
 ## Known limitations
 
-This is an MVP, not a production security certification. It uses process-local WebSocket fan-out/rate state, does not stream provider-native deltas, and cancellation cannot yet abort an in-flight provider HTTP request. Invitations require an already registered email. Credential rotation, password reset/email verification, Redis fan-out, file uploads, and a full browser E2E suite remain future work. Docker configuration is provided but was not executed on the original development host because Docker was unavailable.
+This is an MVP, not a production security certification. It uses process-local WebSocket fan-out/run state with polling recovery, and its apparent streaming splits a completed provider response rather than consuming provider-native deltas. Cancellation stops local rendering but cannot yet abort an in-flight provider HTTP request. Invitations require an already registered email. Direct messages, unread counts, file uploads, notifications, password recovery/email verification, credential rotation, Redis fan-out, pagination, and threaded conversations remain future work. Docker configuration is provided but was not executed on the original development host because Docker was unavailable.
 
 ## License recommendation
 
