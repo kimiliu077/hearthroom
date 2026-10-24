@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from .config import settings
-from .db import Base, engine, get_db, SessionLocal
+from .db import get_db, SessionLocal
 from .models import *
 from .schemas import *
 from .security import *
@@ -26,9 +26,6 @@ class Hub:
             except Exception: dead.append(ws)
         for ws in dead: self.remove(g,ws)
 hub=Hub(); running={}
-
-@app.on_event("startup")
-def startup(): Base.metadata.create_all(engine)
 
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
@@ -173,6 +170,8 @@ def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
 
 @app.post("/demo/bootstrap",status_code=201)
 def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    if not settings.demo_mode:
+        raise HTTPException(404,"Demo mode is disabled")
     existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="CommonRoom Demo").first()
     if existing:return out(existing)
     g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))

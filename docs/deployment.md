@@ -38,7 +38,8 @@ cd commonroom
 cp .env.production.example .env
 ```
 
-Edit `.env` and replace every placeholder. Generate the database password with:
+Edit `.env` and replace every placeholder. Keep `ENVIRONMENT=production` and
+`DEMO_MODE=false`. Generate the database password with:
 
 ```bash
 openssl rand -hex 32
@@ -48,10 +49,10 @@ Use the generated hex value for both `POSTGRES_PASSWORD` and the password portio
 of `DATABASE_URL`. This avoids URL-escaping failures when Compose builds the
 internal PostgreSQL connection string.
 
-`CREDENTIAL_KEY` must be a valid Fernet key. Generate one with:
+Generate a separate high-entropy credential key with:
 
 ```bash
-python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+openssl rand -hex 32
 ```
 
 ## 4. Start the production stack
@@ -66,7 +67,8 @@ docker compose -f docker-compose.prod.yml ps
 
 The API container runs `alembic upgrade head` before starting Uvicorn. If a
 future release adds a migration, redeploying the API image applies it before
-the health check can pass.
+the health check can pass. Production startup does not create tables directly;
+all schema changes must be represented by an Alembic migration.
 
 Caddy obtains and renews public HTTPS certificates after ports 80 and 443 are reachable and both DNS records resolve to the server.
 
@@ -107,7 +109,9 @@ chmod +x scripts/backup-postgres.sh
 ```
 
 Backups are written to `./backups` and older dump files are removed after 14
-days by default. Override the location or retention window when needed:
+days by default. The script writes to a temporary file, validates the custom
+PostgreSQL dump, and only then publishes the final filename. Override the
+location or retention window when needed:
 
 ```bash
 BACKUP_DIR=/var/backups/commonroom BACKUP_RETENTION_DAYS=30 ./scripts/backup-postgres.sh
@@ -125,3 +129,7 @@ docker compose -f docker-compose.prod.yml start api
 
 The MVP still does not include monitoring or multi-node WebSocket fan-out;
 those are required before treating this as a high-availability deployment.
+
+The local backup directory is not disaster recovery: copy successful dumps to
+Oracle Object Storage or another independent host. Keep at least one backup
+outside the VPS before treating the deployment as production-ready.
