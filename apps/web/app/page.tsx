@@ -736,6 +736,7 @@ function ContextPanel({
             ctx={ctx}
             token={token}
             gid={gid}
+            me={me}
             refresh={refresh}
             fail={fail}
           />
@@ -1059,7 +1060,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   );
 }
 function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
-  const [v, setV] = useState("");
+  const [v, setV] = useState(""), [dueAt, setDueAt] = useState("");
   return (
     <>
       <PanelTitle title="Next steps" />
@@ -1069,9 +1070,14 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           try {
             await call(`/groups/${gid}/actions`, token, {
               method: "POST",
-              body: JSON.stringify({ title: v, owner_id: me.id }),
+              body: JSON.stringify({
+                title: v,
+                owner_id: me.id,
+                due_at: dueAt ? new Date(dueAt).toISOString() : null,
+              }),
             });
             setV("");
+            setDueAt("");
             refresh();
           } catch (e) {
             fail(e);
@@ -1086,13 +1092,28 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           className="field"
           required
         />
+        <label className="mt-2 block text-xs text-[#8d99ad]">
+          Optional reminder
+          <input
+            type="datetime-local"
+            value={dueAt}
+            onChange={(e) => setDueAt(e.target.value)}
+            className="field mt-1"
+          />
+        </label>
         <button className="small-primary">Add next step</button>
       </form>
       {ctx.actions.map((a: Obj) => (
         <Card key={a.id}>
-          <div className="flex justify-between">
+          <div className="flex items-start justify-between gap-2">
             <span>
               {a.status === "DONE" ? "✓" : "○"} {a.title}
+              {a.due_at && (
+                <small className={`mt-1 block ${a.status !== "DONE" && new Date(a.due_at) < new Date() ? "text-red-300" : "text-[#8d99ad]"}`}>
+                  {a.status !== "DONE" && new Date(a.due_at) < new Date() ? "Overdue · " : "Due · "}
+                  {new Date(a.due_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                </small>
+              )}
             </span>
             <select
               value={a.status}
