@@ -95,6 +95,10 @@ Choose **Ollama (free, on this computer)** when adding an agent. The default end
 
 Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypted at rest and are never intentionally returned by the API. An explicitly mentioned agent receives only the authorized room context needed for its response.
 
+## Deploy to a VPS
+
+The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
+
 ## Architecture
 
 CommonRoom is a modular monolith:

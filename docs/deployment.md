@@ -1,0 +1,94 @@
+# CommonRoom deployment
+
+This guide deploys the first public Alpha on one Ubuntu VPS using Docker Compose, PostgreSQL, Caddy, and Ollama. It is intentionally simpler than a Kubernetes deployment.
+
+## 1. Create the server
+
+Use an Ubuntu 24.04 LTS VM. For a small Alpha, start with at least 2 vCPU, 4 GB RAM, and 40 GB disk. If the same machine runs Ollama, more memory improves local generation latency.
+
+Oracle Cloud Always Free Ampere A1 instances are a possible low-cost starting point. The free allocation is region-dependent and can be temporarily out of capacity; create the instance in the account's home region.
+
+## 2. Configure DNS and firewall
+
+Create two DNS A records pointing to the VPS public IP:
+
+```text
+app.example.com    A    VPS_PUBLIC_IP
+api.example.com    A    VPS_PUBLIC_IP
+```
+
+Allow only SSH, HTTP, and HTTPS from the public internet:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+Do not expose PostgreSQL, the API port, the web port, or Ollama directly. Caddy is the only public application entry point.
+
+## 3. Install Docker and fetch the app
+
+Install Docker Engine and the Compose plugin using Docker's official Ubuntu instructions, then:
+
+```bash
+git clone https://github.com/kimiliu077/commonroom.git
+cd commonroom
+cp .env.production.example .env
+```
+
+Edit `.env` and replace every placeholder. Generate secrets with:
+
+```bash
+openssl rand -hex 32
+```
+
+`CREDENTIAL_KEY` must be a valid Fernet key. Generate one with:
+
+```bash
+python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+
+## 4. Start the production stack
+
+Confirm DNS already points at the VPS, then run:
+
+```bash
+docker compose -f docker-compose.prod.yml config
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps
+```
+
+Caddy obtains and renews public HTTPS certificates after ports 80 and 443 are reachable and both DNS records resolve to the server.
+
+Check the API:
+
+```bash
+curl https://api.example.com/health
+```
+
+Open `https://app.example.com` and register the first user.
+
+## 5. Add Ollama
+
+The production Compose file includes an Ollama service at `http://ollama:11434` with a persistent volume. Pull the model inside that service:
+
+```bash
+docker compose -f docker-compose.prod.yml exec ollama ollama pull qwen3:1.7b
+```
+
+For a first deployment without Ollama, use the built-in mock agents. Add Ollama after the web/API/database path is verified.
+
+## 6. Operations
+
+Useful commands:
+
+```bash
+docker compose -f docker-compose.prod.yml logs -f api
+docker compose -f docker-compose.prod.yml logs -f caddy
+docker compose -f docker-compose.prod.yml restart
+docker compose -f docker-compose.prod.yml pull
+```
+
+Back up the PostgreSQL volume before upgrades or migrations. The current MVP does not yet include automated backups, monitoring, or multi-node WebSocket fan-out; those are required before treating this as a high-availability production deployment.

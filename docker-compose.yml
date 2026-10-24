@@ -10,11 +10,16 @@ services:
   api:
     build: {context: ., dockerfile: services/api/Dockerfile}
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://commonroom:commonroom@db:5432/commonroom
     depends_on: {db: {condition: service_healthy}}
     ports: ["8000:8000"]
   web:
-    build: {context: ., dockerfile: apps/web/Dockerfile}
-    environment: {NEXT_PUBLIC_API_URL: "http://localhost:8000"}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"}
+    environment: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"}
     depends_on: [api]
     ports: ["3000:3000"]
 volumes: {postgres_data: {}}
