@@ -40,7 +40,7 @@ Register Alice and Bob in separate browser profiles. Alice chooses **Try interac
 
 Cloud-provider agents use `POST /agents` with `provider` set to `openai`, `gemini`, or `anthropic`, the provider's official model ID, and an API key. Keys are encrypted at rest and never returned intentionally; consumer chatbot subscriptions generally do not imply API credit. Authorized group context is transmitted to that provider only when a user explicitly mentions the agent.
 
-For no per-token provider bill, install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and choose **Ollama (free, on this computer)** when adding an agent. Set `OLLAMA_BASE_URL` if Ollama is not at `http://127.0.0.1:11434`. Cloud choices support OpenAI, Gemini, and Anthropic user API keys. `OPENAI_COMPATIBLE_BASE_URL` enables a deployment-wide compatible endpoint while each user supplies their own key.
+For no per-token provider bill, install [Ollama](https://ollama.com), run `ollama pull qwen3:1.7b`, and choose **Ollama (free, on this computer)** when adding an agent. Set `OLLAMA_BASE_URL` if Ollama is not at `http://127.0.0.1:11434`. Cloud choices support OpenAI, Gemini, and Anthropic user API keys. `OPENAI_COMPATIBLE_BASE_URL` enables a deployment-wide compatible endpoint while each user supplies their own key.
 
 Future hosted deployments can set `HOSTED_MODEL_BASE_URL` and `HOSTED_MODEL_API_KEY` to expose **CommonRoom hosted model**. The operator credential remains server-side and users never receive it. The operator is responsible for quotas, abuse controls, capacity, privacy disclosures, and inference costs; the option is rejected unless configured.
 

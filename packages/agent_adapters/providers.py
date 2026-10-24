@@ -35,7 +35,7 @@ class OllamaAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None):
         base=self.base_url.rstrip("/")
         context="\n".join(f"- {m.content}" for m in memories)
-        payload={"model":agent.model,"stream":False,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
+        payload={"model":agent.model,"stream":False,"think":False,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
         try:
             async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/api/chat",json=payload)
         except httpx.HTTPError as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc

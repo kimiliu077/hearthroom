@@ -998,7 +998,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   const [provider, setProvider] = useState("mock");
   const defaults: Record<string, string> = {
     mock: "deterministic",
-    ollama: "qwen3:4b",
+    ollama: "qwen3:1.7b",
     openai: "gpt-5-mini",
     gemini: "gemini-2.5-flash",
     anthropic: "claude-sonnet-4-5",
