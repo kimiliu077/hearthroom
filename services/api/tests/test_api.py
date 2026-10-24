@@ -14,6 +14,18 @@ def test_auth_and_group_isolation(client):
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(outsider)).status_code==403
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).status_code==200
 
+def test_room_unread_count_and_mark_read(client):
+    a,b,g=setup_group(client)
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Dinner tonight?"})
+    listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
+    assert listed["unread_count"]==1
+    assert client.post(f"/groups/{g['id']}/read",headers=auth(b)).status_code==200
+    listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
+    assert listed["unread_count"]==0
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Bring dessert"})
+    listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
+    assert listed["unread_count"]==1
+
 def test_private_memory_not_visible_to_other_user(client):
     a,b,g=setup_group(client)
     m=client.post("/memories",headers=auth(a),json={"content":"Alice secret","visibility":"personal"}); assert m.status_code==201

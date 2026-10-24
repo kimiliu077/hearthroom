@@ -1,4 +1,5 @@
 import asyncio, re
+from datetime import datetime, timezone
 from collections import defaultdict
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,7 +57,15 @@ def logout_all(u:User=Depends(current_user),db:Session=Depends(get_db)):
 
 @app.get("/groups")
 def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
-    return [out(g) for g in db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).all()]
+    result=[]
+    memberships=db.query(Membership).filter_by(user_id=u.id,active=True).all()
+    for membership in memberships:
+        group=db.get(Group,membership.group_id)
+        if not group: continue
+        read=db.query(GroupReadState).filter_by(group_id=group.id,user_id=u.id).first()
+        unread=db.query(Message).filter(Message.group_id==group.id,Message.sender_id!=u.id).filter(Message.created_at > read.last_read_at if read else True).count()
+        item=out(group); item["unread_count"]=unread; result.append(item)
+    return result
 @app.post("/groups",status_code=201)
 def create_group(x:GroupIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     g=Group(name=x.name,created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner")); audit(db,u.id,"group.created",g); db.commit(); return out(g)
@@ -87,6 +96,14 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         item["people_count"]=len(members)
         decisions.append(item)
     return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()]}
+
+@app.post("/groups/{gid}/read")
+def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    state=db.query(GroupReadState).filter_by(group_id=gid,user_id=u.id).first()
+    if state: state.last_read_at=datetime.now(timezone.utc)
+    else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
+    db.commit(); return {"ok":True}
 
 @app.post("/groups/{gid}/polls",status_code=201)
 def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get_db)):

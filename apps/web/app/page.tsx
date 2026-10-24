@@ -70,6 +70,23 @@ export default function Home() {
   useEffect(() => {
     void loadGroups();
   }, [token]);
+  useEffect(() => {
+    if (!token) return;
+    const interval = window.setInterval(() => void loadGroups(), 10_000);
+    return () => window.clearInterval(interval);
+  }, [token, gid]);
+  useEffect(() => {
+    if (!gid || !token) return;
+    const markRead = () => {
+      if (document.visibilityState !== "visible") return;
+      void call(`/groups/${gid}/read`, token, { method: "POST" }).then(() =>
+        setGroups((old) => old.map((group) => group.id === gid ? { ...group, unread_count: 0 } : group)),
+      ).catch(fail);
+    };
+    markRead();
+    document.addEventListener("visibilitychange", markRead);
+    return () => document.removeEventListener("visibilitychange", markRead);
+  }, [gid, token]);
   const refresh = async () => {
     if (!gid) return;
     try {
@@ -126,6 +143,8 @@ export default function Home() {
         setMessages((old) =>
           old.some((x) => x.id === v.data.id) ? old : [...old, v.data],
         );
+      if (v.type === "message" && document.visibilityState === "visible")
+        void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
       if (v.type === "message.deleted")
@@ -331,6 +350,11 @@ export default function Home() {
             className={`my-1 w-full rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
           >
             # <span className="nav-label">{g.name}</span>
+            {!!g.unread_count && (
+              <span className="float-right rounded-full bg-[#8b7cf6] px-1.5 text-xs text-white">
+                {g.unread_count > 99 ? "99+" : g.unread_count}
+              </span>
+            )}
           </button>
         ))}
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
