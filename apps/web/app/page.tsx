@@ -45,7 +45,7 @@ export default function Home() {
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
   const [runs, setRuns] = useState<
-    Record<string, { status: string; content: string; error?: string }>
+    Record<string, { status: string; content: string; error?: string; startedAt?: number }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const messageScroll = useRef<HTMLDivElement>(null);
@@ -80,6 +80,22 @@ export default function Home() {
         call(`/groups/${gid}/context`, token),
       ]);
       setMessages(m);
+      setRuns((current) => {
+        const next = { ...current };
+        for (const [agentId, run] of Object.entries(current)) {
+          if (
+            run.startedAt &&
+            m.some(
+              (message: Obj) =>
+                message.sender_type === "agent" &&
+                message.sender_id === agentId &&
+                new Date(message.created_at).getTime() >= run.startedAt!,
+            )
+          )
+            delete next[agentId];
+        }
+        return next;
+      });
       setCtx(c);
     } catch (e) {
       fail(e);
@@ -188,6 +204,27 @@ export default function Home() {
         });
         setEditing(null);
       } else {
+        const invoked = (ctx.agents || []).filter((agent: Obj) =>
+          new RegExp(`@${agent.name}\\b`, "i").test(content),
+        );
+        const startedAt = Date.now();
+        if (invoked.length)
+          setRuns((current) => ({
+            ...current,
+            ...Object.fromEntries(
+              invoked.map((agent: Obj) => [
+                agent.id,
+                {
+                  status: "Generating",
+                  content:
+                    agent.provider === "ollama"
+                      ? "Running locally on CPU — this can take 20–60 seconds."
+                      : "Waiting for the provider…",
+                  startedAt,
+                },
+              ]),
+            ),
+          }));
         const sent = await call(`/groups/${gid}/messages`, token, {
           method: "POST",
           body: JSON.stringify({
