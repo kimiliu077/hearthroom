@@ -1,3 +1,4 @@
+import re
 import httpx
 class ProviderError(Exception): pass
 class MockAdapter:
@@ -35,7 +36,14 @@ class OllamaAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None):
         base=self.base_url.rstrip("/")
         context="\n".join(f"- {m.content}" for m in memories)
-        payload={"model":agent.model,"stream":False,"think":False,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
+        history=[]
+        for message in messages[-10:]:
+            item=dict(message)
+            if item["role"]=="assistant": item["content"]="[Previous message from a different AI participant; do not imitate its name or response template.]\n"+item["content"]
+            history.append(item)
+        if history and history[-1]["role"]=="user": history[-1]["content"]=re.sub(rf"@{re.escape(agent.name)}\b", "", history[-1]["content"], flags=re.IGNORECASE).strip()
+        identity=f"You are {agent.name}, a participant in a group conversation. Your role is: {agent.role_description}. Answer the latest human request directly in the user's language. Never claim to be another participant, never copy another agent's response template, and do not repeat the request."
+        payload={"model":agent.model,"stream":False,"think":False,"messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
         try:
             async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/api/chat",json=payload)
         except httpx.HTTPError as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc
