@@ -1,9 +1,20 @@
 "use client";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, FormEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 type Obj = Record<string, any>;
 type Panel = "people" | "memory" | "decisions" | "actions" | "polls";
+type Language = "en" | "zh";
+const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
+const copy: Record<string, string> = {
+  "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
+  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
+  "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
+  "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
+  "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
+  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。"
+};
+function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
     ...init,
@@ -24,6 +35,7 @@ async function call(path: string, token: string, init: RequestInit = {}) {
 
 export default function Home() {
   const [token, setToken] = useState("");
+  const [language, setLanguageState] = useState<Language>("en");
   const [me, setMe] = useState<Obj | null>(null);
   const [groups, setGroups] = useState<Obj[]>([]);
   const [gid, setGid] = useState("");
@@ -56,12 +68,16 @@ export default function Home() {
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const t = localStorage.getItem("cr_token") || "",
-      u = localStorage.getItem("cr_user");
+      u = localStorage.getItem("cr_user"), savedLanguage = localStorage.getItem("cr_language") as Language | null;
     if (t) {
       setToken(t);
       setMe(u ? JSON.parse(u) : null);
     }
+    if (savedLanguage === "en" || savedLanguage === "zh") setLanguageState(savedLanguage);
   }, []);
+  const setLanguage = (next: Language) => { setLanguageState(next); localStorage.setItem("cr_language", next); };
+  const t = (key: string) => copy[`${key}.${language}`] || copy[key] || key;
+  const i18n = { language, setLanguage, t };
   const loadGroups = () =>
     token &&
     call("/groups", token)
@@ -284,7 +300,7 @@ export default function Home() {
   async function requestNotifications() {
     if (!("Notification" in window)) return setError("This browser does not support notifications.");
     const permission = await Notification.requestPermission();
-    if (permission !== "granted") setError("Notifications are blocked. Enable them in browser settings.");
+    if (permission !== "granted") setError(t("notify.blocked"));
   }
   async function downloadAttachment(id: string, name: string) {
     const response = await fetch(`${API}/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -342,14 +358,17 @@ export default function Home() {
   }
   if (!token)
     return (
+      <LanguageContext.Provider value={i18n}>
       <Auth
         registering={registering}
         setRegistering={setRegistering}
         onSubmit={auth}
         error={error}
       />
+      </LanguageContext.Provider>
     );
   return (
+    <LanguageContext.Provider value={i18n}>
     <main
       className={`layout grid h-dvh max-h-dvh ${showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : "grid-cols-[250px_minmax(360px,1fr)]"} overflow-hidden`}
     >
@@ -358,16 +377,16 @@ export default function Home() {
           <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
             C
           </b>
-          <span>CommonRoom</span>
+          <span>{t("app.name")}</span>
         </div>
         <button
           onClick={() => createGroup()}
           className="mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
         >
-          ＋ <span className="nav-label">New room</span>
+          {t("room.new")}
         </button>
         <p className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">
-          Rooms
+          {t("room.title")}
         </p>
         {groups.map((g) => (
           <button
@@ -404,34 +423,36 @@ export default function Home() {
               <div>
                 <b>{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
-                  {ctx.members?.length || 0} people · {ctx.agents?.length || 0}{" "}
-                  helpers
+                  {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
                 </p>
               </div>
               <div className="flex gap-2">
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search messages"
+                  placeholder={t("message.search")}
                   className="w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
                 />
                 <button
                   onClick={() => setDialog("invite")}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  Invite people
+                  {t("room.invite")}
                 </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  Room info
+                  {t("room.info")}
                 </button>
                 <button
                   onClick={() => void requestNotifications()}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  Notify me
+                  {t("room.notify")}
+                </button>
+                <button onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {t("language.switch")}
                 </button>
               </div>
             </header>
@@ -440,12 +461,12 @@ export default function Home() {
                 <Empty
                   icon="💬"
                   title={
-                    search ? "No matching messages" : "Start the conversation"
+                    search ? (language === "zh" ? "没有找到匹配消息" : "No matching messages") : t("room.start")
                   }
                   text={
                     search
-                      ? "Try a different search."
-                      : "Share an idea, ask for help, or mention an AI helper with @."
+                      ? (language === "zh" ? "换一个关键词试试。" : "Try a different search.")
+                      : t("room.empty")
                   }
                 />
               )}{" "}
@@ -558,7 +579,7 @@ export default function Home() {
                     void send(undefined, e.currentTarget.value);
                   }
                 }}
-                placeholder="Share a thought · type @ to ask a helper"
+                placeholder={t("message.placeholder")}
                 rows={2}
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
@@ -570,7 +591,7 @@ export default function Home() {
                 disabled={busy}
                 className="self-end rounded-xl bg-[#8b7cf6] px-4 py-2 disabled:opacity-40"
               >
-                {editing ? "Save" : "Send"}
+                {editing ? t("message.save") : t("message.send")}
               </button>
             </form>
           </>
@@ -612,10 +633,12 @@ export default function Home() {
         <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} />
       )}
     </main>
+    </LanguageContext.Provider>
   );
 }
 
 function Auth({ registering, setRegistering, onSubmit, error }: any) {
+  const { language, setLanguage, t } = useI18n();
   return (
     <main className="min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#27204b,#0b0e14_42%)]">
       <form
@@ -623,13 +646,11 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
         className="w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
       >
         <div className="text-3xl font-bold">CommonRoom</div>
-        <p className="text-[#8d99ad]">
-          A shared space for friends, family, and helpful AI.
-        </p>
+        <p className="text-[#8d99ad]">{t("app.tagline")}</p>
         {registering && (
           <input
             name="name"
-            placeholder="Display name"
+            placeholder={t("auth.name")}
             className="field mt-5"
             required
           />
@@ -637,21 +658,21 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
         <input
           name="email"
           type="email"
-          placeholder="Email"
+          placeholder={t("auth.email")}
           className="field mt-3"
           required
         />
         <input
           name="password"
           type="password"
-          placeholder="Password (10+ characters)"
+          placeholder={t("auth.password")}
           minLength={10}
           className="field mt-3"
           required
         />
         {error && <p className="text-red-400">{error}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
-          {registering ? "Create account" : "Sign in"}
+          {registering ? t("auth.create") : t("auth.signin")}
         </button>
         <button
           type="button"
@@ -659,35 +680,36 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
           className="mt-3 w-full text-sm text-[#a99dfb]"
         >
           {registering
-            ? "Already registered? Sign in"
-            : "Need an account? Register"}
+            ? t("auth.switch.signin")
+            : t("auth.switch.create")}
+        </button>
+        <button type="button" onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="mt-3 w-full text-sm text-[#8d99ad]">
+          {t("language.switch")}
         </button>
       </form>
     </main>
   );
 }
 function Welcome({ onDemo, onCreate }: any) {
+  const { t } = useI18n();
   return (
     <div className="grid h-full place-items-center p-8">
       <div className="max-w-xl text-center">
         <div className="text-5xl">✨</div>
-        <h1 className="mt-4 text-3xl font-bold">Make plans together</h1>
-        <p className="text-[#8d99ad]">
-          Create a room for people you care about, or try a ready-made room with
-          helpful AI, shared memories, a plan, and a next step.
-        </p>
+        <h1 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h1>
+        <p className="text-[#8d99ad]">{t("welcome.body")}</p>
         <div className="mt-6 flex justify-center gap-3">
           <button
             onClick={onDemo}
             className="rounded-xl bg-[#8b7cf6] px-5 py-3 font-semibold"
           >
-            Try a shared plan
+            {t("welcome.demo")}
           </button>
           <button
             onClick={onCreate}
             className="rounded-xl border border-[#30394b] px-5 py-3"
           >
-            Create empty room
+            {t("welcome.create")}
           </button>
         </div>
       </div>
@@ -695,6 +717,7 @@ function Welcome({ onDemo, onCreate }: any) {
   );
 }
 function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) {
+  const { t } = useI18n();
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -710,15 +733,15 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) 
           </time>
           <span className="invisible ml-auto flex gap-1 group-hover:visible">
             <button onClick={onReply} className="msg-action">
-              Reply
+              {t("message.reply")}
             </button>
             {mine && (
               <>
                 <button onClick={onEdit} className="msg-action">
-                  Edit
+                  {t("message.edit")}
                 </button>
                 <button onClick={onDelete} className="msg-action text-red-300">
-                  Delete
+                  {t("message.delete")}
                 </button>
               </>
             )}
@@ -772,6 +795,7 @@ function ContextPanel({
   onAddAgent,
   onMessage,
 }: any) {
+  const { t } = useI18n();
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
       <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
@@ -781,7 +805,7 @@ function ContextPanel({
             onClick={() => setActive(x)}
             className={`flex-1 rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
-            {{ people: "People", memory: "Remember", decisions: "Plans", actions: "Next", polls: "Vote" }[x]}
+            {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote") }[x]}
           </button>
         ))}
       </nav>
@@ -842,16 +866,17 @@ function ContextPanel({
   );
 }
 function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
+  const { language } = useI18n();
   return (
     <>
-      <PanelTitle title="People" />
+      <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
           <Chip label={`● ${x.display_name}`} />
-          {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">Message</button>}
+          {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}
         </div>
       ))}
-      <PanelTitle title="AI agents" action="Add" onClick={onAddAgent} />
+      <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} action={language === "zh" ? "添加" : "Add"} onClick={onAddAgent} />
       {ctx.agents.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex justify-between">
@@ -879,10 +904,11 @@ function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
   );
 }
 function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
+  const { language } = useI18n();
   const [v, setV] = useState("");
   return (
     <>
-      <PanelTitle title="Things to remember" />
+      <PanelTitle title={language === "zh" ? "值得记住" : "Things to remember"} />
       <p className="text-xs text-[#8d99ad]">
         Only authorized room agents receive these items. Revocation prevents
         future retrieval, but cannot recall data already sent externally.
@@ -941,14 +967,15 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
   );
 }
 function PollPanel({ ctx, token, gid, refresh, fail }: any) {
+  const { language } = useI18n();
   const [question, setQuestion] = useState(""),
     [options, setOptions] = useState(""),
     [choices, setChoices] = useState<Record<string, string[]>>({});
   return (
     <>
-      <PanelTitle title="Quick votes" />
+      <PanelTitle title={language === "zh" ? "快速投票" : "Quick votes"} />
       <p className="text-xs text-[#8d99ad]">
-        Let everyone choose a day, place, meal, or any small decision together.
+        {language === "zh" ? "一起选择日期、地点、餐食，或任何小决定。" : "Let everyone choose a day, place, meal, or any small decision together."}
       </p>
       <form
         onSubmit={async (e) => {
@@ -971,7 +998,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="What should we choose?"
+          placeholder={language === "zh" ? "我们来选择什么？" : "What should we choose?"}
           className="field"
           required
         />
@@ -982,7 +1009,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
           className="field mt-2 min-h-20"
           required
         />
-        <button className="small-primary">Start a vote</button>
+        <button className="small-primary">{language === "zh" ? "发起投票" : "Start a vote"}</button>
       </form>
       {(ctx.polls || []).map((poll: Obj) => {
         const selected = choices[poll.id] || poll.selected_option_ids || [];
@@ -1019,7 +1046,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
               }}
               className="small-primary"
             >
-              Save my choice
+              {language === "zh" ? "保存我的选择" : "Save my choice"}
             </button>
           </Card>
         );
@@ -1029,11 +1056,12 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
 }
 
 function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
+  const { language } = useI18n();
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState("");
   return (
     <>
-      <PanelTitle title="Plans" />
+      <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1140,10 +1168,11 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   );
 }
 function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
+  const { language } = useI18n();
   const [v, setV] = useState(""), [dueAt, setDueAt] = useState("");
   return (
     <>
-      <PanelTitle title="Next steps" />
+      <PanelTitle title={language === "zh" ? "下一步" : "Next steps"} />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1173,7 +1202,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           required
         />
         <label className="mt-2 block text-xs text-[#8d99ad]">
-          Optional reminder
+          {language === "zh" ? "可选提醒时间" : "Optional reminder"}
           <input
             type="datetime-local"
             value={dueAt}
@@ -1253,6 +1282,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
   );
 }
 function DirectDialog({ token, me, target, close, fail }: any) {
+  const { language } = useI18n();
   const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
   const load = async (id: string) => setMessages(await call(`/direct-threads/${id}/messages`, token));
   useEffect(() => {
@@ -1281,14 +1311,14 @@ function DirectDialog({ token, me, target, close, fail }: any) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b>Private chat with {target.display_name}</b><button onClick={close}>×</button></div>
+        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
           {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}>{m.content}</div>)}
-          {!messages.length && <p className="text-sm text-[#8d99ad]">Start a private conversation.</p>}
+          {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         <form onSubmit={send} className="mt-3 flex gap-2">
-          <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder="Write a private message" required />
-          <button disabled={busy} className="small-primary mt-0">Send</button>
+          <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder={language === "zh" ? "写一条私聊消息" : "Write a private message"} required />
+          <button disabled={busy} className="small-primary mt-0">{language === "zh" ? "发送" : "Send"}</button>
         </form>
       </div>
     </div>

@@ -33,6 +33,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 ## What it does
 
 - **Human-first shared rooms** — friends and family talk naturally, while agents respond only when explicitly invited.
+- **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the choice is remembered in the browser and user messages support Unicode.
 - **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
 - **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.

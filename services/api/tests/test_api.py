@@ -14,6 +14,13 @@ def test_auth_and_group_isolation(client):
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(outsider)).status_code==403
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).status_code==200
 
+def test_unicode_names_and_messages_round_trip(client):
+    a=reg(client,"zh@example.com","小明")
+    g=client.post("/groups",headers=auth(a),json={"name":"家庭聚会"}).json()
+    message=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"周六一起吃饭吗？"}).json()
+    assert message["content"]=="周六一起吃饭吗？"
+    assert client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()[0]["content"]=="周六一起吃饭吗？"
+
 def test_room_unread_count_and_mark_read(client):
     a,b,g=setup_group(client)
     client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Dinner tonight?"})
