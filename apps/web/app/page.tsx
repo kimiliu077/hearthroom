@@ -821,7 +821,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
             )}
           </span>
         </div>
-        <div className="prose prose-invert max-w-none text-sm leading-6">
+        <div className={`message-body prose max-w-none text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
         {m.attachment && (

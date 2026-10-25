@@ -1,32 +1,31 @@
 @import "tailwindcss";
 :root {
-  color-scheme: dark;
-  /* Primitive palette: warm ink + sage + apricot, designed for a friendly
-     shared living-room feeling rather than a developer dashboard. */
-  --ink-950: #111714;
-  --ink-900: #171f1b;
-  --ink-850: #1d2822;
-  --ink-800: #26352d;
-  --sage-500: #8fc8a7;
-  --sage-400: #acdaba;
-  --apricot-400: #f6b98e;
-  --cream-100: #f5f1e8;
-  --cream-300: #d8d5c9;
-  --muted-400: #a7b4aa;
+  color-scheme: light;
+  /* Light palette: a quiet shared-room feeling for friends and family. */
+  --ink-950: #fbfaf7;
+  --ink-900: #ffffff;
+  --ink-850: #f4f6f1;
+  --ink-800: #e5e9e1;
+  --sage-500: #5f8f68;
+  --sage-400: #739f79;
+  --apricot-400: #d77d59;
+  --cream-100: #1d2822;
+  --cream-300: #4f5d53;
+  --muted-400: #768279;
 
   /* Semantic tokens */
   --bg: var(--ink-950);
   --panel: var(--ink-900);
   --panel-raised: var(--ink-850);
-  --line: rgba(216, 213, 201, 0.14);
+  --line: #e3e7df;
   --muted: var(--muted-400);
   --accent: var(--sage-500);
   --accent-strong: var(--sage-400);
   --warm: var(--apricot-400);
   --text: var(--cream-100);
   --text-soft: var(--cream-300);
-  --focus: #d6f5da;
-  --shadow-soft: 0 18px 60px rgba(0, 0, 0, 0.25);
+  --focus: #8bb994;
+  --shadow-soft: 0 16px 45px rgba(56, 72, 60, 0.1);
   --radius-card: 1.25rem;
   --radius-control: 0.85rem;
 }
@@ -69,7 +68,7 @@ select:focus-visible {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--ink-950) 72%, white 3%);
+  background: var(--ink-950);
   padding: 0.75rem;
   outline: none;
   color: var(--text);
@@ -100,8 +99,14 @@ select:focus-visible {
   padding: 0.2rem 0.45rem;
   font-size: 0.7rem;
 }
+.layout {
+  background: var(--bg);
+}
+.layout > section {
+  background: var(--bg);
+}
 .sidebar {
-  background: color-mix(in srgb, var(--panel) 94%, var(--sage-500) 6%) !important;
+  background: var(--panel) !important;
   border-color: var(--line) !important;
 }
 .sidebar .brand b {
@@ -110,11 +115,11 @@ select:focus-visible {
   box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .auth-shell {
-  background: radial-gradient(circle at 15% 15%, color-mix(in srgb, var(--warm) 12%, transparent), transparent 26%), radial-gradient(circle at 85% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 32%), var(--bg) !important;
+  background: var(--bg) !important;
 }
 .auth-card {
   border-color: var(--line) !important;
-  background: color-mix(in srgb, var(--panel) 94%, white 2%) !important;
+  background: var(--panel) !important;
   box-shadow: var(--shadow-soft);
 }
 .auth-brand b {
@@ -145,15 +150,64 @@ select:focus-visible {
   color: var(--accent-strong);
 }
 .context {
-  background: color-mix(in srgb, var(--panel) 94%, white 2%) !important;
+  background: var(--panel) !important;
   border-color: var(--line) !important;
   box-shadow: var(--shadow-soft);
 }
 .context nav {
   border-color: var(--line) !important;
+  background: var(--panel) !important;
+}
+.sidebar > button,
+.sidebar > button:hover,
+.sidebar > button.bg-\[\#252b3b\],
+.sidebar > button.bg-\[\#171d29\] {
+  color: var(--text) !important;
+  background: transparent !important;
+}
+.sidebar > button.bg-\[\#252b3b\] {
+  background: #edf3e9 !important;
+  border-left: 3px solid var(--accent);
+}
+.room-header {
+  border-color: var(--line) !important;
+}
+.room-header input {
+  border-color: var(--line) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+}
+.room-header button,
+.sidebar button,
+.context button {
+  color: var(--text);
+}
+.message-body {
+  display: inline-block;
+  max-width: min(42rem, 85%);
+  margin-top: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.95rem;
+  background: #f0f2ed;
+  color: var(--text);
+  padding: 0.65rem 0.85rem;
+}
+.message-body-mine {
+  border-color: #d6e5d5;
+  background: #e8f0e4;
+}
+.message-body p {
+  margin: 0;
+}
+.message-body code,
+.message-body pre {
+  color: var(--text);
+}
+.prose-invert {
+  color: var(--text) !important;
 }
 .composer {
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 96%, var(--sage-500) 4%));
+  background: var(--bg);
 }
 .composer textarea {
   min-height: 3.2rem;
@@ -162,7 +216,7 @@ select:focus-visible {
 .welcome-card {
   border: 1px solid var(--line);
   border-radius: 1.75rem;
-  background: radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--warm) 18%, transparent), transparent 28%), linear-gradient(145deg, var(--panel-raised), var(--panel));
+  background: var(--panel);
   box-shadow: var(--shadow-soft);
 }
 .welcome-kicker {
