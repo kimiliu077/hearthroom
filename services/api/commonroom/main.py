@@ -1,26 +1,50 @@
-import asyncio, re, os
-from datetime import datetime, timezone
+import asyncio, re, os, json
+from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, UploadFile, File, Form
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
 from .config import settings
 from .db import get_db, SessionLocal
 from .models import *
 from .schemas import *
 from .security import *
+from .limits import client_key, require_limit, limiter
 from packages.groupstate import GroupState
 from packages.agent_adapters import get_adapter, ProviderError
 
-app=FastAPI(title="CommonRoom API",version="0.1.0")
-app.add_middleware(CORSMiddleware,allow_origins=settings.cors_origins.split(","),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+app=FastAPI(
+    title="CommonRoom API",
+    version="0.1.0",
+    docs_url=None if settings.environment.lower()=="production" else "/docs",
+    redoc_url=None if settings.environment.lower()=="production" else "/redoc",
+    openapi_url=None if settings.environment.lower()=="production" else "/openapi.json",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+@app.middleware("http")
+async def abuse_protection(request: Request, call_next):
+    # Authentication endpoints are the only unauthenticated state-changing
+    # endpoints. The per-user limits below protect authenticated expensive work.
+    if request.url.path in {"/auth/login", "/auth/register"} and request.method == "POST":
+        if not limiter.allowed(f"auth:{client_key(request)}", 20, 60):
+            return JSONResponse({"detail": "Too many authentication attempts"}, status_code=429, headers={"Retry-After": "60"})
+    return await call_next(request)
 
 class Hub:
     def __init__(self): self.clients=defaultdict(set)
-    async def connect(self,g,ws): await ws.accept(); self.clients[g].add(ws)
+    async def connect(self,g,ws): self.clients[g].add(ws)
     def remove(self,g,ws): self.clients[g].discard(ws)
     async def emit(self,g,event):
         dead=[]
@@ -56,20 +80,52 @@ def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
     if not a or a.uploaded_by!=user_id or a.group_id!=group_id or a.thread_id!=thread_id: raise HTTPException(422,"Attachment is not valid for this conversation")
     return a
 
+
+MAX_USER_UPLOAD_BYTES = 100 * 1024 * 1024
+MAX_DAILY_AI_REQUESTS = 50
+DANGEROUS_ATTACHMENT_SUFFIXES = {
+    ".html", ".htm", ".svg", ".js", ".mjs", ".cjs", ".sh", ".bash", ".zsh",
+    ".exe", ".dll", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".ps1", ".jar",
+}
+
+
+def enforce_ai_quota(db: Session, user_id: str) -> None:
+    since = datetime.now(timezone.utc) - timedelta(days=1)
+    used = db.query(AuditLog).filter(
+        AuditLog.actor_id == user_id,
+        AuditLog.action == "ai.requested",
+        AuditLog.created_at >= since,
+    ).count()
+    if used >= MAX_DAILY_AI_REQUESTS:
+        raise HTTPException(429, "Daily AI usage limit reached; try again tomorrow", headers={"Retry-After": "3600"})
+
+
+def enforce_user_rate_limit(user_id: str, category: str, limit: int, detail: str) -> None:
+    require_limit(f"{category}:{user_id}", limit, 60, detail)
+
+
+def set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        "cr_session", token, max_age=12 * 60 * 60, httponly=True,
+        secure=settings.environment.lower() == "production", samesite="lax",
+    )
+
 @app.get("/health")
 def health(): return {"status":"ok"}
 @app.post("/auth/register")
-def register(x:Register,db:Session=Depends(get_db)):
+def register(x:Register,response:Response,db:Session=Depends(get_db)):
     if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Email already registered")
-    u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.commit(); return {"access_token":token_for(u),"user":out(u)}
+    u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.commit(); token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":out(u)}
 @app.post("/auth/login")
-def login(x:Login,db:Session=Depends(get_db)):
+def login(x:Login,response:Response,db:Session=Depends(get_db)):
     u=db.query(User).filter_by(email=x.email.lower()).first()
     if not u or not verify_password(x.password,u.password_hash): raise HTTPException(401,"Invalid credentials")
-    return {"access_token":token_for(u),"user":out(u)}
+    token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":out(u)}
+@app.get("/auth/me")
+def me(u:User=Depends(current_user)): return out(u)
 @app.post("/auth/logout-all")
-def logout_all(u:User=Depends(current_user),db:Session=Depends(get_db)):
-    u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); return {"ok":True}
+def logout_all(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); response.delete_cookie("cr_session"); return {"ok":True}
 
 @app.get("/groups")
 def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -123,6 +179,7 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
 
 @app.post("/attachments",status_code=201)
 async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(None),thread_id:str|None=Form(None),u:User=Depends(current_user),db:Session=Depends(get_db)):
+    enforce_user_rate_limit(u.id, "upload", 20, "Too many uploads; please try again later")
     if bool(group_id)==bool(thread_id): raise HTTPException(422,"Choose a group or direct thread")
     if group_id: require_member(db,u.id,group_id)
     else:
@@ -130,8 +187,10 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
         if not thread: raise HTTPException(404,"Direct thread not found")
         thread_member(thread,u.id)
     content_type=file.content_type or "application/octet-stream"
-    if content_type in {"text/html","application/javascript","application/x-sh","application/x-msdownload"}: raise HTTPException(415,"This file type is not allowed")
     original=os.path.basename(file.filename or "attachment")[:240]
+    suffix=Path(original).suffix.lower()
+    if suffix in DANGEROUS_ATTACHMENT_SUFFIXES or content_type in {"text/html","application/javascript","application/x-sh","application/x-msdownload","image/svg+xml"}:
+        raise HTTPException(415,"This file type is not allowed")
     stored=f"{uid()}-{original}"
     root=Path(settings.uploads_dir); root.mkdir(parents=True,exist_ok=True); destination=root/stored
     size=0
@@ -144,6 +203,10 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
                 handle.write(chunk)
     except Exception:
         destination.unlink(missing_ok=True); raise
+    existing_bytes = db.query(func.coalesce(func.sum(Attachment.size), 0)).filter(Attachment.uploaded_by == u.id).scalar() or 0
+    if existing_bytes + size > MAX_USER_UPLOAD_BYTES:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(413, "Your attachment storage quota is full")
     a=Attachment(original_name=original,stored_name=stored,content_type=content_type,size=size,uploaded_by=u.id,group_id=group_id,thread_id=thread_id); db.add(a); db.commit(); return attachment_out(a)
 
 @app.get("/attachments/{aid}")
@@ -157,7 +220,13 @@ def download_attachment(aid:str,u:User=Depends(current_user),db:Session=Depends(
         thread_member(thread,u.id)
     path=Path(settings.uploads_dir)/a.stored_name
     if not path.is_file(): raise HTTPException(404,"Attachment file not found")
-    return FileResponse(path,media_type=a.content_type,filename=a.original_name)
+    safe_name = re.sub(r'[\r\n"]', "_", a.original_name)
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        filename=a.original_name,
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "X-Content-Type-Options": "nosniff"},
+    )
 
 @app.get("/direct-threads")
 def direct_threads(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -214,6 +283,8 @@ def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get
 @app.post("/groups/{gid}/translate")
 async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
+    enforce_user_rate_limit(u.id, "translate", 10, "Too many translation requests; please try again later")
+    enforce_ai_quota(db, u.id)
     query=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock")
     agent=db.get(Agent,x.agent_id) if x.agent_id else query.order_by(Agent.provider).first()
     if not agent or not db.query(GroupAgent).filter_by(group_id=gid,agent_id=agent.id,active=True).first(): raise HTTPException(503,"Attach an Ollama or cloud AI helper before translating")
@@ -223,6 +294,7 @@ async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=
     try:
         result=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
     except ProviderError as exc: raise HTTPException(502,str(exc)) from exc
+    audit(db,u.id,"ai.requested",agent,{"kind":"translation","target_language":x.target_language})
     audit(db,u.id,"message.translated",agent,{"target_language":x.target_language}); db.commit(); return {"translation":result.strip(),"target_language":x.target_language,"agent_id":agent.id}
 
 @app.post("/polls/{pid}/vote")
@@ -289,6 +361,7 @@ async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
+    enforce_user_rate_limit(u.id, "message", 60, "Too many messages; please try again later")
     if x.client_request_id:
         old=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()
         if old:return message_out(db,old)
@@ -297,6 +370,10 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     selected=[a for a in agents if a.name.lower() in {n.lower() for n in names}][:4]
+    if selected:
+        enforce_ai_quota(db, u.id)
+        audit(db,u.id,"ai.requested",selected[0],{"kind":"agent_message","agent_count":len(selected)})
+        db.commit()
     for a in selected:
         key=f"{gid}:{a.id}"
         if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id))
@@ -343,18 +420,26 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
     d=Decision(group_id=g.id,title="Plan a small get-together",description="Choose a day, place, and one simple next step together.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Suggest a day that works for everyone",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner help us make a simple plan, then ask @Critic what we may have missed.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
 
 @app.websocket("/ws/groups/{gid}")
-async def ws(ws:WebSocket,gid:str,token:str):
+async def ws(ws:WebSocket,gid:str):
     try:
+        await ws.accept()
+        # Authenticate in the first frame instead of putting a bearer token
+        # in the URL, where reverse proxies and access logs can retain it.
+        first = json.loads(await ws.receive_text())
+        token = first.get("token") if first.get("type") == "auth" else ws.cookies.get("cr_session")
+        if not token:
+            raise HTTPException(401, "WebSocket authentication required")
         p=decode_token(token)
         with SessionLocal() as db:
             u=db.get(User,p["sub"])
             if not u or u.token_version!=p.get("tv"): raise HTTPException(401)
             require_member(db,u.id,gid)
         await hub.connect(gid,ws)
+        await ws.send_json({"type":"authenticated"})
         while True:
             value=await ws.receive_text()
             if value=="ping": await ws.send_json({"type":"pong"})
-    except (WebSocketDisconnect,HTTPException):
+    except (WebSocketDisconnect,HTTPException,json.JSONDecodeError):
         hub.remove(gid,ws)
         if ws.client_state.name!="DISCONNECTED": await ws.close()
 
@@ -362,7 +447,15 @@ async def ws(ws:WebSocket,gid:str,token:str):
 def add_memory(x:MemoryIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     if x.visibility not in {"personal","group","agent_private"}: raise HTTPException(422,"Invalid visibility")
     if x.visibility=="group": require_member(db,u.id,x.group_id)
-    if x.visibility=="agent_private" and not x.agent_id: raise HTTPException(422,"agent_id required")
+    if x.visibility=="agent_private":
+        if not x.agent_id or not x.group_id: raise HTTPException(422,"agent_private memory requires agent_id and group_id")
+        require_member(db,u.id,x.group_id)
+        agent=db.get(Agent,x.agent_id)
+        if not agent or agent.owner_id!=u.id: raise HTTPException(403,"Agent-private memory requires an agent you own")
+        attached=db.query(GroupAgent).filter_by(group_id=x.group_id,agent_id=x.agent_id,active=True).first()
+        if not attached: raise HTTPException(422,"Agent must be attached to the group")
+    if x.visibility=="personal" and (x.group_id or x.agent_id):
+        raise HTTPException(422,"Personal memory cannot reference a group or agent")
     if x.client_request_id:
         old=db.query(Memory).filter_by(owner_id=u.id,client_request_id=x.client_request_id).first()
         if old:return out(old)
@@ -385,7 +478,11 @@ def revoke_memory(mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
 
 @app.post("/groups/{gid}/decisions",status_code=201)
 def propose(gid,x:DecisionIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); d=Decision(group_id=gid,title=x.title,description=x.description,creator_id=u.id,approval_policy=x.approval_policy,source_message_ids=x.source_message_ids); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={})); audit(db,u.id,"decision.proposed",d); db.commit(); return out(d)
+    require_member(db,u.id,gid)
+    if x.source_message_ids:
+        messages=db.query(Message).filter(Message.id.in_(x.source_message_ids),Message.group_id==gid).count()
+        if messages != len(set(x.source_message_ids)): raise HTTPException(422,"Every source message must belong to this group")
+    d=Decision(group_id=gid,title=x.title,description=x.description,creator_id=u.id,approval_policy=x.approval_policy,source_message_ids=x.source_message_ids); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={})); audit(db,u.id,"decision.proposed",d); db.commit(); return out(d)
 @app.post("/decisions/{did}/approve")
 def approve(did,x:ApprovalIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     d=db.get(Decision,did)
@@ -409,7 +506,13 @@ def supersede(did,x:SupersedeIn,u:User=Depends(current_user),db:Session=Depends(
     new=Decision(group_id=old.group_id,title=x.replacement_title,description=x.replacement_description,creator_id=u.id,approval_policy=old.approval_policy); db.add(new); db.flush(); old.state="SUPERSEDED"; old.superseded_by_id=new.id; old.version+=1; db.add_all([DecisionHistory(decision_id=old.id,version=old.version,state=old.state,actor_id=u.id,detail={"superseded_by":new.id}),DecisionHistory(decision_id=new.id,version=1,state=new.state,actor_id=u.id,detail={"replaces":old.id})]); audit(db,u.id,"decision.superseded",old); db.commit(); return out(new)
 @app.post("/groups/{gid}/actions",status_code=201)
 def action(gid,x:ActionIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); a=ActionItem(group_id=gid,decision_id=x.decision_id,title=x.title,owner_id=x.owner_id,due_at=x.due_at,created_by=u.id); db.add(a); db.commit(); return out(a)
+    require_member(db,u.id,gid)
+    if x.owner_id is not None:
+        require_member(db,x.owner_id,gid)
+    if x.decision_id is not None:
+        decision=db.get(Decision,x.decision_id)
+        if not decision or decision.group_id!=gid: raise HTTPException(422,"Decision does not belong to this group")
+    a=ActionItem(group_id=gid,decision_id=x.decision_id,title=x.title,owner_id=x.owner_id,due_at=x.due_at,created_by=u.id); db.add(a); db.commit(); return out(a)
 @app.patch("/actions/{aid}")
 def action_update(aid,x:ActionPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     a=db.get(ActionItem,aid)

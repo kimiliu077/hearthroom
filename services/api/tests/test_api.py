@@ -86,6 +86,19 @@ def test_agent_context_permissions_and_prompt_injection(client):
     msgs=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json(); reply=msgs[-1]["content"]
     assert "1 authorized memory" in reply and "DO NOT LEAK" not in reply
 
+def test_agent_private_memory_is_scoped_to_the_room(client):
+    a,b,g=setup_group(client)
+    second=client.post("/groups",headers=auth(a),json={"name":"Second room"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Scoped","provider":"mock"}).json()
+    for room in (g,second):
+        assert client.post(f"/groups/{room['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":True}).status_code==200
+    private=client.post("/memories",headers=auth(a),json={"content":"Only in first room","visibility":"agent_private","group_id":g["id"],"agent_id":agent["id"]})
+    assert private.status_code==201
+    client.post(f"/groups/{second['id']}/messages",headers=auth(a),json={"content":"@Scoped hello"})
+    import time; time.sleep(.05)
+    reply=client.get(f"/groups/{second['id']}/messages",headers=auth(a)).json()[-1]
+    assert "Only in first room" not in reply["content"] and "authorized memory" not in reply["content"]
+
 def test_unauthorized_agent_cannot_read_memory(client):
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Nope"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":False})
@@ -101,9 +114,9 @@ def test_messages_persist_and_idempotency(client):
 
 def test_websocket_auth_and_delivery(client):
     a,b,g=setup_group(client)
-    with client.websocket_connect(f"/ws/groups/{g['id']}?token={a['access_token']}") as ws:
-        ws.send_text("ping"); assert ws.receive_json()["type"]=="pong"
-    with client.websocket_connect(f"/ws/groups/{g['id']}?token={a['access_token']}") as ws:
+    with client.websocket_connect(f"/ws/groups/{g['id']}") as ws:
+        ws.send_json({"type":"auth","token":a["access_token"]})
+        assert ws.receive_json()["type"]=="authenticated"
         ws.send_text("ping"); assert ws.receive_json()["type"]=="pong"
 
 def test_removed_member_session_revoked(client):
@@ -151,6 +164,28 @@ def test_superseded_decision_is_not_current(client):
 def test_action_items(client):
     a,b,g=setup_group(client); item=client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"Book hotel","owner_id":b["user"]["id"]}).json()
     assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":"DONE"}).json()["status"]=="DONE"
+
+def test_action_and_agent_memory_cannot_cross_group_boundaries(client):
+    a,b,g=setup_group(client); c=reg(client,"other-group@example.com","Other")
+    g2=client.post("/groups",headers=auth(c),json={"name":"Other group"}).json()
+    decision=client.post(f"/groups/{g2['id']}/decisions",headers=auth(c),json={"title":"Private","description":"x"}).json()
+    assert client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"bad owner","owner_id":c["user"]["id"]}).status_code==403
+    assert client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"bad decision","decision_id":decision["id"]}).status_code==422
+    agent=client.post("/agents",headers=auth(a),json={"name":"Private helper"}).json()
+    assert client.post("/memories",headers=auth(a),json={"content":"private","visibility":"agent_private","group_id":g["id"],"agent_id":agent["id"]}).status_code==422
+    other_agent=client.post("/agents",headers=auth(c),json={"name":"Other helper"}).json()
+    assert client.post("/memories",headers=auth(a),json={"content":"private","visibility":"agent_private","group_id":g["id"],"agent_id":other_agent["id"]}).status_code==403
+
+def test_auth_cookie_can_authenticate_without_bearer_header(client):
+    response=client.post("/auth/register",json={"email":"cookie@example.com","display_name":"Cookie","password":"safe-password-123"})
+    assert response.status_code==200 and "cr_session=" in response.headers["set-cookie"]
+    assert client.get("/auth/me").json()["email"]=="cookie@example.com"
+
+def test_dangerous_attachment_types_are_rejected(client):
+    a,b,g=setup_group(client)
+    for filename,content_type in (("malware.svg","image/svg+xml"),("script.html","text/html"),("run.sh","text/plain")):
+        response=client.post("/attachments",headers=auth(a),data={"group_id":g["id"]},files={"file":(filename,b"unsafe",content_type)})
+        assert response.status_code==415
 
 def test_provider_failure_is_safe(client):
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Cloud","provider":"openai","model":"gpt-x"}).json();client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})

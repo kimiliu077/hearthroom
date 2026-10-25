@@ -18,6 +18,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      ENVIRONMENT: production
+      DEMO_MODE: "false"
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-commonroom}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-commonroom}
     depends_on: {db: {condition: service_healthy}}
     expose: ["8000"]
@@ -35,6 +37,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}"}
     restart: unless-stopped
+    user: "10001:10001"
     depends_on: {api: {condition: service_healthy}}
     expose: ["3000"]
     healthcheck:

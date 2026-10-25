@@ -156,7 +156,7 @@ OLLAMA_E2E=1 npm run test:e2e
 
 The API is the authorization boundary. Membership, agent access, memory visibility, decision approval, and provider context are enforced server-side. See [docs/security.md](docs/security.md) for the threat model and known limitations.
 
-This is an MVP, not a production security certification. Current limitations include process-local WebSocket/run state, polling recovery, no file uploads or notifications, no password recovery/email verification, no Redis fan-out, and provider requests that are not yet cancellable at the HTTP layer.
+This is an MVP, not a production security certification. Current limitations include process-local WebSocket/run state, polling recovery, no password recovery/email verification, no Redis fan-out, in-process abuse limits, and provider requests that are not yet cancellable at the HTTP layer. Production uploads should also pass through an antivirus quarantine service.
 
 ## Project docs
 

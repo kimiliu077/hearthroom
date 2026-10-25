@@ -59,6 +59,12 @@ Generate a separate high-entropy credential key with:
 openssl rand -hex 32
 ```
 
+The production stack forces `ENVIRONMENT=production` and `DEMO_MODE=false`.
+The API uses HttpOnly session cookies, disables interactive API documentation,
+and applies per-user AI/upload limits. These limits are process-local; if you
+run multiple API replicas, add shared rate limiting at the reverse proxy or
+Redis layer. Keep `CORS_ORIGINS` set to the exact HTTPS app origin, never `*`.
+
 ## 4. Start the production stack
 
 Confirm DNS already points at the VPS, then run:
@@ -104,6 +110,39 @@ docker compose -f docker-compose.prod.yml logs -f caddy
 docker compose -f docker-compose.prod.yml restart
 docker compose -f docker-compose.prod.yml pull
 ```
+
+## 7. GitHub Actions CI/CD
+
+The repository includes two workflows:
+
+- `CI` runs on pull requests and pushes. It runs backend tests, Alembic migration
+  checks, frontend tests, npm production dependency auditing, and the frontend
+  production build.
+- `Deploy production` runs after a successful `CI` workflow on `main`, or can be
+  started manually with `workflow_dispatch`. It connects to the VPS using SSH,
+  fetches `main`, runs `docker compose up -d --build`, waits for the API health
+  check, and restores the previous source commit if deployment fails.
+
+Create a protected GitHub Environment named `production` and add these secrets:
+
+```text
+VPS_HOST          public VPS IP or hostname
+VPS_USER          deployment user, not root
+VPS_PORT          optional, defaults to 22
+DEPLOY_PATH       optional, defaults to /opt/commonroom
+VPS_SSH_KEY       private key for the deployment user
+VPS_KNOWN_HOSTS   output of ssh-keyscan captured and reviewed beforehand
+```
+
+On the VPS, clone the repository at `/opt/commonroom` (or the configured path),
+create `.env` from `.env.production.example`, and allow the deployment user to
+run Docker. The deployment user needs access to the repository and Docker, but
+does not need an interactive root account. Keep `.env`, SSH private keys, and
+database backups outside GitHub and outside the repository.
+
+The deploy script does not overwrite `.env` or persistent Docker volumes. A
+database backup should be taken before schema-changing releases; migrations run
+automatically when the API container starts.
 
 Back up PostgreSQL before upgrades or migrations. From the repository root:
 

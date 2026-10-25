@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import base64, hashlib, jwt
 from cryptography.fernet import Fernet
 from pwdlib import PasswordHash
-from fastapi import Depends, HTTPException, WebSocket
+from fastapi import Depends, HTTPException, WebSocket, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from .config import settings
@@ -16,9 +16,10 @@ def token_for(u): return jwt.encode({"sub":u.id,"tv":u.token_version,"exp":datet
 def decode_token(t):
     try: return jwt.decode(t,settings.jwt_secret,algorithms=["HS256"])
     except jwt.PyJWTError: raise HTTPException(401,"Invalid or expired token")
-def current_user(c:HTTPAuthorizationCredentials|None=Depends(bearer),db:Session=Depends(get_db)):
-    if not c: raise HTTPException(401,"Authentication required")
-    p=decode_token(c.credentials); u=db.get(User,p["sub"])
+def current_user(c:HTTPAuthorizationCredentials|None=Depends(bearer),request:Request=None,db:Session=Depends(get_db)):
+    token = c.credentials if c else (request.cookies.get("cr_session") if request else None)
+    if not token: raise HTTPException(401,"Authentication required")
+    p=decode_token(token); u=db.get(User,p["sub"])
     if not u or u.token_version!=p.get("tv"): raise HTTPException(401,"Session revoked")
     return u
 def require_member(db,user_id,group_id):

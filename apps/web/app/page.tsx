@@ -18,9 +18,10 @@ function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
   if (!r.ok) {
@@ -67,12 +68,13 @@ export default function Home() {
   const messageScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    const t = localStorage.getItem("cr_token") || "",
-      u = localStorage.getItem("cr_user"), savedLanguage = localStorage.getItem("cr_language") as Language | null;
-    if (t) {
-      setToken(t);
-      setMe(u ? JSON.parse(u) : null);
-    }
+    const u = localStorage.getItem("cr_user"),
+      savedLanguage = localStorage.getItem("cr_language") as Language | null;
+    fetch(`${API}/auth/me`, { credentials: "include" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((current) => { if (current) { setMe(current); setToken("cookie"); } })
+      .catch(() => {});
+    if (u) setMe(JSON.parse(u));
     if (savedLanguage === "en" || savedLanguage === "zh") setLanguageState(savedLanguage);
   }, []);
   const setLanguage = (next: Language) => { setLanguageState(next); localStorage.setItem("cr_language", next); };
@@ -107,7 +109,7 @@ export default function Home() {
     return () => document.removeEventListener("visibilitychange", markRead);
   }, [gid, token]);
   const refresh = async () => {
-    if (!gid) return;
+    if (!gid || !token) return;
     try {
       const [m, c] = await Promise.all([
         call(
@@ -151,11 +153,11 @@ export default function Home() {
     if (area) area.scrollTo({ top: area.scrollHeight, behavior: "smooth" });
   }, [messages, runs]);
   useEffect(() => {
-    if (!gid) return;
+    if (!gid || !token) return;
     const ws = new WebSocket(
-      `${API.replace("http", "ws")}/ws/groups/${gid}?token=${encodeURIComponent(token)}`,
+      `${API.replace("http", "ws")}/ws/groups/${gid}`,
     );
-    ws.onopen = () => ws.send("ping");
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth" }));
     ws.onmessage = (e) => {
       const v = JSON.parse(e.data);
       if (v.type === "message")
@@ -222,9 +224,8 @@ export default function Home() {
           ...(registering ? { display_name: f.get("name") } : {}),
         }),
       });
-      localStorage.setItem("cr_token", v.access_token);
       localStorage.setItem("cr_user", JSON.stringify(v.user));
-      setToken(v.access_token);
+      setToken("cookie");
       setMe(v.user);
     } catch (e) {
       fail(e);
@@ -293,7 +294,7 @@ export default function Home() {
     const form = new FormData();
     form.append("file", file);
     form.append("group_id", gid);
-    const response = await fetch(`${API}/attachments`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+    const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
     if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
     setAttachment(await response.json());
   }
@@ -303,7 +304,7 @@ export default function Home() {
     if (permission !== "granted") setError(t("notify.blocked"));
   }
   async function downloadAttachment(id: string, name: string) {
-    const response = await fetch(`${API}/attachments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
     if (!response.ok) return fail(new Error("Unable to download attachment"));
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
@@ -338,8 +339,8 @@ export default function Home() {
     }
   }
   function signOut() {
-    localStorage.removeItem("cr_token");
     localStorage.removeItem("cr_user");
+    void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
     setToken("");
     setMe(null);
     setGroups([]);

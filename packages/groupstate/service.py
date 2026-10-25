@@ -17,6 +17,6 @@ class GroupState:
     def visible_to_agent(self,agent_id:str,group_id:str):
         grant=self.db.query(GroupAgent).filter_by(agent_id=agent_id,group_id=group_id,active=True,can_read_group_memory=True).first()
         if not grant: raise HTTPException(403,"Agent memory access denied")
-        q=self.db.query(Memory).filter(Memory.revoked==False,Memory.validity=="current").filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="agent_private")&(Memory.agent_id==agent_id)))
+        q=self.db.query(Memory).filter(Memory.revoked==False,Memory.validity=="current").filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="agent_private")&(Memory.agent_id==agent_id)&(Memory.group_id==group_id)))
         return self._unexpired(q).all()
     def _unexpired(self,q): return q.filter((Memory.expires_at==None)|(Memory.expires_at>datetime.now(timezone.utc)))

@@ -9,6 +9,9 @@ RUN npm run build
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+RUN addgroup -S -g 10001 appgroup && adduser -S -u 10001 -G appgroup appuser
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+RUN chown -R appuser:appgroup /app
+USER appuser
 CMD ["node","server.js"]

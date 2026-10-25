@@ -6,9 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 from commonroom.db import Base, engine
 from commonroom.main import app
+from commonroom.limits import limiter
 
 @pytest.fixture(autouse=True)
 def clean():
+    limiter.reset()
     Base.metadata.drop_all(engine); Base.metadata.create_all(engine); yield
 
 @pytest.fixture
