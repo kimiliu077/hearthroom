@@ -12,7 +12,9 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
 
-  await page.getByRole("button", { name: /Add/ }).click();
+  // The room now exposes a primary helper entry in the header and a second
+  // contextual entry in the People panel. Target the primary room entry.
+  await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
   await page.getByPlaceholder("Name, e.g. Researcher").fill("Qwen");
   await page.getByPlaceholder("Role description").fill("Local test assistant");
   await page.locator('select[name="provider"]').selectOption("ollama");

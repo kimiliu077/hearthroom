@@ -951,10 +951,7 @@ function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
           {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}
         </div>
       ))}
-      <div className="agent-panel-heading">
-        <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
-        <button className="agent-add" onClick={onAddAgent}>＋ {language === "zh" ? "添加助手" : "Add helper"}</button>
-      </div>
+      <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
       {ctx.agents.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex justify-between">
