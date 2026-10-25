@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+
+async function register(page: any, name: string) {
+  await page.goto("/");
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(`extra-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
+  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible();
+}
+
+test("mobile room layout stays usable and language survives reload", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Mobile Tester");
+
+  await page.getByRole("button", { name: "中文" }).click();
+  await expect(page.getByText("一起做计划")).toBeVisible();
+  await expect(page.getByRole("button", { name: "创建空房间" })).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept("手机房间"));
+  await page.getByRole("button", { name: "创建空房间" }).click();
+  await expect(page.locator("header").getByText("手机房间")).toBeVisible();
+  await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
+
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
+
+  await page.reload();
+  await expect(page.locator("aside").getByText("房间", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
+});
+
+test("a room can add a local demo helper from the header", async ({ page }) => {
+  await register(page, "Helper Tester");
+  page.once("dialog", (dialog) => dialog.accept("Helper Room"));
+  await page.getByRole("button", { name: "Create empty room" }).click();
+  await expect(page.locator("header").getByText("Helper Room")).toBeVisible();
+
+  await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
+  await page.getByPlaceholder("Name, e.g. Researcher").fill("KindHelper");
+  await page.getByPlaceholder("Role description").fill("A friendly demo helper");
+  await page.locator('select[name="provider"]').selectOption("mock");
+  await page.getByRole("button", { name: "Create and attach" }).click();
+  await expect(page.getByText(/A friendly demo helper/)).toBeVisible();
+
+  await page.locator("header").getByRole("button", { name: /KindHelper/ }).click();
+  await expect(page.getByPlaceholder(/Share a thought/)).toHaveValue("@KindHelper ");
+  await page.getByPlaceholder(/Share a thought/).fill("@KindHelper Say hello");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("@KindHelper Say hello", { exact: true })).toBeVisible();
+  await expect(page.getByText(/I received your request/)).toBeVisible();
+});

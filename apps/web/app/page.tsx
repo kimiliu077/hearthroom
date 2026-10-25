@@ -752,11 +752,18 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
   );
 }
 function Welcome({ onDemo, onCreate }: any) {
-  const { t } = useI18n();
+  const { language, setLanguage, t } = useI18n();
   return (
     <div className="welcome-shell grid h-full place-items-center p-5 sm:p-8">
       <div className="welcome-card max-w-xl p-7 text-center sm:p-10">
         <div className="welcome-kicker">A shared space</div>
+        <button
+          type="button"
+          onClick={() => setLanguage(language === "en" ? "zh" : "en")}
+          className="mt-3 text-sm text-[var(--accent-strong)]"
+        >
+          {t("language.switch")}
+        </button>
         <div className="mt-4 text-5xl">✨</div>
         <h1 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h1>
         <p className="text-[#8d99ad]">{t("welcome.body")}</p>
@@ -1447,9 +1454,14 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <input
           name="name"
           placeholder="Name, e.g. Researcher"
+          pattern="[A-Za-z0-9_-]+"
+          title="Use letters, numbers, hyphens, or underscores so @mentions work."
           className="field"
           required
         />
+        <p className="mt-1 text-xs text-[#8d99ad]">
+          Use a short name without spaces so people can mention this helper with @.
+        </p>
         <input
           name="role"
           placeholder="Role description"
