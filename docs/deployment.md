@@ -134,6 +134,10 @@ VPS_SSH_KEY       private key for the deployment user
 VPS_KNOWN_HOSTS   output of ssh-keyscan captured and reviewed beforehand
 ```
 
+Also create the repository variable `PRODUCTION_DEPLOY` with the value `true`
+only after the VPS, SSH key, and all secrets are ready. Until that variable is
+enabled, successful CI runs intentionally skip the production deployment job.
+
 On the VPS, clone the repository at `/opt/commonroom` (or the configured path),
 create `.env` from `.env.production.example`, and allow the deployment user to
 run Docker. The deployment user needs access to the repository and Docker, but

@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Keep deployment disabled until the VPS and all production secrets exist.
+    # This prevents successful CI runs from attempting SSH with empty values.
+    if: vars.PRODUCTION_DEPLOY == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     environment: production
     steps:
