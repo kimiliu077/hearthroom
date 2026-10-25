@@ -76,7 +76,9 @@ export default function Home() {
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const u = localStorage.getItem("cr_user"),
+      savedToken = localStorage.getItem("cr_access_token"),
       savedLanguage = localStorage.getItem("cr_language") as Language | null;
+    if (savedToken) setToken(savedToken);
     fetch(`${API}/auth/me`, { credentials: "include" })
       .then((r) => r.ok ? r.json() : null)
       .then((current) => { if (current) { setMe(current); setToken("cookie"); } })
@@ -232,7 +234,8 @@ export default function Home() {
         }),
       });
       localStorage.setItem("cr_user", JSON.stringify(v.user));
-      setToken("cookie");
+      localStorage.setItem("cr_access_token", v.access_token);
+      setToken(v.access_token);
       setMe(v.user);
     } catch (e) {
       fail(e);
@@ -347,6 +350,7 @@ export default function Home() {
   }
   function signOut() {
     localStorage.removeItem("cr_user");
+    localStorage.removeItem("cr_access_token");
     void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
     setToken("");
     setMe(null);
@@ -462,6 +466,23 @@ export default function Home() {
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
                 </p>
+                <div className="agent-strip mt-2 flex items-center gap-2">
+                  <span className="agent-label">✦ {language === "zh" ? "AI 助手" : "AI helpers"}</span>
+                  {ctx.agents?.slice(0, 3).map((a: Obj) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className="agent-chip"
+                      onClick={() => setText((value) => `${value}@${a.name} `)}
+                      title={a.role_description}
+                    >
+                      ✦ {a.name}
+                    </button>
+                  ))}
+                  <button type="button" className="agent-add" onClick={() => setDialog("agent")}>
+                    ＋ {language === "zh" ? "添加助手" : "Add helper"}
+                  </button>
+                </div>
               </div>
               <div className="flex gap-2">
                 <input
@@ -930,7 +951,10 @@ function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
           {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}
         </div>
       ))}
-      <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} action={language === "zh" ? "添加" : "Add"} onClick={onAddAgent} />
+      <div className="agent-panel-heading">
+        <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
+        <button className="agent-add" onClick={onAddAgent}>＋ {language === "zh" ? "添加助手" : "Add helper"}</button>
+      </div>
       {ctx.agents.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex justify-between">
