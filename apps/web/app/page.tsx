@@ -398,7 +398,7 @@ export default function Home() {
     <main
       className={`layout grid h-dvh max-h-dvh ${showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : "grid-cols-[250px_minmax(360px,1fr)]"} overflow-hidden`}
     >
-      <aside className="relative border-r border-[#252c3a] bg-[#0e121b] p-3">
+      <aside className="sidebar relative border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
           <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
             C
@@ -449,7 +449,7 @@ export default function Home() {
           <Welcome onDemo={bootstrap} onCreate={() => createGroup()} />
         ) : (
           <>
-            <header className="flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
+            <header className="room-header flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
               <div>
                 <b>{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
@@ -582,7 +582,8 @@ export default function Home() {
             )}
             <form
               onSubmit={send}
-              className="relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
+              className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
+              aria-label={t("message.placeholder")}
             >
               {mention.length > 0 && (
                 <div className="absolute bottom-full left-2 mb-2 w-64 rounded-xl border border-[#30394b] bg-[#171d29] p-1 shadow-2xl">
@@ -672,12 +673,12 @@ export default function Home() {
 function Auth({ registering, setRegistering, onSubmit, error }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
-    <main className="min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#27204b,#0b0e14_42%)]">
+    <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
       <form
         onSubmit={onSubmit}
-        className="w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
+        className="auth-card w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
       >
-        <div className="text-3xl font-bold">CommonRoom</div>
+        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b> C </b> CommonRoom</div>
         <p className="text-[#8d99ad]">{t("app.tagline")}</p>
         {registering && (
           <input
@@ -725,9 +726,10 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
 function Welcome({ onDemo, onCreate }: any) {
   const { t } = useI18n();
   return (
-    <div className="grid h-full place-items-center p-8">
-      <div className="max-w-xl text-center">
-        <div className="text-5xl">✨</div>
+    <div className="welcome-shell grid h-full place-items-center p-5 sm:p-8">
+      <div className="welcome-card max-w-xl p-7 text-center sm:p-10">
+        <div className="welcome-kicker">A shared space</div>
+        <div className="mt-4 text-5xl">✨</div>
         <h1 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h1>
         <p className="text-[#8d99ad]">{t("welcome.body")}</p>
         <div className="mt-6 flex justify-center gap-3">
@@ -1489,7 +1491,7 @@ function Modal({ title, close, children }: any) {
 }
 function Empty({ icon, title, text }: any) {
   return (
-    <div className="grid h-full min-h-64 place-items-center text-center">
+    <div className="empty-state grid h-full min-h-64 place-items-center p-8 text-center">
       <div>
         <div className="text-4xl">{icon}</div>
         <b className="mt-3 block">{title}</b>
