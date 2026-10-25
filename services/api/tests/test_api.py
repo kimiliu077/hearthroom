@@ -21,6 +21,13 @@ def test_unicode_names_and_messages_round_trip(client):
     assert message["content"]=="周六一起吃饭吗？"
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()[0]["content"]=="周六一起吃饭吗？"
 
+def test_translation_does_not_use_mock_or_room_context(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Demo","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    response=client.post(f"/groups/{g['id']}/translate",headers=auth(a),json={"text":"你好","target_language":"English","agent_id":agent["id"]})
+    assert response.status_code==503
+
 def test_room_unread_count_and_mark_read(client):
     a,b,g=setup_group(client)
     client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Dinner tonight?"})

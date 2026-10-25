@@ -12,7 +12,7 @@ const copy: Record<string, string> = {
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
-  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。"
+  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。"
 };
 function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
@@ -308,6 +308,12 @@ export default function Home() {
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
   }
+  async function translateMessage(text: string) {
+    const agent = (ctx.agents || []).find((x: Obj) => x.provider !== "mock");
+    if (!agent) throw new Error(language === "zh" ? "请先添加 Ollama 或云端 AI 助手。" : "Attach an Ollama or cloud AI helper first.");
+    const result = await call(`/groups/${gid}/translate`, token, { method: "POST", body: JSON.stringify({ text, target_language: language === "zh" ? "English" : "Chinese", agent_id: agent.id }) });
+    return result.translation;
+  }
   async function createGroup(name?: string) {
     const value = name || prompt("Room name");
     if (!value) return;
@@ -493,6 +499,8 @@ export default function Home() {
                     }
                   }}
                   onDownload={downloadAttachment}
+                  onTranslate={translateMessage}
+                  onTranslateError={fail}
                 />
               ))}
               {Object.entries(runs).map(([aid, r]) => (
@@ -716,8 +724,10 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError }: any) {
   const { t } = useI18n();
+  const [translation, setTranslation] = useState("");
+  const [translating, setTranslating] = useState(false);
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -731,9 +741,19 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) 
           <time className="text-xs text-[#657189]">
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
-          <span className="invisible ml-auto flex gap-1 group-hover:visible">
+          <span className="ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
             <button onClick={onReply} className="msg-action">
               {t("message.reply")}
+            </button>
+            <button
+              onClick={async () => {
+                setTranslating(true);
+                try { setTranslation(await onTranslate(m.content)); } catch (e) { onTranslateError(e); }
+                finally { setTranslating(false); }
+              }}
+              className="msg-action"
+            >
+              {translating ? t("message.translating") : t("message.translate")}
             </button>
             {mine && (
               <>
@@ -755,6 +775,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload }: any) 
             📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB
           </button>
         )}
+        {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
       </div>
     </article>
   );

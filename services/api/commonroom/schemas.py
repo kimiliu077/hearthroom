@@ -20,3 +20,4 @@ class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); option
 class PollVoteIn(BaseModel): option_ids:list[str]=Field(min_length=1,max_length=10)
 class DirectThreadIn(BaseModel): user_id:str
 class DirectMessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); attachment_id:str|None=None; client_request_id:str|None=None
+class TranslationIn(BaseModel): text:str=Field(min_length=1,max_length=20000); target_language:str=Field(min_length=2,max_length=40); agent_id:str|None=None

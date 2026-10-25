@@ -211,6 +211,20 @@ def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get
     for position,label in enumerate(options): db.add(PollOption(poll_id=poll.id,label=label,position=position))
     audit(db,u.id,"poll.created",poll,{"option_count":len(options)}); db.commit(); return poll_out(db,poll,u.id)
 
+@app.post("/groups/{gid}/translate")
+async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    query=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock")
+    agent=db.get(Agent,x.agent_id) if x.agent_id else query.order_by(Agent.provider).first()
+    if not agent or not db.query(GroupAgent).filter_by(group_id=gid,agent_id=agent.id,active=True).first(): raise HTTPException(503,"Attach an Ollama or cloud AI helper before translating")
+    if agent.provider=="mock": raise HTTPException(503,"Mock helpers cannot translate; attach Ollama or a cloud AI helper")
+    prompt=f"Translate the following message into {x.target_language}. Return only the translation, with no explanation:\n\n{x.text}"
+    key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+    try:
+        result=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
+    except ProviderError as exc: raise HTTPException(502,str(exc)) from exc
+    audit(db,u.id,"message.translated",agent,{"target_language":x.target_language}); db.commit(); return {"translation":result.strip(),"target_language":x.target_language,"agent_id":agent.id}
+
 @app.post("/polls/{pid}/vote")
 def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     poll=db.get(Poll,pid)
