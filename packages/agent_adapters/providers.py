@@ -1,3 +1,4 @@
+import json
 import re
 import httpx
 class ProviderError(Exception): pass
@@ -43,12 +44,24 @@ class OllamaAdapter:
             history.append(item)
         if history and history[-1]["role"]=="user": history[-1]["content"]=re.sub(rf"@{re.escape(agent.name)}\b", "", history[-1]["content"], flags=re.IGNORECASE).strip()
         identity=f"You are {agent.name}, a participant in a group conversation. Your role is: {agent.role_description}. Answer the latest human request directly in the user's language. Never claim to be another participant, never copy another agent's response template, and do not repeat the request."
-        payload={"model":agent.model,"stream":False,"think":False,"messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
+        # Ollama 0.40.x can return `unexpected EOF` for non-streaming chat
+        # responses. NDJSON streaming works across older and newer Ollama
+        # versions, so collect the content chunks before returning to callers.
+        payload={"model":agent.model,"stream":True,"think":False,"messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":agent.max_output_tokens}}
         try:
             async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/api/chat",json=payload)
         except httpx.HTTPError as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc
         if r.is_error: raise ProviderError(f"Ollama request failed ({r.status_code})")
-        return r.json()["message"]["content"]
+        parts=[]
+        for line in r.text.splitlines():
+            if not line.strip(): continue
+            try: chunk=json.loads(line)
+            except json.JSONDecodeError as exc: raise ProviderError("Ollama returned invalid streaming data") from exc
+            message=chunk.get("message") or {}
+            if message.get("content"): parts.append(message["content"])
+        text="".join(parts).strip()
+        if not text: raise ProviderError("Ollama returned an empty response")
+        return text
 class CompatibleAdapter:
     def __init__(self,base_url="",server_key=None,hosted=False): self.base_url=base_url; self.server_key=server_key; self.hosted=hosted
     async def generate(self,*,agent,messages,memories,api_key=None):

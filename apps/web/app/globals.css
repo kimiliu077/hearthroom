@@ -170,6 +170,9 @@ select:focus-visible {
   border-left: 3px solid var(--accent);
 }
 .room-header {
+  height: auto !important;
+  min-height: 4rem;
+  flex-shrink: 0;
   border-color: var(--line) !important;
 }
 .room-header input {
