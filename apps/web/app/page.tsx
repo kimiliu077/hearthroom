@@ -1,7 +1,14 @@
 "use client";
 import { createContext, FormEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+// Keep the development cookie host aligned with the host used in the browser.
+// `localhost` and `127.0.0.1` are different cookie hosts, so mixing them makes
+// login appear successful while authenticated actions fail with 401.
+const API = process.env.NEXT_PUBLIC_API_URL || (
+  typeof window !== "undefined"
+    ? `${window.location.protocol}//${window.location.hostname}:8000`
+    : "http://127.0.0.1:8000"
+);
 type Obj = Record<string, any>;
 type Panel = "people" | "memory" | "decisions" | "actions" | "polls";
 type Language = "en" | "zh";
