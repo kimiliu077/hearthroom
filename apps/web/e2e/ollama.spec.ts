@@ -9,7 +9,7 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByPlaceholder("Email").fill(`ollama-${Date.now()}@example.com`);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByRole("button", { name: "Try interactive demo" }).click();
+  await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
 
   await page.getByRole("button", { name: /Add/ }).click();
@@ -20,7 +20,7 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByRole("button", { name: "Create and attach" }).click();
   await expect(page.getByText(/Local test assistant/)).toBeVisible();
 
-  await page.getByPlaceholder(/Message the room/).fill("@Qwen Reply with exactly: LIVE_OLLAMA_OK");
+  await page.getByPlaceholder(/Share a thought/).fill("@Qwen Reply with exactly: LIVE_OLLAMA_OK");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(/Running locally on CPU/)).toBeVisible();
   await expect(page.getByText(/LIVE_OLLAMA_OK/).last()).toBeVisible({ timeout: 90_000 });

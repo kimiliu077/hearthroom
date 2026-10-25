@@ -145,7 +145,7 @@ Backend tests:
 uv run pytest services/api/tests
 ```
 
-The E2E suite covers registration/login recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled:
+The E2E suite covers registration/login recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled. Signed-in users can also export their data or permanently delete the account from the sidebar:
 
 ```bash
 cd apps/web

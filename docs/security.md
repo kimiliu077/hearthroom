@@ -14,8 +14,17 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Unique keys and retry handling for idempotent messages, memories, memberships, and approvals.
 - Agent replies are data, never authority: they cannot invoke agents, mutate permissions, or approve decisions.
 - Safe provider errors, bounded fan-out, per-agent run lock, output caps, and audit records.
+- HttpOnly cookie sessions in the browser, with bearer tokens retained only for API clients.
+- Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
+- Cloud-agent privacy notice in the UI so participants know when room context may leave the server.
 
 Tests cover private/cross-group leakage, removed-member/session revocation, unauthorized agent context, prompt-injection attempts, concurrent duplicate approval, persistence, reconnection, and provider failure.
+
+Personal and group memory are scoped server-side by owner, room, agent grant, expiry,
+validity, and revocation. An agent-private memory additionally requires the same
+agent and room, so a private memory cannot be retrieved merely by reusing an agent
+ID in another room. Export and deletion endpoints use the authenticated account,
+not a client-supplied user ID.
 
 ## Remaining risks
 

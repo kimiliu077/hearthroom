@@ -123,9 +123,62 @@ def login(x:Login,response:Response,db:Session=Depends(get_db)):
     token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":out(u)}
 @app.get("/auth/me")
 def me(u:User=Depends(current_user)): return out(u)
+@app.get("/auth/export")
+def export_account(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    """Export data owned by the current user without exposing credentials."""
+    group_ids=[m.group_id for m in db.query(Membership).filter_by(user_id=u.id).all()]
+    user_data={"id":u.id,"email":u.email,"display_name":u.display_name,"created_at":u.created_at}
+    return {
+        "exported_at":datetime.now(timezone.utc),
+        "user":user_data,
+        "memberships":[out(x) for x in db.query(Membership).filter_by(user_id=u.id).all()],
+        "groups":[out(x) for x in db.query(Group).filter(Group.id.in_(group_ids)).all()] if group_ids else [],
+        "messages":[out(x) for x in db.query(Message).filter(Message.sender_type=="human",Message.sender_id==u.id).all()],
+        "direct_messages":[out(x) for x in db.query(DirectMessage).filter(DirectMessage.sender_id==u.id).all()],
+        "memories":[out(x) for x in db.query(Memory).filter(Memory.owner_id==u.id).all()],
+        "decisions":[out(x) for x in db.query(Decision).filter(Decision.creator_id==u.id).all()],
+        "actions":[out(x) for x in db.query(ActionItem).filter(ActionItem.created_by==u.id).all()],
+        "polls":[out(x) for x in db.query(Poll).filter(Poll.creator_id==u.id).all()],
+        "poll_votes":[out(x) for x in db.query(PollVote).filter(PollVote.user_id==u.id).all()],
+        "agents":[agent_out(x) for x in db.query(Agent).filter(Agent.owner_id==u.id).all()],
+        "attachments":[attachment_out(x) for x in db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()],
+    }
 @app.post("/auth/logout-all")
 def logout_all(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
     u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); response.delete_cookie("cr_session"); return {"ok":True}
+@app.delete("/auth/account")
+def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    if not verify_password(x.password,u.password_hash): raise HTTPException(403,"Password confirmation failed")
+    deleted=f"deleted-{u.id}"
+    # Preserve shared rooms without leaving a broken foreign key after the
+    # original account is removed. This placeholder has no usable credentials.
+    db.add(User(id=deleted,email=f"{deleted}@invalid.local",display_name="Deleted user",password_hash=hash_password(os.urandom(32).hex())))
+    owned_agents=[a.id for a in db.query(Agent).filter_by(owner_id=u.id).all()]
+    direct_threads=[t.id for t in db.query(DirectThread).filter((DirectThread.user_a_id==u.id)|(DirectThread.user_b_id==u.id)).all()]
+    attachment_rows=db.query(Attachment).filter((Attachment.uploaded_by==u.id)|Attachment.thread_id.in_(direct_threads)).all() if direct_threads else db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()
+    for attachment in attachment_rows:
+        (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+        db.query(Message).filter(Message.attachment_id==attachment.id).update({Message.attachment_id:None},synchronize_session=False)
+        db.query(DirectMessage).filter(DirectMessage.attachment_id==attachment.id).update({DirectMessage.attachment_id:None},synchronize_session=False)
+        db.delete(attachment)
+    db.query(DirectMessage).filter((DirectMessage.sender_id==u.id)|DirectMessage.thread_id.in_(direct_threads)).delete(synchronize_session=False)
+    db.query(DirectThread).filter(DirectThread.id.in_(direct_threads)).delete(synchronize_session=False) if direct_threads else None
+    db.query(Message).filter((Message.sender_type=="human")&(Message.sender_id==u.id)).delete(synchronize_session=False)
+    db.query(Message).filter((Message.sender_type=="agent")&Message.sender_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else None
+    db.query(GroupAgent).filter(GroupAgent.agent_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else None
+    db.query(Memory).filter((Memory.owner_id==u.id)|Memory.agent_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else db.query(Memory).filter(Memory.owner_id==u.id).delete(synchronize_session=False)
+    db.query(Approval).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(PollVote).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(Membership).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(ActionItem).filter(ActionItem.owner_id==u.id).update({ActionItem.owner_id:None},synchronize_session=False)
+    db.query(ActionItem).filter(ActionItem.created_by==u.id).update({ActionItem.created_by:deleted},synchronize_session=False)
+    db.query(Decision).filter(Decision.creator_id==u.id).update({Decision.creator_id:deleted},synchronize_session=False)
+    db.query(Poll).filter(Poll.creator_id==u.id).update({Poll.creator_id:deleted},synchronize_session=False)
+    db.query(Group).filter(Group.created_by==u.id).update({Group.created_by:deleted},synchronize_session=False)
+    db.query(AuditLog).filter_by(actor_id=u.id).delete(synchronize_session=False)
+    if owned_agents: db.query(Agent).filter(Agent.id.in_(owned_agents)).delete(synchronize_session=False)
+    db.delete(u); db.commit(); response.delete_cookie("cr_session")
+    return {"ok":True,"message":"Account and owned personal data deleted"}
 
 @app.get("/groups")
 def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):

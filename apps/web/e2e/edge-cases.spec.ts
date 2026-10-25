@@ -7,7 +7,7 @@ async function register(page: any) {
   await page.getByPlaceholder("Email").fill(email);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Start collaborating")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible();
   return { email, password: "safe-password-123" };
 }
 
@@ -24,9 +24,9 @@ test("registration errors and login survive a page reload", async ({ page }) => 
 
   await page.getByPlaceholder("Password (10+ characters)").fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Start collaborating")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Start collaborating")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible();
 });
 
 test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh", async ({ page }) => {
@@ -35,7 +35,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   await page.getByRole("button", { name: "Create empty room" }).click();
   await expect(page.locator("header").getByText("Edge Room")).toBeVisible();
 
-  const composer = page.getByPlaceholder(/Message the room/);
+  const composer = page.getByPlaceholder(/Share a thought/);
   await composer.fill("   ");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Start the conversation")).toBeVisible();
@@ -81,41 +81,41 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
 
 test("memory, decisions, actions, and context visibility persist", async ({ page }) => {
   await register(page);
-  await page.getByRole("button", { name: "Try interactive demo" }).click();
+  await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
 
-  await page.getByRole("button", { name: "Memory" }).click();
-  await page.getByPlaceholder("Add an intentional shared fact").fill("Revoke me later");
+  await page.getByRole("button", { name: "Remember" }).click();
+  await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Revoke me later");
   await page.getByRole("button", { name: "Add memory" }).click();
   const memory = page.getByText("Revoke me later", { exact: true });
   await expect(memory).toBeVisible();
   await page.getByRole("button", { name: "Revoke" }).last().click();
   await expect(page.getByText("Revoke me later", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Decisions" }).click();
-  await page.getByPlaceholder("Decision title").fill("Edge decision");
-  await page.getByPlaceholder("What is being decided?").fill("A reversible decision");
-  await page.getByRole("button", { name: "Propose" }).click();
+  await page.getByRole("button", { name: "Plans" }).click();
+  await page.getByPlaceholder("What are we planning?").fill("Edge decision");
+  await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("A reversible decision");
+  await page.getByRole("button", { name: "Create plan" }).click();
   const decision = page.getByText("Edge decision", { exact: true });
   await expect(decision).toBeVisible();
-  await decision.locator("..").getByRole("button", { name: "Approve" }).click();
-  await expect(decision.locator("..").getByText("APPROVED", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "I agree" }).last().click();
+  await expect(page.getByText("Everyone agreed", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Actions" }).click();
-  await page.getByPlaceholder("Add an action item").fill("Move me to done");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByPlaceholder("What needs to happen next?").fill("Move me to done");
+  await page.getByRole("button", { name: "Add next step" }).click();
   const action = page.getByText("Move me to done");
   await expect(action).toBeVisible();
   await page.getByRole("combobox").last().selectOption("DONE");
   await expect(action.locator("..").getByText("✓")).toBeVisible();
 
-  await page.getByRole("button", { name: "Context" }).click();
-  await expect(page.getByRole("button", { name: "Memory" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Context" }).click();
-  await expect(page.getByRole("button", { name: "Memory" })).toBeVisible();
+  await page.getByRole("button", { name: "Room info" }).click();
+  await expect(page.getByRole("button", { name: "Remember" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Room info" }).click();
+  await expect(page.getByRole("button", { name: "Remember" })).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Move me to done")).toBeVisible();
-  await page.getByRole("button", { name: "Decisions" }).click();
-  await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Plans" }).click();
+  await expect(page.getByText("Everyone agreed", { exact: true })).toBeVisible();
 });

@@ -12,7 +12,7 @@ const copy: Record<string, string> = {
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
-  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。"
+  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
 };
 function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
@@ -347,6 +347,25 @@ export default function Home() {
     setGid("");
     setMessages([]);
   }
+  async function exportAccount() {
+    try {
+      const data = await call("/auth/export", token);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `commonroom-data-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { fail(e); }
+  }
+  async function deleteAccount() {
+    const password = window.prompt(language === "zh" ? "请输入密码确认删除账号。此操作不可撤销。" : "Enter your password to permanently delete your account.");
+    if (!password) return;
+    try {
+      await call("/auth/account", token, { method: "DELETE", body: JSON.stringify({ password }) });
+      signOut();
+    } catch (e) { fail(e); }
+  }
   function nameOf(m: Obj) {
     return m.sender_type === "agent"
       ? ctx.agents?.find((x: Obj) => x.id === m.sender_id)?.name || "Agent"
@@ -419,6 +438,10 @@ export default function Home() {
           >
             ↪ <span className="nav-label">Sign out</span>
           </button>
+        </div>
+        <div className="absolute inset-x-3 bottom-16 flex gap-2 text-[10px] text-[#8d99ad]">
+          <button onClick={() => void exportAccount()} className="hover:text-white">{t("account.export")}</button>
+          <button onClick={() => void deleteAccount()} className="hover:text-red-300">{t("account.delete")}</button>
         </div>
       </aside>
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
@@ -1412,6 +1435,11 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           <option value="openai_compatible">OpenAI-compatible server</option>
           <option value="commonroom_hosted">CommonRoom hosted model (when enabled)</option>
         </select>
+        <p className="mt-2 text-xs text-[#8d99ad]">
+          {provider === "ollama" || provider === "mock"
+            ? "Local/demo mode keeps room context on this server."
+            : "Cloud mode sends recent room context and authorized memory to the selected provider when invoked."}
+        </p>
         <input
           key={provider}
           name="model"

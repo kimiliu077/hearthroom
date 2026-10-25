@@ -6,7 +6,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "env DATABASE_URL=sqlite:////private/tmp/commonroom-e2e.db JWT_SECRET=e2e-secret-at-least-thirty-two-characters CORS_ORIGINS=http://127.0.0.1:3100 PYTHONPATH=.:services/api .venv/bin/uvicorn commonroom.main:app --host 127.0.0.1 --port 8100",
+        "rm -f /tmp/commonroom-e2e.db && env DATABASE_URL=sqlite:////tmp/commonroom-e2e.db .venv/bin/alembic -c services/api/alembic.ini upgrade head && env DATABASE_URL=sqlite:////tmp/commonroom-e2e.db JWT_SECRET=e2e-secret-at-least-thirty-two-characters CORS_ORIGINS=http://127.0.0.1:3100 PYTHONPATH=.:services/api .venv/bin/uvicorn commonroom.main:app --host 127.0.0.1 --port 8100",
       cwd: "../..",
       url: "http://127.0.0.1:8100/health",
       reuseExistingServer: false,

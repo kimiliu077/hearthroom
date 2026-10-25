@@ -116,8 +116,9 @@ docker compose -f docker-compose.prod.yml pull
 The repository includes two workflows:
 
 - `CI` runs on pull requests and pushes. It runs backend tests, Alembic migration
-  checks, frontend tests, npm production dependency auditing, and the frontend
-  production build.
+  checks, frontend tests, browser E2E tests, npm production dependency auditing,
+  secret scanning, filesystem vulnerability scanning, Python dependency auditing,
+  and the frontend production build.
 - `Deploy production` runs after a successful `CI` workflow on `main`, or can be
   started manually with `workflow_dispatch`. It connects to the VPS using SSH,
   fetches `main`, runs `docker compose up -d --build`, waits for the API health
@@ -147,6 +148,12 @@ database backups outside GitHub and outside the repository.
 The deploy script does not overwrite `.env` or persistent Docker volumes. A
 database backup should be taken before schema-changing releases; migrations run
 automatically when the API container starts.
+
+Account privacy controls are available in the signed-in sidebar: users can
+download an export of their account data or permanently delete their account.
+Deletion requires the current password and removes private messages, memories,
+attachments, agents, and credentials; shared records retain only the minimum
+anonymized audit/history references needed for database integrity.
 
 Back up PostgreSQL before upgrades or migrations. From the repository root:
 

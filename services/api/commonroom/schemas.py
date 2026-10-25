@@ -2,6 +2,7 @@ from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=10,max_length=128)
 class Login(BaseModel): email:EmailStr; password:str
+class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class InviteIn(BaseModel): email:EmailStr
 class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None

@@ -181,6 +181,22 @@ def test_auth_cookie_can_authenticate_without_bearer_header(client):
     assert response.status_code==200 and "cr_session=" in response.headers["set-cookie"]
     assert client.get("/auth/me").json()["email"]=="cookie@example.com"
 
+def test_account_export_excludes_credentials_and_account_delete_preserves_other_members(client):
+    a,b,g=setup_group(client)
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Alice personal message"})
+    client.post("/memories",headers=auth(a),json={"content":"Alice private","visibility":"personal"})
+    exported=client.get("/auth/export",headers=auth(a))
+    assert exported.status_code==200 and exported.json()["user"]["email"]=="a@example.com"
+    assert "password_hash" not in exported.text and "token_version" not in exported.text
+    deleted=client.request("DELETE","/auth/account",headers=auth(a),json={"password":"safe-password-123"})
+    assert deleted.status_code==200
+    assert client.get("/groups",headers=auth(a)).status_code==401
+    remaining=client.get("/groups",headers=auth(b)).json()
+    assert any(group["id"]==g["id"] for group in remaining)
+    context=client.get(f"/groups/{g['id']}/context",headers=auth(b)).json()
+    assert all(member["id"]!=a["user"]["id"] for member in context["members"])
+    assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json()==[]
+
 def test_dangerous_attachment_types_are_rejected(client):
     a,b,g=setup_group(client)
     for filename,content_type in (("malware.svg","image/svg+xml"),("script.html","text/html"),("run.sh","text/plain")):
