@@ -26,6 +26,29 @@ agent and room, so a private memory cannot be retrieved merely by reusing an age
 ID in another room. Export and deletion endpoints use the authenticated account,
 not a client-supplied user ID.
 
+## Deployment-gated audit follow-ups
+
+The 2026-10-25 `security-audit-skill` source review recorded three unresolved leads.
+They are not confirmed vulnerabilities and have no severity until reproduced against
+an isolated staging deployment with mock providers and synthetic users:
+
+1. `WEB.WEBSOCKET-CROSS-SITE-COOKIE` — validate that an untrusted WebSocket
+   `Origin` is rejected before a cookie-authenticated connection is accepted.
+2. `AI.OWNER-CREDENTIAL-DEPUTY` — validate the consent, billing, and audit policy
+   when a member invokes an Agent whose encrypted provider credential belongs to
+   another user.
+3. `DATA.DELETE-COUSER-DIRECT-THREAD` — validate whether account deletion removes
+   direct-thread messages or attachments belonging to the remaining participant,
+   and align the result with the documented retention policy.
+
+After deployment, reproduce each lead, record evidence, implement the required fix,
+add a regression test, and repeat the audit. The same deployment gate applies to
+the existing hardening backlog below: password recovery/email verification/MFA,
+KMS-backed credential rotation, upload quarantine scanning, shared multi-replica
+rate limits and WebSocket fan-out, bounded usage budgets, pinned production images,
+provider retention/consent, backup/restore, monitoring, and incident response.
+The execution checklist lives in [the roadmap](roadmap.md).
+
 ## Remaining risks
 
 The in-memory limiter/locks and WebSocket hub are single-process; a multi-replica deployment must move abuse controls and fan-out to a shared gateway/Redis/Postgres layer. Browser sessions use HttpOnly, Secure cookies in production with SameSite protection, while bearer headers remain supported for API clients. Provider data already transmitted cannot be recalled. MFA, password recovery, email verification, KMS-backed key rotation, attachment malware scanning, and formal penetration testing are still future hardening work. Uploads have a size/type guard, per-user quota, forced-download headers, and no active browser MIME types; deployments should still add an antivirus quarantine step before accepting untrusted public uploads. Full transcripts sent to providers may contain content beyond structured memory; deployments must obtain participant consent and configure retention. Do not expose the demo defaults publicly.
