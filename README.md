@@ -9,6 +9,7 @@ CommonRoom is a warm, human-first space where friends and family can talk, make 
 </p>
 
 <p align="center">
+  <a href="https://commonroomai.duckdns.org"><strong>Open the live app</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
@@ -61,6 +62,8 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 </p>
 
 ## Try the demo
+
+The public alpha is available at **[commonroomai.duckdns.org](https://commonroomai.duckdns.org)**. Create an account, start an empty room or the interactive demo, and add the self-hosted Ollama helper without supplying an API key.
 
 The fastest path is deliberately no-cost:
 
@@ -119,6 +122,8 @@ Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypte
 ## Deploy to a VPS
 
 The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
+
+The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass backend, frontend, migration, container, browser, dependency, vulnerability, and secret checks before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential.
 
 ## Architecture
 

@@ -2,6 +2,14 @@
 
 This guide deploys the first public Alpha on one Ubuntu VPS using Docker Compose, PostgreSQL, Caddy, and Ollama. It is intentionally simpler than a Kubernetes deployment.
 
+Reference production deployment (verified 2026-10-26):
+
+- App: `https://commonroomai.duckdns.org`
+- API health through the same-origin proxy: `https://commonroomai.duckdns.org/api/health`
+- Direct API health: `https://commonroomai-api.duckdns.org/health`
+
+GitHub Actions automatically deploys `main` only after CI succeeds. Its SSH key is deployment-specific and its VPS host keys are pinned in the protected `production` environment.
+
 ## 1. Create the server
 
 Use an Ubuntu 24.04 LTS VM. For a small Alpha, start with at least 2 vCPU, 4 GB RAM, and 40 GB disk. If the same machine runs Ollama, more memory improves local generation latency.

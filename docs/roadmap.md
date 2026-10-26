@@ -2,7 +2,7 @@
 
 ## Completed
 
-Authentication, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, and a synthetic benchmark.
+Authentication, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, automatic production deployment, HTTPS, and a synthetic benchmark.
 
 ## Next priorities
 
@@ -29,7 +29,7 @@ provider credentials for these checks.
 - [x] `DATA.DELETE-COUSER-DIRECT-THREAD`: account deletion removes only the departing
   user's direct messages/files and preserves the other participant's messages under
   an inert deleted-user identity; a two-user regression test covers this behavior.
-- [ ] Verify production invariants: HTTPS-only access, exact `CORS_ORIGINS`, secure
+- [x] Verify production invariants: HTTPS-only access, exact `CORS_ORIGINS`, secure
   cookie behavior, `ENVIRONMENT=production`, `DEMO_MODE=false`, non-default secrets,
   no public PostgreSQL/Ollama ports, and reviewed SSH host keys.
 
@@ -50,7 +50,7 @@ provider credentials for these checks.
   add dependency/image SBOM and vulnerability review to release checks.
 - [ ] Document provider retention/consent, account deletion semantics, backup/restore,
   monitoring, alerting, and incident response; run a restore drill.
-- [ ] Run the full backend, browser, Ollama, migration, and deployment smoke suites,
+- [x] Run the full backend, browser, Ollama, migration, and deployment smoke suites,
   then repeat the security audit and close each item with evidence before production
   rollout.
 
