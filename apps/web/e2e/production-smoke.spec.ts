@@ -50,12 +50,21 @@ test("production supports a real room conversation with Ollama", async ({
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByText(/PRODUCTION_OLLAMA_OK/).last()).toBeVisible({
-      timeout: 120_000,
-    });
+    const agentMessages = page.locator('article[data-sender-type="agent"]');
+    await expect(agentMessages).toHaveCount(1, { timeout: 120_000 });
+    await expect(agentMessages.first()).toContainText("PRODUCTION_OLLAMA_OK");
+
+    const proactive = page.getByRole("checkbox", { name: /Occasional proactive replies/ });
+    await proactive.check();
+    await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await page
+      .getByPlaceholder(/Share a thought/)
+      .fill("What are three simple things our family can do this weekend?");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(agentMessages).toHaveCount(2, { timeout: 120_000 });
 
     await page.reload();
-    await expect(page.getByText(/PRODUCTION_OLLAMA_OK/).last()).toBeVisible();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toContainText("PRODUCTION_OLLAMA_OK");
     completed = true;
   } finally {
     if (registered && apiURL) {
