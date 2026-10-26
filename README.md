@@ -44,6 +44,8 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
 - **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
 - **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
+- **Comfortable voice playback** — play voice notes inline, change playback speed from 1× to 2×, or download the original audio.
+- **Conversation noise reduction** — ask the room helper to compress the latest discussion into up to four useful bullets; it is user-triggered and bounded by the existing AI quota.
 - **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.

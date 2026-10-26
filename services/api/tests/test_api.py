@@ -312,6 +312,8 @@ def test_threads_events_notifications_feedback_and_expiring_share(client):
     assert len(client.get(f"/groups/{g['id']}/suggestions",headers=auth(b)).json())>=3
     digest=client.get(f"/groups/{g['id']}/digest",headers=auth(b)).json()
     assert digest["period"]=="day" and digest["message_count"] >= 3 and digest["upcoming_events"][0]["title"]=="Family dinner"
+    quiet=client.post(f"/groups/{g['id']}/quiet-summary",headers=auth(b)).json()
+    assert quiet["message_count"] >= 3 and quiet["summary"]
 
 def test_demo_bootstrap_is_complete_and_idempotent(client):
     a=reg(client,"demo@example.com","Demo")

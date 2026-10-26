@@ -19,7 +19,7 @@ const copy: Record<string, string> = {
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
-  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
+  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "message.voice": "Play voice note", "message.voice.zh": "播放语音", "message.voiceSpeed": "Playback speed", "message.voiceSpeed.zh": "播放速度", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
 };
 function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
@@ -58,6 +58,7 @@ export default function Home() {
   });
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
+  const [quietSummary, setQuietSummary] = useState("");
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [recording, setRecording] = useState(false);
@@ -353,6 +354,11 @@ export default function Home() {
     if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
     const uploaded=await response.json(); setAttachment(uploaded); return uploaded;
   }
+  async function loadAttachment(id: string) {
+    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
+    if (!response.ok) throw new Error("Unable to play attachment");
+    return URL.createObjectURL(await response.blob());
+  }
   async function requestNotifications() {
     if (!("Notification" in window)) return setError("This browser does not support notifications.");
     const permission = await Notification.requestPermission();
@@ -374,6 +380,12 @@ export default function Home() {
     try {
       const result = await call(`/groups/${gid}/summary`, token, { method: "POST" });
       setSummary(result.summary);
+    } catch (e) { fail(e); }
+  }
+  async function requestQuietSummary() {
+    try {
+      const result = await call(`/groups/${gid}/quiet-summary`, token, { method: "POST" });
+      setQuietSummary(result.summary);
     } catch (e) { fail(e); }
   }
   async function requestDigest(period: "day" | "week" = "day") {
@@ -576,6 +588,9 @@ export default function Home() {
                 <button onClick={() => void requestSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   {language === "zh" ? "摘要" : "Summary"}
                 </button>
+                <button onClick={() => void requestQuietSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {language === "zh" ? "降噪" : "Reduce noise"}
+                </button>
                 <button onClick={() => void requestDigest("day")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   {language === "zh" ? "今日" : "Today"}
                 </button>
@@ -601,6 +616,7 @@ export default function Home() {
             </header>
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
+              {quietSummary && <div className="mb-4 rounded-xl border border-[#5b5540] bg-[#211f16] p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
               {digest && <div className="mb-4 rounded-xl border border-[#385b56] bg-[#12211f] p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[#aeb8c9]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
@@ -638,6 +654,7 @@ export default function Home() {
                     }
                   }}
                   onDownload={downloadAttachment}
+                  onOpenAttachment={loadAttachment}
                   onTranslate={translateMessage}
                   onTranslateError={fail}
                   onReact={async (emoji: string) => {
@@ -883,12 +900,15 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { t } = useI18n();
   const [translation, setTranslation] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
   const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -939,9 +959,13 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
         {m.attachment && (
-          <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">
-            📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB
-          </button>
+          m.attachment.content_type?.startsWith("audio/") ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
+              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { try { setAudioUrl(await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] px-3 py-2">▶️ {t("message.voice")}</button>}
+              {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
+              <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1">↓</button>
+            </div>
+          ) : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}

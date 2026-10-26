@@ -531,6 +531,23 @@ async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(ge
     prompt="Summarize this family/friends room in the user's language. Keep it short: decisions, open questions, and next steps. Do not invent facts.\n"+"\n".join(f"{z.sender_type}: {z.content}" for z in messages)
     text=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
     return {"summary":text,"agent_id":agent.id}
+@app.post("/groups/{gid}/quiet-summary")
+async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).order_by(Agent.name).first()
+    if not agent: raise HTTPException(503,"Add an AI helper before reducing room noise")
+    enforce_ai_quota(db,u.id)
+    audit(db,u.id,"ai.requested",agent,{"kind":"quiet_summary"}); db.commit()
+    with SessionLocal() as scoped:
+        messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(25).all()[::-1]
+        memories=GroupState(scoped).visible_to_agent(agent.id,gid)
+        key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+    prompt=("Reduce noise in this friends/family chat. Summarize only useful themes, decisions, "
+            "open questions, and next steps from the recent messages below. Use at most 4 short bullets. "
+            "Do not invent facts, do not repeat every message, and say 'Nothing urgent' if there is no actionable topic.\n"+
+            "\n".join(f"{z.sender_type}: {z.content[:500]}" for z in messages))
+    text=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=256)
+    return {"summary":text,"agent_id":agent.id,"message_count":len(messages)}
 @app.get("/groups/{gid}/suggestions")
 def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); latest=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).first()
