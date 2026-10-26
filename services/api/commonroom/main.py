@@ -28,7 +28,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -44,19 +44,33 @@ async def abuse_protection(request: Request, call_next):
 
 class Hub:
     def __init__(self): self.clients=defaultdict(set)
-    async def connect(self,g,ws): self.clients[g].add(ws)
-    def remove(self,g,ws): self.clients[g].discard(ws)
+    async def connect(self,g,ws,user_id): self.clients[g].add((ws,user_id))
+    def cleanup(self,g,ws):
+        clients=self.clients.get(g)
+        if not clients: return
+        for client in list(clients):
+            if client[0] is ws: clients.discard(client)
+        if not clients: self.clients.pop(g,None)
     async def emit(self,g,event):
         dead=[]
-        for ws in self.clients[g]:
+        for ws,user_id in self.clients[g]:
             try: await ws.send_json(event)
-            except Exception: dead.append(ws)
-        for ws in dead: self.remove(g,ws)
+            except Exception: dead.append((ws,user_id))
+        for client in dead: self.clients[g].discard(client)
+        if not self.clients[g]: self.clients.pop(g,None)
+    async def disconnect_user(self,g,user_id):
+        targets=[client for client in self.clients[g] if client[1]==user_id]
+        for ws,_ in targets:
+            try: await ws.close(code=1008,reason="Room access removed")
+            except Exception: pass
+            self.clients[g].discard((ws,user_id))
+        if not self.clients[g]: self.clients.pop(g,None)
 hub=Hub(); running={}
 
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
     return d
+def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"created_at":u.created_at}
 def agent_out(a):
     d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
 def audit(db,actor,action,obj,detail={}): db.add(AuditLog(actor_id=actor,action=action,resource_type=obj.__class__.__name__,resource_id=obj.id,detail=detail))
@@ -102,6 +116,10 @@ def message_out(db,m):
     reactions=db.query(Reaction).filter_by(message_id=m.id).all()
     d["reactions"]=[{"emoji":emoji,"count":sum(x.emoji==emoji for x in reactions)} for emoji in sorted({x.emoji for x in reactions})]
     return d
+def messages_out_for_user(db,messages,user_id):
+    ids=[message.id for message in messages]
+    saved={row.message_id for row in db.query(SavedMessage).filter(SavedMessage.user_id==user_id,SavedMessage.message_id.in_(ids)).all()} if ids else set()
+    return [{**message_out(db,message),"saved":message.id in saved} for message in messages]
 def thread_member(t,user_id):
     if user_id not in {t.user_a_id,t.user_b_id}: raise HTTPException(403,"Direct thread access denied")
 def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
@@ -190,14 +208,14 @@ def health(): return {"status":"ok"}
 @app.post("/auth/register")
 def register(x:Register,response:Response,db:Session=Depends(get_db)):
     if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Email already registered")
-    u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.commit(); token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":out(u)}
+    u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.commit(); token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
 @app.post("/auth/login")
 def login(x:Login,response:Response,db:Session=Depends(get_db)):
     u=db.query(User).filter_by(email=x.email.lower()).first()
     if not u or not verify_password(x.password,u.password_hash): raise HTTPException(401,"Invalid credentials")
-    token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":out(u)}
+    token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
 @app.get("/auth/me")
-def me(u:User=Depends(current_user)): return out(u)
+def me(u:User=Depends(current_user)): return user_out(u)
 @app.get("/auth/export")
 def export_account(u:User=Depends(current_user),db:Session=Depends(get_db)):
     """Export data owned by the current user without exposing credentials."""
@@ -230,23 +248,50 @@ def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user
     db.add(User(id=deleted,email=f"{deleted}@invalid.local",display_name="Deleted user",password_hash=hash_password(os.urandom(32).hex())))
     owned_agents=[a.id for a in db.query(Agent).filter_by(owner_id=u.id).all()]
     direct_threads=[t.id for t in db.query(DirectThread).filter((DirectThread.user_a_id==u.id)|(DirectThread.user_b_id==u.id)).all()]
-    attachment_rows=db.query(Attachment).filter((Attachment.uploaded_by==u.id)|Attachment.thread_id.in_(direct_threads)).all() if direct_threads else db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()
+    attachment_rows=db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()
     for attachment in attachment_rows:
         (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
         db.query(Message).filter(Message.attachment_id==attachment.id).update({Message.attachment_id:None},synchronize_session=False)
         db.query(DirectMessage).filter(DirectMessage.attachment_id==attachment.id).update({DirectMessage.attachment_id:None},synchronize_session=False)
         db.delete(attachment)
-    db.query(DirectMessage).filter((DirectMessage.sender_id==u.id)|DirectMessage.thread_id.in_(direct_threads)).delete(synchronize_session=False)
-    db.query(DirectThread).filter(DirectThread.id.in_(direct_threads)).delete(synchronize_session=False) if direct_threads else None
+    # Remove only the departing person's direct messages. Preserve the other
+    # participant's copy of the conversation and replace the departed identity
+    # with the inert placeholder so foreign keys and conversation history stay
+    # valid without retaining account credentials or profile data.
+    db.query(DirectMessage).filter(DirectMessage.sender_id==u.id).delete(synchronize_session=False)
+    if direct_threads:
+        db.query(DirectThread).filter(DirectThread.id.in_(direct_threads),DirectThread.user_a_id==u.id).update({DirectThread.user_a_id:deleted},synchronize_session=False)
+        db.query(DirectThread).filter(DirectThread.id.in_(direct_threads),DirectThread.user_b_id==u.id).update({DirectThread.user_b_id:deleted},synchronize_session=False)
     db.query(Message).filter((Message.sender_type=="human")&(Message.sender_id==u.id)).delete(synchronize_session=False)
     db.query(Message).filter((Message.sender_type=="agent")&Message.sender_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else None
     db.query(GroupAgent).filter(GroupAgent.agent_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else None
     db.query(Memory).filter((Memory.owner_id==u.id)|Memory.agent_id.in_(owned_agents)).delete(synchronize_session=False) if owned_agents else db.query(Memory).filter(Memory.owner_id==u.id).delete(synchronize_session=False)
     db.query(Approval).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(PollVote).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(SavedMessage).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(MessageRead).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(MessageEditHistory).filter_by(editor_id=u.id).delete(synchronize_session=False)
+    db.query(Reaction).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(AgentFeedback).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(ShareLink).filter_by(created_by=u.id).delete(synchronize_session=False)
+    db.query(Notification).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(NotificationPreference).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(GroupReadState).filter_by(user_id=u.id).delete(synchronize_session=False)
+    owned_groups=[membership.group_id for membership in db.query(Membership).filter_by(user_id=u.id,role="owner",active=True).all()]
+    for group_id in owned_groups:
+        successor=db.query(Membership).filter(Membership.group_id==group_id,Membership.user_id!=u.id,Membership.active==True).first()
+        if successor:
+            successor.role="owner"
+        else:
+            group=db.get(Group,group_id)
+            if group:
+                for attachment in db.query(Attachment).filter_by(group_id=group_id).all():
+                    (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+                db.delete(group)
     db.query(Membership).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(ActionItem).filter(ActionItem.owner_id==u.id).update({ActionItem.owner_id:None},synchronize_session=False)
     db.query(ActionItem).filter(ActionItem.created_by==u.id).update({ActionItem.created_by:deleted},synchronize_session=False)
+    db.query(FamilyEvent).filter(FamilyEvent.created_by==u.id).update({FamilyEvent.created_by:deleted},synchronize_session=False)
     db.query(Decision).filter(Decision.creator_id==u.id).update({Decision.creator_id:deleted},synchronize_session=False)
     db.query(Poll).filter(Poll.creator_id==u.id).update({Poll.creator_id:deleted},synchronize_session=False)
     db.query(Group).filter(Group.created_by==u.id).update({Group.created_by:deleted},synchronize_session=False)
@@ -268,7 +313,10 @@ def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
     return result
 @app.post("/groups",status_code=201)
 def create_group(x:GroupIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    g=Group(name=x.name,created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner")); audit(db,u.id,"group.created",g); db.commit(); return out(g)
+    name=x.name.strip()
+    if not name: raise HTTPException(422,"Room name cannot be empty")
+    if db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).count()>=50: raise HTTPException(422,"Room limit reached")
+    g=Group(name=name,created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner")); audit(db,u.id,"group.created",g); db.commit(); return out(g)
 @app.post("/groups/{gid}/members")
 def invite(gid:str,x:InviteIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
@@ -280,10 +328,14 @@ def invite(gid:str,x:InviteIn,u:User=Depends(current_user),db:Session=Depends(ge
     else: db.add(Membership(group_id=gid,user_id=target.id))
     db.commit(); return {"ok":True}
 @app.delete("/groups/{gid}/members/{user_id}")
-def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depends(get_db)):
+async def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
     if m.role!="owner": raise HTTPException(403,"Owner role required")
-    target=require_member(db,user_id,gid); target.active=False; target_user=db.get(User,user_id); target_user.token_version+=1; audit(db,u.id,"member.removed",target); db.commit(); return {"ok":True}
+    target=require_member(db,user_id,gid)
+    if target.role=="owner": raise HTTPException(422,"The room owner cannot be removed")
+    target.active=False; audit(db,u.id,"member.removed",target); db.commit()
+    await hub.disconnect_user(gid,user_id)
+    return {"ok":True}
 @app.get("/groups/{gid}/context")
 def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership = require_member(db,u.id,gid)
@@ -518,10 +570,10 @@ def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)
 def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
     if q:query=query.filter(Message.content.ilike(f"%{q[:200]}%"))
-    return [message_out(db,x) for x in query.order_by(Message.created_at).limit(500).all()]
+    return messages_out_for_user(db,query.order_by(Message.created_at).limit(500).all(),u.id)
 @app.get("/groups/{gid}/pinned")
 def pinned_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); return [message_out(db,x) for x in db.query(Message).filter_by(group_id=gid).filter(Message.pinned_at.is_not(None)).order_by(Message.pinned_at.desc()).all()]
+    require_member(db,u.id,gid); return messages_out_for_user(db,db.query(Message).filter_by(group_id=gid).filter(Message.pinned_at.is_not(None)).order_by(Message.pinned_at.desc()).all(),u.id)
 @app.post("/groups/{gid}/messages/{mid}/pin")
 async def toggle_pin(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     member=require_member(db,u.id,gid)
@@ -541,7 +593,9 @@ def toggle_saved(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)
     db.commit(); return {"active":active,"message_id":mid}
 @app.get("/groups/{gid}/saved")
 def saved_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); rows=db.query(SavedMessage).join(Message,Message.id==SavedMessage.message_id).filter(SavedMessage.user_id==u.id,Message.group_id==gid).order_by(SavedMessage.created_at.desc()).all(); return [message_out(db,row.message_id and db.get(Message,row.message_id)) for row in rows]
+    require_member(db,u.id,gid)
+    messages=db.query(Message).join(SavedMessage,SavedMessage.message_id==Message.id).filter(SavedMessage.user_id==u.id,Message.group_id==gid).order_by(SavedMessage.created_at.desc()).all()
+    return messages_out_for_user(db,messages,u.id)
 @app.get("/groups/{gid}/messages/{mid}/history")
 def message_history(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); message=db.get(Message,mid)
@@ -608,7 +662,7 @@ def get_notifications(gid,u:User=Depends(current_user),db:Session=Depends(get_db
 def update_notifications(gid,x:NotificationPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
     if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref)
-    pref.notify_messages=x.notify_messages; pref.notify_mentions=x.notify_mentions; pref.quiet_hours=x.quiet_hours; db.commit(); return out(pref)
+    pref.notify_messages=x.notify_messages; pref.notify_mentions=x.notify_mentions; pref.quiet_hours=x.quiet_hours.model_dump() if x.quiet_hours else {}; db.commit(); return out(pref)
 @app.post("/groups/{gid}/summary")
 async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
@@ -781,10 +835,17 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
 @app.websocket("/ws/groups/{gid}")
 async def ws(ws:WebSocket,gid:str):
     try:
+        allowed={origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()}
+        origin=ws.headers.get("origin")
+        if origin not in allowed:
+            await ws.close(code=1008,reason="WebSocket origin denied")
+            return
         await ws.accept()
         # Authenticate in the first frame instead of putting a bearer token
         # in the URL, where reverse proxies and access logs can retain it.
-        first = json.loads(await ws.receive_text())
+        first_text=await asyncio.wait_for(ws.receive_text(),timeout=5)
+        if len(first_text)>4096: raise HTTPException(413,"WebSocket authentication frame is too large")
+        first = json.loads(first_text)
         token = first.get("token") if first.get("type") == "auth" else ws.cookies.get("cr_session")
         if not token:
             raise HTTPException(401, "WebSocket authentication required")
@@ -793,13 +854,13 @@ async def ws(ws:WebSocket,gid:str):
             u=db.get(User,p["sub"])
             if not u or u.token_version!=p.get("tv"): raise HTTPException(401)
             require_member(db,u.id,gid)
-        await hub.connect(gid,ws)
+        await hub.connect(gid,ws,u.id)
         await ws.send_json({"type":"authenticated"})
         while True:
             value=await ws.receive_text()
             if value=="ping": await ws.send_json({"type":"pong"})
-    except (WebSocketDisconnect,HTTPException,json.JSONDecodeError):
-        hub.remove(gid,ws)
+    except (WebSocketDisconnect,HTTPException,json.JSONDecodeError,asyncio.TimeoutError):
+        hub.cleanup(gid,ws)
         if ws.client_state.name!="DISCONNECTED": await ws.close()
 
 @app.post("/memories",status_code=201)

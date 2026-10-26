@@ -25,6 +25,7 @@ test("registration errors and login survive a page reload", async ({ page }) => 
   await page.getByPlaceholder("Password (10+ characters)").fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("cr_access_token"))).toBeNull();
   await page.reload();
   await expect(page.getByText("Make plans together")).toBeVisible();
 });
@@ -49,7 +50,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   await article.hover();
   await article.getByRole("button", { name: "Edit" }).click();
   await composer.fill("Edited edge message");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
   await expect(page.getByText("Original edge message", { exact: true })).toHaveCount(0);
 
@@ -84,7 +85,7 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
   await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
 
-  await page.getByRole("button", { name: "Remember" }).click();
+  await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
   await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Revoke me later");
   await page.getByRole("button", { name: "Add memory" }).click();
   const memory = page.getByText("Revoke me later", { exact: true });
@@ -110,9 +111,9 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
   await expect(action.locator("..").getByText("✓")).toBeVisible();
 
   await page.getByRole("button", { name: "Room info" }).click();
-  await expect(page.getByRole("button", { name: "Remember" })).toHaveCount(0);
+  await expect(page.locator(".context nav")).toHaveCount(0);
   await page.getByRole("button", { name: "Room info" }).click();
-  await expect(page.getByRole("button", { name: "Remember" })).toBeVisible();
+  await expect(page.locator(".context nav").getByRole("button", { name: "Remember", exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Move me to done")).toBeVisible();

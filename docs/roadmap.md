@@ -14,26 +14,21 @@ Technical debt includes richer validation, pagination, refresh-token/cookie sess
 
 ## Deployment-gated security and reliability queue
 
-Status: queued for staging validation after the first VPS deployment. The items below are
-not claims of confirmed vulnerabilities; the first three are review leads from the
-2026-10-25 source audit and must be reproduced in an isolated staging environment
-before a severity is assigned. Do not use real family conversations or production
-credentials for these checks.
+Status: source-review defects were fixed on 2026-10-25. The remaining items require
+an isolated staging deployment; do not use real family conversations or production
+provider credentials for these checks.
 
 ### First staging pass
 
-- [ ] `WEB.WEBSOCKET-CROSS-SITE-COOKIE`: verify that the WebSocket handshake rejects
-  an untrusted `Origin` before accepting an ambient session cookie. Add an explicit
-  allowlist check and regression test if the deployed edge/API permits a cross-site
-  connection.
-- [ ] `AI.OWNER-CREDENTIAL-DEPUTY`: verify the product policy for a group member
+- [x] `WEB.WEBSOCKET-CROSS-SITE-COOKIE`: the API now rejects an untrusted Origin,
+  bounds the first frame, and has a regression test.
+- [ ] `AI.OWNER-CREDENTIAL-DEPUTY`: validate the production policy for a group member
   invoking an attached Agent owned by another person. Use a mock provider and confirm
-  that credential use, consent, billing attribution, and audit records match policy;
-  then restrict invocation or add consent/owner controls if needed.
-- [ ] `DATA.DELETE-COUSER-DIRECT-THREAD`: run a two-user deletion fixture and verify
-  whether deleting one account removes the other participant's direct messages and
-  attachments. Align the implementation with the documented retention policy, then
-  add a regression test for the chosen behavior.
+  owner consent language, a durable room spend ceiling, billing attribution, and
+  audit visibility before cloud keys are used by invited members.
+- [x] `DATA.DELETE-COUSER-DIRECT-THREAD`: account deletion removes only the departing
+  user's direct messages/files and preserves the other participant's messages under
+  an inert deleted-user identity; a two-user regression test covers this behavior.
 - [ ] Verify production invariants: HTTPS-only access, exact `CORS_ORIGINS`, secure
   cookie behavior, `ENVIRONMENT=production`, `DEMO_MODE=false`, non-default secrets,
   no public PostgreSQL/Ollama ports, and reviewed SSH host keys.
@@ -48,8 +43,9 @@ credentials for these checks.
   keep the current size/type/download-header protections.
 - [ ] Replace process-local rate limits, run locks, and WebSocket fan-out with shared
   gateway/Redis/Postgres primitives before running multiple API replicas.
-- [ ] Bound and meter direct-message, memory, Agent-field/instruction, decision, and
-  action-item inputs; add durable usage budgets and provider request cancellation.
+- [x] Bound direct-message, memory, Agent-field/instruction, decision, action-item,
+  WebSocket, and edge request inputs.
+- [ ] Add durable room-level provider usage budgets and request cancellation.
 - [ ] Pin production images, including Ollama, to reviewed versions or digests and
   add dependency/image SBOM and vulnerability review to release checks.
 - [ ] Document provider retention/consent, account deletion semantics, backup/restore,

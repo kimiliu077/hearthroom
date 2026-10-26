@@ -133,15 +133,49 @@ def test_messages_persist_and_idempotency(client):
 
 def test_websocket_auth_and_delivery(client):
     a,b,g=setup_group(client)
-    with client.websocket_connect(f"/ws/groups/{g['id']}") as ws:
+    with client.websocket_connect(f"/ws/groups/{g['id']}",headers={"origin":"http://testserver"}) as ws:
         ws.send_json({"type":"auth","token":a["access_token"]})
         assert ws.receive_json()["type"]=="authenticated"
         ws.send_text("ping"); assert ws.receive_json()["type"]=="pong"
 
-def test_removed_member_session_revoked(client):
+def test_websocket_rejects_untrusted_origin(client):
+    a,b,g=setup_group(client)
+    from starlette.websockets import WebSocketDisconnect
+    import pytest
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/groups/{g['id']}",headers={"origin":"https://attacker.example"}):
+            pass
+
+def test_cors_allows_notification_put_preflight(client):
+    response=client.options(
+        "/groups/example/notifications",
+        headers={
+            "Origin":"http://testserver",
+            "Access-Control-Request-Method":"PUT",
+            "Access-Control-Request-Headers":"content-type",
+        },
+    )
+    assert response.status_code==200
+    assert response.headers["access-control-allow-origin"]=="http://testserver"
+    assert "PUT" in response.headers["access-control-allow-methods"]
+
+def test_removed_member_loses_only_room_access(client):
     a,b,g=setup_group(client)
     client.delete(f"/groups/{g['id']}/members/{b['user']['id']}",headers=auth(a))
-    assert client.get("/groups",headers=auth(b)).status_code==401
+    assert client.get("/groups",headers=auth(b)).status_code==200
+    assert client.get("/groups",headers=auth(b)).json()==[]
+    assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).status_code==403
+
+def test_removing_member_closes_existing_room_websocket(client):
+    a,b,g=setup_group(client)
+    from starlette.websockets import WebSocketDisconnect
+    import pytest
+    with client.websocket_connect(f"/ws/groups/{g['id']}",headers={"origin":"http://testserver"}) as ws:
+        ws.send_json({"type":"auth","token":b["access_token"]})
+        assert ws.receive_json()["type"]=="authenticated"
+        assert client.delete(f"/groups/{g['id']}/members/{b['user']['id']}",headers=auth(a)).status_code==200
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
 
 def test_decision_all_humans_approval_and_history(client):
     a,b,g=setup_group(client); d=client.post(f"/groups/{g['id']}/decisions",headers=auth(a),json={"title":"Monterey","description":"Travel","approval_policy":"all_humans"}).json()
@@ -204,6 +238,11 @@ def test_account_export_excludes_credentials_and_account_delete_preserves_other_
     a,b,g=setup_group(client)
     client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Alice personal message"})
     client.post("/memories",headers=auth(a),json={"content":"Alice private","visibility":"personal"})
+    event=client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Family dinner","starts_at":"2030-01-01T18:00:00Z"})
+    assert event.status_code==201
+    thread=client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]}).json()
+    client.post(f"/direct-threads/{thread['id']}/messages",headers=auth(a),json={"content":"Alice private DM"})
+    bob_message=client.post(f"/direct-threads/{thread['id']}/messages",headers=auth(b),json={"content":"Bob keeps this"}).json()
     exported=client.get("/auth/export",headers=auth(a))
     assert exported.status_code==200 and exported.json()["user"]["email"]=="a@example.com"
     assert "password_hash" not in exported.text and "token_version" not in exported.text
@@ -214,7 +253,21 @@ def test_account_export_excludes_credentials_and_account_delete_preserves_other_
     assert any(group["id"]==g["id"] for group in remaining)
     context=client.get(f"/groups/{g['id']}/context",headers=auth(b)).json()
     assert all(member["id"]!=a["user"]["id"] for member in context["members"])
+    assert next(member for member in context["members"] if member["id"]==b["user"]["id"])["role"]=="owner"
+    assert context["events"][0]["title"]=="Family dinner"
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json()==[]
+    remaining_direct=client.get(f"/direct-threads/{thread['id']}/messages",headers=auth(b))
+    assert remaining_direct.status_code==200
+    assert [message["id"] for message in remaining_direct.json()]==[bob_message["id"]]
+    threads=client.get("/direct-threads",headers=auth(b)).json()
+    assert threads[0]["other_user"]["display_name"]=="Deleted user"
+
+def test_auth_responses_never_expose_password_hash_or_session_version(client):
+    registered=reg(client,"safe-output@example.com","Safe")
+    assert "password_hash" not in registered["user"] and "token_version" not in registered["user"]
+    current=client.get("/auth/me",headers=auth(registered))
+    assert current.status_code==200
+    assert "password_hash" not in current.text and "token_version" not in current.text
 
 def test_dangerous_attachment_types_are_rejected(client):
     a,b,g=setup_group(client)

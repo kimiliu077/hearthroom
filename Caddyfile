@@ -4,17 +4,26 @@
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+        # Next.js emits inline bootstrap scripts. A nonce-based policy needs
+        # application middleware; allow inline bootstrap for now while keeping
+        # object, framing, base, and network destinations tightly scoped.
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://{$API_DOMAIN} wss://{$API_DOMAIN}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     }
     reverse_proxy web:3000
 }
 
 {$API_DOMAIN} {
+    request_body {
+        max_size 12MB
+    }
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "no-referrer"
+        Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        Cache-Control "no-store"
     }
     reverse_proxy api:8000
 }

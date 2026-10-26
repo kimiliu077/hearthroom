@@ -278,6 +278,12 @@ select:focus-visible {
 .sidebar button:hover {
   border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
 }
+.floating-panel,
+.room-more-menu {
+  background: var(--panel) !important;
+  border-color: var(--line) !important;
+  color: var(--text);
+}
 
 /* Keep legacy utility classes from reintroducing the old dark palette. */
 [class*="bg-[#0e121b]"],
@@ -375,6 +381,9 @@ select:focus-visible {
   .room-header > div:last-child {
     margin-left: auto;
     flex-wrap: nowrap;
+  }
+  .room-primary-actions > button:nth-of-type(1) {
+    display: none;
   }
   .room-header input {
     display: none;

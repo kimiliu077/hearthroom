@@ -1,13 +1,13 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=10,max_length=128)
 class Login(BaseModel): email:EmailStr; password:str
 class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class InviteIn(BaseModel): email:EmailStr
 class RolePatch(BaseModel): role:str=Field(pattern="^(member|caregiver)$")
-class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None
-class AgentPatch(BaseModel): name:str|None=None; role_description:str|None=None; system_instructions:str|None=None; max_output_tokens:int|None=None; temperature:float|None=None; api_key:str|None=None
+class AgentIn(BaseModel): name:str=Field(min_length=1,max_length=80); provider:str=Field(default="mock",max_length=40); model:str=Field(default="deterministic",max_length=160); role_description:str=Field(default="Collaborator",max_length=500); system_instructions:str=Field(default="Be helpful and concise.",max_length=12000); max_output_tokens:int=Field(default=512,ge=32,le=4096); temperature:float=Field(default=0.2,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
+class AgentPatch(BaseModel): name:str|None=Field(default=None,min_length=1,max_length=80); role_description:str|None=Field(default=None,max_length=500); system_instructions:str|None=Field(default=None,max_length=12000); max_output_tokens:int|None=Field(default=None,ge=32,le=4096); temperature:float|None=Field(default=None,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
 class AttachAgent(BaseModel):
     agent_id:str
     can_read_group_memory:bool=True
@@ -22,16 +22,29 @@ class MessageReadIn(BaseModel): message_ids:list[str]=Field(min_length=1,max_len
 class RememberIn(BaseModel): visibility:str="group"
 class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
 class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)
-class NotificationPatch(BaseModel): notify_messages:bool=True; notify_mentions:bool=True; quiet_hours:dict={}
+class QuietHours(BaseModel):
+    start:str=Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end:str=Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+    @model_validator(mode="after")
+    def reject_empty_window(self):
+        if self.start == self.end:
+            raise ValueError("Quiet hours start and end must differ")
+        return self
+
+class NotificationPatch(BaseModel):
+    notify_messages:bool=True
+    notify_mentions:bool=True
+    quiet_hours:QuietHours|None=None
 class FeedbackIn(BaseModel): rating:int=Field(ge=1,le=5); note:str|None=Field(default=None,max_length=500)
 class ShareLinkIn(BaseModel): expires_hours:int=Field(default=72,ge=1,le=720)
-class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None
-class MemoryPatch(BaseModel): content:str|None=None; validity:str|None=None; permissions:dict|None=None
-class DecisionIn(BaseModel): title:str; description:str; approval_policy:str="all_humans"; source_message_ids:list[str]=[]
+class MemoryIn(BaseModel): content:str=Field(min_length=1,max_length=20000); visibility:str=Field(max_length=32); group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict=Field(default_factory=dict); client_request_id:str|None=Field(default=None,max_length=160)
+class MemoryPatch(BaseModel): content:str|None=Field(default=None,min_length=1,max_length=20000); validity:str|None=Field(default=None,max_length=32); permissions:dict|None=None
+class DecisionIn(BaseModel): title:str=Field(min_length=1,max_length=240); description:str=Field(max_length=20000); approval_policy:str=Field(default="all_humans",pattern="^(all_humans|majority)$"); source_message_ids:list[str]=Field(default_factory=list,max_length=100)
 class ApprovalIn(BaseModel): approved:bool=True
-class SupersedeIn(BaseModel): replacement_title:str; replacement_description:str
-class ActionIn(BaseModel): title:str; owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
-class ActionPatch(BaseModel): status:str
+class SupersedeIn(BaseModel): replacement_title:str=Field(min_length=1,max_length=240); replacement_description:str=Field(max_length=20000)
+class ActionIn(BaseModel): title:str=Field(min_length=1,max_length=240); owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
+class ActionPatch(BaseModel): status:str=Field(pattern="^(OPEN|DONE)$")
 class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); options:list[str]=Field(min_length=2,max_length=10); allow_multiple:bool=False
 class PollVoteIn(BaseModel): option_ids:list[str]=Field(min_length=1,max_length=10)
 class DirectThreadIn(BaseModel): user_id:str

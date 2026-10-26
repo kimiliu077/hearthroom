@@ -23,7 +23,7 @@ test("new user completes the interactive collaboration demo", async ({
     page.getByText("@Planner propose three next steps", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/I received your request/)).toBeVisible();
-  await page.getByRole("button", { name: "Remember" }).click();
+  await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
   await page
     .getByPlaceholder("e.g. Mom does not eat spicy food")
     .fill("The beta starts Monday.");

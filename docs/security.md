@@ -15,7 +15,7 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Agent replies are data, never authority: they cannot mutate permissions or approve decisions. Optional Agent-to-Agent relay is one hop only and requires an explicit room-owner setting.
 - Safe provider errors, bounded fan-out, per-agent run lock, proactive cooldown/daily budgets, output caps, and audit records.
 - Share links store only a SHA-256 token hash, expire by default, expose one message rather than a room, and can be revoked by their creator or room owner. A share URL is a bearer capability and should be treated like a password.
-- HttpOnly cookie sessions in the browser, with bearer tokens retained only for API clients.
+- HttpOnly cookie sessions in the browser; bearer tokens are returned for non-browser API clients but are not persisted by the web app. Legacy local-storage credentials are removed at startup.
 - Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
 - Cloud-agent privacy notice in the UI so participants know when room context may leave the server.
 - The PWA service worker excludes authenticated/private API paths from its cache. Offline text drafts are kept only in the current browser's local storage and are sent after connectivity returns; voice uploads are not queued offline.
@@ -24,6 +24,10 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Pins require the room owner; saved messages are scoped to the authenticated user; forwarding is restricted to the current room and does not copy the original attachment; image previews use the existing authenticated attachment endpoint.
 - In-app notifications are created only for active room members, contain a bounded text preview, and can only be read or marked read by their recipient.
 - Role changes require the room owner and cannot change the owner role. Read receipts require active room membership and return only message IDs, never a user's reading timestamp or identity.
+- WebSocket handshakes enforce the configured Origin allowlist, bound the first frame and connection message size, and close a removed member's live socket without revoking unrelated sessions.
+- Browser auth responses use an explicit public user shape and never serialize password hashes or session-version fields.
+- Account deletion removes the departing user's direct messages and attachments while preserving the other participant's own messages under an inert “Deleted user” counterpart. Retained shared records are anonymized, and a remaining room member is promoted when the departing user was owner.
+- Production edge policy includes a scoped CSP (with inline Next.js bootstrap allowed until nonce middleware is added), request-body cap, no-store API responses, and microphone access only from the app origin. Development Compose ports bind to loopback.
 
 Tests cover private/cross-group leakage, removed-member/session revocation, unauthorized agent context, prompt-injection attempts, concurrent duplicate approval, persistence, reconnection, and provider failure.
 
@@ -33,28 +37,21 @@ agent and room, so a private memory cannot be retrieved merely by reusing an age
 ID in another room. Export and deletion endpoints use the authenticated account,
 not a client-supplied user ID.
 
-## Deployment-gated audit follow-ups
+## Audit follow-up
 
-The 2026-10-25 `security-audit-skill` source review recorded three unresolved leads.
-They are not confirmed vulnerabilities and have no severity until reproduced against
-an isolated staging deployment with mock providers and synthetic users:
+The 2026-10-25 source review confirmed and fixed browser-persisted bearer tokens,
+cross-site WebSocket acceptance,
+over-broad room removal, internal auth-field disclosure, cross-participant direct
+message deletion, unbounded high-risk fields, notification CORS, and edge-policy
+gaps. Regression tests cover these boundaries. One product-policy risk remains:
+when a room owner attaches a cloud Agent, other room members can consume that
+owner-supplied provider credential. Attachment is owner-only, calls are attributed
+to the requesting member and rate-limited, but production still needs a durable
+room-level spend ceiling and explicit owner-facing consent text.
 
-1. `WEB.WEBSOCKET-CROSS-SITE-COOKIE` — validate that an untrusted WebSocket
-   `Origin` is rejected before a cookie-authenticated connection is accepted.
-2. `AI.OWNER-CREDENTIAL-DEPUTY` — validate the consent, billing, and audit policy
-   when a member invokes an Agent whose encrypted provider credential belongs to
-   another user.
-3. `DATA.DELETE-COUSER-DIRECT-THREAD` — validate whether account deletion removes
-   direct-thread messages or attachments belonging to the remaining participant,
-   and align the result with the documented retention policy.
-
-After deployment, reproduce each lead, record evidence, implement the required fix,
-add a regression test, and repeat the audit. The same deployment gate applies to
-the existing hardening backlog below: password recovery/email verification/MFA,
-KMS-backed credential rotation, upload quarantine scanning, shared multi-replica
-rate limits and WebSocket fan-out, bounded usage budgets, pinned production images,
-provider retention/consent, backup/restore, monitoring, and incident response.
-The execution checklist lives in [the roadmap](roadmap.md).
+Deployment-specific invariants still require staging evidence: exact HTTPS/CORS
+configuration, secure cookies, network exposure, backups, monitoring, and provider
+retention. The execution checklist lives in [the roadmap](roadmap.md).
 
 ## Remaining risks
 

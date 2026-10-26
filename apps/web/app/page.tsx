@@ -40,6 +40,18 @@ async function call(path: string, token: string, init: RequestInit = {}) {
   }
   return r.status === 204 ? null : r.json();
 }
+function isQuietTime(preferences: Obj) {
+  const quiet = preferences?.quiet_hours;
+  if (!quiet?.start || !quiet?.end) return false;
+  const minutes = (value: string) => {
+    const [hours, mins] = value.split(":").map(Number);
+    return hours * 60 + mins;
+  };
+  const now = new Date();
+  const current = now.getHours() * 60 + now.getMinutes();
+  const start = minutes(quiet.start), end = minutes(quiet.end);
+  return start < end ? current >= start && current < end : current >= start || current < end;
+}
 
 export default function Home() {
   const [token, setToken] = useState("");
@@ -62,6 +74,9 @@ export default function Home() {
   const [quietSummary, setQuietSummary] = useState("");
   const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showRoomMenu, setShowRoomMenu] = useState(false);
+  const [showHighlights, setShowHighlights] = useState(false);
+  const [highlights, setHighlights] = useState<Obj>({ pinned: [], saved: [] });
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [recording, setRecording] = useState(false);
@@ -86,6 +101,8 @@ export default function Home() {
   const voiceChunks = useRef<Blob[]>([]);
   const voiceRecognition = useRef<any>(null);
   const notificationPrefs = useRef<Obj>({});
+  const pendingReads = useRef<Set<string>>(new Set());
+  const readTimer = useRef<number | null>(null);
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
   useEffect(() => {
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
@@ -102,15 +119,15 @@ export default function Home() {
     window.addEventListener("online",flush); void flush(); return () => window.removeEventListener("online",flush);
   }, [token, gid]);
   useEffect(() => {
-    const u = localStorage.getItem("cr_user"),
-      savedToken = localStorage.getItem("cr_access_token"),
-      savedLanguage = localStorage.getItem("cr_language") as Language | null;
-    if (savedToken) setToken(savedToken);
+    // Migrate old browser sessions away from script-readable credentials.
+    // The API's HttpOnly cookie is the only browser session credential.
+    localStorage.removeItem("cr_user");
+    localStorage.removeItem("cr_access_token");
+    const savedLanguage = localStorage.getItem("cr_language") as Language | null;
     fetch(`${API}/auth/me`, { credentials: "include" })
       .then((r) => r.ok ? r.json() : null)
       .then((current) => { if (current) { setMe(current); setToken("cookie"); } })
       .catch(() => {});
-    if (u) setMe(JSON.parse(u));
     if (savedLanguage === "en" || savedLanguage === "zh") setLanguageState(savedLanguage);
   }, []);
   const setLanguage = (next: Language) => { setLanguageState(next); localStorage.setItem("cr_language", next); };
@@ -127,6 +144,25 @@ export default function Home() {
   const loadNotifications = async () => {
     if (!token) return;
     try { setNotifications(await call("/notifications", token)); } catch (e) { fail(e); }
+  };
+  const loadHighlights = async () => {
+    if (!gid || !token) return;
+    const [pinned, saved] = await Promise.all([
+      call(`/groups/${gid}/pinned`, token),
+      call(`/groups/${gid}/saved`, token),
+    ]);
+    setHighlights({ pinned, saved });
+  };
+  const markMessageVisible = (message: Obj) => {
+    if (!gid || !token || !me || message.sender_id === me.id || document.visibilityState !== "visible") return;
+    pendingReads.current.add(message.id);
+    if (readTimer.current !== null) return;
+    readTimer.current = window.setTimeout(() => {
+      const messageIds = Array.from(pendingReads.current).slice(-100);
+      pendingReads.current.clear();
+      readTimer.current = null;
+      if (messageIds.length) void call(`/groups/${gid}/messages/read`, token, { method: "POST", body: JSON.stringify({ message_ids: messageIds }) }).catch(() => {});
+    }, 400);
   };
   useEffect(() => {
     void loadGroups();
@@ -154,6 +190,13 @@ export default function Home() {
     document.addEventListener("visibilitychange", markRead);
     return () => document.removeEventListener("visibilitychange", markRead);
   }, [gid, token]);
+  useEffect(() => {
+    pendingReads.current.clear();
+    if (readTimer.current !== null) window.clearTimeout(readTimer.current);
+    readTimer.current = null;
+    setShowHighlights(false);
+    setShowRoomMenu(false);
+  }, [gid]);
   const refresh = async () => {
     if (!gid || !token) return;
     try {
@@ -168,8 +211,6 @@ export default function Home() {
       ]);
       setMessages(m);
       setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
-      const visibleIds = me ? m.filter((message: Obj) => message.sender_id !== me.id).map((message: Obj) => message.id).slice(-100) : [];
-      if (visibleIds.length) void call(`/groups/${gid}/messages/read`, token, { method: "POST", body: JSON.stringify({ message_ids: visibleIds }) }).catch(() => {});
       setRuns((current) => {
         const next = { ...current };
         for (const [agentId, run] of Object.entries(current)) {
@@ -219,7 +260,7 @@ export default function Home() {
       if (v.type === "message" && document.visibilityState === "visible")
         void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
       const mentionedMe = typeof v.data?.content === "string" && me?.display_name && v.data.content.toLowerCase().includes(`@${me.display_name.toLowerCase()}`);
-      if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
+      if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && !isQuietTime(notificationPrefs.current) && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
         new Notification("New room message", { body: v.data.content.slice(0, 120), tag: `commonroom-${gid}` });
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
@@ -287,9 +328,9 @@ export default function Home() {
           ...(registering ? { display_name: f.get("name") } : {}),
         }),
       });
-      localStorage.setItem("cr_user", JSON.stringify(v.user));
-      localStorage.setItem("cr_access_token", v.access_token);
-      setToken(v.access_token);
+      localStorage.removeItem("cr_user");
+      localStorage.removeItem("cr_access_token");
+      setToken("cookie");
       setMe(v.user);
     } catch (e) {
       fail(e);
@@ -454,8 +495,6 @@ export default function Home() {
     }
   }
   function signOut() {
-    localStorage.removeItem("cr_user");
-    localStorage.removeItem("cr_access_token");
     void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
     setToken("");
     setMe(null);
@@ -566,7 +605,7 @@ export default function Home() {
         ) : (
           <>
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
-              <div>
+              <div className="min-w-0">
                 <b>{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
@@ -589,12 +628,12 @@ export default function Home() {
                   </button>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="room-primary-actions flex items-center gap-2">
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("message.search")}
-                  className="w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
+                  className="room-search w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
                 />
                 <button
                   onClick={() => setDialog("invite")}
@@ -602,17 +641,8 @@ export default function Home() {
                 >
                   {t("room.invite")}
                 </button>
-                <button onClick={() => void requestSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {language === "zh" ? "摘要" : "Summary"}
-                </button>
-                <button onClick={() => void requestQuietSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {language === "zh" ? "降噪" : "Reduce noise"}
-                </button>
-                <button onClick={() => void requestDigest("day")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {language === "zh" ? "今日" : "Today"}
-                </button>
-                <button onClick={() => void requestDigest("week")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {language === "zh" ? "本周" : "Week"}
+                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {language === "zh" ? "重点" : "Highlights"}
                 </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
@@ -620,21 +650,28 @@ export default function Home() {
                 >
                   {t("room.info")}
                 </button>
-                <button
-                  onClick={() => void requestNotifications()}
-                  className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
-                >
-                  {t("room.notify")}
-                </button>
-                <button onClick={() => setShowNotifications(!showNotifications)} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
+                <button onClick={() => { setShowNotifications(!showNotifications); setShowHighlights(false); setShowRoomMenu(false); }} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
                   🔔{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
                 </button>
-                <button onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {t("language.switch")}
-                </button>
+                <div className="relative">
+                  <button onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
+                  {showRoomMenu && <div className="room-more-menu absolute right-0 top-11 z-30 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                    <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🗓 {language === "zh" ? "本周周报" : "Week digest"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
+                    <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
+                  </div>}
+                </div>
               </div>
             </header>
-            {showNotifications && <div className="absolute right-4 top-16 z-20 w-80 rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "bg-[#20283a] text-white"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "bg-[#20283a] text-white"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
+            {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
+              <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
+              <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
+            </div>}
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
               {quietSummary && <div className="mb-4 rounded-xl border border-[#5b5540] bg-[#211f16] p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
@@ -658,6 +695,7 @@ export default function Home() {
                   m={m}
                   mine={m.sender_id === me?.id}
                   readByOther={!!readReceipts[m.id]}
+                  onVisible={() => markMessageVisible(m)}
                   name={nameOf(m)}
                   onReply={() => {
                     setReply(m);
@@ -678,7 +716,7 @@ export default function Home() {
                   onDownload={downloadAttachment}
                   onOpenAttachment={loadAttachment}
                   onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
-                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); }}
+                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); }}
                   onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }); }}
                   onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token); alert(history.length ? history.map((item: Obj) => `${new Date(item.created_at).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
@@ -810,7 +848,6 @@ export default function Home() {
           me={me!}
           refresh={refresh}
           fail={fail}
-          onAddAgent={() => setDialog("agent")}
           onMessage={setDirectTarget}
         />
       )}{" "}
@@ -927,18 +964,32 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, readByOther, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
-  const { t } = useI18n();
+function HighlightList({ title, items, empty, onChoose }: any) {
+  return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(item.created_at).toLocaleString()}</small></button>)}</section>;
+}
+function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+  const { language, t } = useI18n();
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const onVisibleRef = useRef(onVisible);
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
   const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
+  useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl]);
+  useEffect(() => {
+    if (mine || !articleRef.current || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6)) onVisibleRef.current();
+    }, { threshold: [0.6] });
+    observer.observe(articleRef.current);
+    return () => observer.disconnect();
+  }, [m.id, mine]);
   return (
-    <article className="group mb-5 flex gap-3">
+    <article ref={articleRef} data-message-id={m.id} className="group mb-5 flex gap-3">
       <div
         className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68]"}`}
       >
@@ -950,7 +1001,7 @@ function Message({ m, mine, name, readByOther, onReply, onEdit, onDelete, onDown
           <time className="text-xs text-[#657189]">
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
-          {mine && <span className="text-xs text-[#657189]" title={readByOther ? "Seen" : "Sent"}>{readByOther ? "✓✓" : "✓"}</span>}
+          {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className="ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
             <button onClick={onReply} className="msg-action">
               {t("message.reply")}
@@ -959,12 +1010,12 @@ function Message({ m, mine, name, readByOther, onReply, onEdit, onDelete, onDown
             <button onClick={async () => { await onRemember(); setRemembered(true); }} className="msg-action">
               {remembered ? "✓" : "☆"} {t("panel.memory")}
             </button>
-            <button onClick={() => void onShare()} className="msg-action">↗</button>
-            <button onClick={() => void onSave()} className="msg-action">{m.saved ? "★" : "☆"}</button>
-            <button onClick={() => void onForward()} className="msg-action">↪</button>
-            {m.sender_type === "human" && m.is_edited && <button onClick={() => void onHistory()} className="msg-action">history</button>}
-            {canPin && <button onClick={() => void onPin()} className="msg-action">{m.is_pinned ? "📌" : "📍"}</button>}
-            {m.sender_type === "agent" && <><button onClick={() => void onFeedback(5)} className="msg-action">Helpful</button><button onClick={() => void onFeedback(1)} className="msg-action">Not helpful</button></>}
+            <button onClick={() => void onShare()} className="msg-action" aria-label={language === "zh" ? "分享消息链接" : "Share message link"}>↗</button>
+            <button onClick={() => void onSave()} className="msg-action" aria-label={m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}>{m.saved ? "★" : "☆"}</button>
+            <button onClick={() => void onForward()} className="msg-action" aria-label={language === "zh" ? "转发消息" : "Forward message"}>↪</button>
+            {m.sender_type === "human" && m.is_edited && <button onClick={() => void onHistory()} className="msg-action">{language === "zh" ? "历史" : "History"}</button>}
+            {canPin && <button onClick={() => void onPin()} className="msg-action" aria-label={m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}>{m.is_pinned ? "📌" : "📍"}</button>}
+            {m.sender_type === "agent" && <><button onClick={() => void onFeedback(5)} className="msg-action">{language === "zh" ? "有帮助" : "Helpful"}</button><button onClick={() => void onFeedback(1)} className="msg-action">{language === "zh" ? "没帮助" : "Not helpful"}</button></>}
             <button
               onClick={async () => {
                 setTranslating(true);
@@ -1039,7 +1090,6 @@ function ContextPanel({
   me,
   refresh,
   fail,
-  onAddAgent,
   onMessage,
 }: any) {
   const { t } = useI18n();
@@ -1064,7 +1114,6 @@ function ContextPanel({
             gid={gid}
             refresh={refresh}
             fail={fail}
-            onAddAgent={onAddAgent}
             me={me}
             onMessage={onMessage}
           />
@@ -1115,6 +1164,20 @@ function ContextPanel({
 }
 function EventPanel({ ctx, token, gid, refresh, fail }: any) {
   const { language } = useI18n();
+  const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
+  const prefsDirty = useRef(false);
+  useEffect(() => { if (!prefsDirty.current) setPrefs(ctx.notifications || {}); }, [ctx.notifications]);
+  const updateNotifications = (changes: Obj) => {
+    const next={
+      notify_messages: prefs.notify_messages !== false,
+      notify_mentions: prefs.notify_mentions !== false,
+      quiet_hours: prefs.quiet_hours || null,
+      ...changes,
+    };
+    prefsDirty.current=true;
+    setPrefs(next);
+    return call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify(next)}).then(async () => { await refresh(); prefsDirty.current=false; }).catch((error) => { prefsDirty.current=false; setPrefs(ctx.notifications || {}); fail(error); });
+  };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
     <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const f=new FormData(e.currentTarget); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); e.currentTarget.reset(); refresh(); } catch (err) { fail(err); } }}>
@@ -1125,11 +1188,14 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     </form>
     <div className="mt-4 space-y-2">{(ctx.events || []).map((event: Obj) => <Card key={event.id}><div className="flex justify-between gap-2"><div><b>{event.title}</b><small className="block text-[#8d99ad]">{new Date(event.starts_at).toLocaleString()} {event.location ? `· ${event.location}` : ""}</small></div><button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
-    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={ctx.notifications?.notify_messages !== false} onChange={(e) => call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify({...ctx.notifications,notify_messages:e.target.checked})}).then(refresh).catch(fail)} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
-    <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={ctx.notifications?.notify_mentions !== false} onChange={(e) => call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify({...ctx.notifications,notify_mentions:e.target.checked})}).then(refresh).catch(fail)} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
+    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_messages !== false} onChange={(e) => updateNotifications({notify_messages:e.target.checked})} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
+    <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_mentions !== false} onChange={(e) => updateNotifications({notify_mentions:e.target.checked})} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
+    <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!prefs.quiet_hours?.start} onChange={(e) => updateNotifications({quiet_hours:e.target.checked ? {start:"22:00",end:"07:00"} : null})} />{language === "zh" ? "开启静默时段" : "Enable quiet hours"}</label>
+    {!!prefs.quiet_hours?.start && <div className="mt-2 grid grid-cols-2 gap-2 text-xs"><label>{language === "zh" ? "开始" : "Start"}<input aria-label={language === "zh" ? "静默开始" : "Quiet hours start"} type="time" className="field mt-1" value={prefs.quiet_hours.start} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,start:e.target.value}})} /></label><label>{language === "zh" ? "结束" : "End"}<input aria-label={language === "zh" ? "静默结束" : "Quiet hours end"} type="time" className="field mt-1" value={prefs.quiet_hours.end} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,end:e.target.value}})} /></label></div>}
+    <p className="mt-2 text-[11px] text-[#8d99ad]">{language === "zh" ? "静默时段按此设备的本地时间暂停浏览器弹窗，消息仍会保留在通知中心。" : "Quiet hours use this device's local time and pause browser pop-ups; notifications remain in your inbox."}</p>
   </>;
 }
-function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
+function People({ ctx, token, gid, refresh, me, onMessage }: any) {
   const { language } = useI18n();
   const isOwner = me?.id === ctx.owner_id;
   const updateAgent = async (a: Obj, changes: Obj) => {

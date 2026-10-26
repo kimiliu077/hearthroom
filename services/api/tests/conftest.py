@@ -2,6 +2,7 @@ import os, tempfile
 os.environ["DATABASE_URL"]="sqlite:///./test-commonroom.db"
 os.environ["JWT_SECRET"]="test-secret-not-for-production-at-least-32-bytes"
 os.environ["UPLOADS_DIR"]=tempfile.mkdtemp(prefix="commonroom-test-uploads-")
+os.environ["CORS_ORIGINS"]="http://testserver,http://localhost:3000,http://127.0.0.1:3000"
 import pytest
 from fastapi.testclient import TestClient
 from commonroom.db import Base, engine

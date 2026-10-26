@@ -13,7 +13,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://commonroom:commonroom@db:5432/commonroom
     depends_on: {db: {condition: service_healthy}}
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     volumes: ["uploads_data:/app/uploads"]
   web:
     build:
@@ -22,5 +22,5 @@ services:
       args: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"}
     environment: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"}
     depends_on: [api]
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
 volumes: {postgres_data: {}, uploads_data: {}}

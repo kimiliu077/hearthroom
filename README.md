@@ -66,7 +66,7 @@ The fastest path is deliberately no-cost:
 
 1. Start the API and web app.
 2. Register a user.
-3. Choose **Try interactive demo**.
+3. Choose **Try a shared plan**.
 4. Send `@Planner propose three next steps`.
 5. Open **Remember**, **Plans**, **Next**, or **Vote** in the room panel.
 
@@ -157,7 +157,7 @@ Backend tests:
 uv run pytest services/api/tests
 ```
 
-The E2E suite covers registration, login/session recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled. Signed-in users can also export their data or permanently delete the account from the sidebar:
+The E2E suite covers registration, login/session recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, Highlights persistence, quiet hours, visibility-based read receipts, member-removal WebSocket revocation, the interactive demo, and a real Ollama path when enabled. Signed-in users can also export their data or permanently delete the account from the sidebar:
 
 ```bash
 cd apps/web
@@ -176,6 +176,7 @@ This is an MVP, not a production security certification. Current limitations inc
 - [Security](docs/security.md)
 - [Roadmap](docs/roadmap.md)
 - [Competitive analysis](docs/competitive-analysis.md)
+- [Product improvement report (2026-10-25)](docs/product-improvement-report-2026-10-25.md)
 - [Research opportunities](docs/research-opportunities.md)
 
 ## License

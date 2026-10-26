@@ -15,11 +15,12 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   // The room now exposes a primary helper entry in the header and a second
   // contextual entry in the People panel. Target the primary room entry.
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
-  await page.getByPlaceholder("Name, e.g. Researcher").fill("Qwen");
-  await page.getByPlaceholder("Role description").fill("Local test assistant");
+  await page.getByPlaceholder("Name, e.g. Planner").fill("Qwen");
+  await page.getByPlaceholder("What should this helper help with?").fill("Local test assistant");
+  await page.getByRole("button", { name: /Advanced settings/ }).click();
   await page.locator('select[name="provider"]').selectOption("ollama");
   await expect(page.locator('input[name="model"]')).toHaveValue("qwen3:1.7b");
-  await page.getByRole("button", { name: "Create and attach" }).click();
+  await page.getByRole("button", { name: "Create and add" }).click();
   await expect(page.getByText(/Local test assistant/)).toBeVisible();
 
   await page.getByPlaceholder(/Share a thought/).fill("@Qwen Reply with exactly: LIVE_OLLAMA_OK");

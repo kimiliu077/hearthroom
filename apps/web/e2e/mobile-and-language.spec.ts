@@ -40,10 +40,9 @@ test("a room can add a local demo helper from the header", async ({ page }) => {
   await expect(page.locator("header").getByText("Helper Room")).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
-  await page.getByPlaceholder("Name, e.g. Researcher").fill("KindHelper");
-  await page.getByPlaceholder("Role description").fill("A friendly demo helper");
-  await page.locator('select[name="provider"]').selectOption("mock");
-  await page.getByRole("button", { name: "Create and attach" }).click();
+  await page.getByPlaceholder("Name, e.g. Planner").fill("KindHelper");
+  await page.getByPlaceholder("What should this helper help with?").fill("A friendly demo helper");
+  await page.getByRole("button", { name: "Create and add" }).click();
   await expect(page.getByText(/A friendly demo helper/)).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /KindHelper/ }).click();
