@@ -43,6 +43,22 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run build
+      - name: Verify production web container
+        working-directory: ../..
+        run: |
+          docker build -f apps/web/Dockerfile \
+            --build-arg NEXT_PUBLIC_API_URL=http://api.invalid \
+            -t commonroom-web-test .
+          docker run -d --name commonroom-web-test commonroom-web-test
+          trap 'docker rm -f commonroom-web-test' EXIT
+          for attempt in $(seq 1 20); do
+            if docker exec commonroom-web-test wget --spider -q http://127.0.0.1:3000/; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs commonroom-web-test
+          exit 1
   security:
     runs-on: ubuntu-latest
     permissions:
