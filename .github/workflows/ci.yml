@@ -44,7 +44,7 @@ jobs:
       - run: npm run test:e2e
       - run: npm run build
       - name: Verify production web container
-        working-directory: ../..
+        working-directory: ${{ github.workspace }}
         run: |
           docker build -f apps/web/Dockerfile \
             --build-arg NEXT_PUBLIC_API_URL=http://api.invalid \
