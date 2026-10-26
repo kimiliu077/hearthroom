@@ -60,7 +60,7 @@ The next product goal should be **clarity and trust**, not feature count. The co
 
 ### P0 — deploy safely and learn
 
-- Production deployment completed on 2026-10-26 with HTTPS, same-origin browser sessions, exact CORS origins, private database/Ollama ports, real-Ollama browser smoke coverage, and CI-gated automatic deployment. Backup/restore drills and operational monitoring remain open.
+- Production deployment completed on 2026-10-26 with HTTPS, same-origin browser sessions, exact CORS origins, private database/Ollama ports, real-Ollama browser smoke coverage, and CI-gated automatic deployment. Daily database and attachment backups, isolated restore verification, five-minute host monitoring, and an hourly external HTTPS check are active; copying backups off the VPS remains open.
 - Run a small invited-family pilot and measure: successful room creation, first message, first invite, first saved highlight, first completed action, and helper opt-in/disable rate.
 - Add monitoring for API health, provider errors, failed uploads, AI requests, and backup age.
 

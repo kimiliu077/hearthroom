@@ -49,9 +49,28 @@ owner-supplied provider credential. Attachment is owner-only, calls are attribut
 to the requesting member and rate-limited, but production still needs a durable
 room-level spend ceiling and explicit owner-facing consent text.
 
-Deployment-specific invariants still require staging evidence: exact HTTPS/CORS
-configuration, secure cookies, network exposure, backups, monitoring, and provider
-retention. The execution checklist lives in [the roadmap](roadmap.md).
+Production evidence recorded on 2026-10-26 covers exact HTTPS/CORS configuration,
+secure cookies, private database/Ollama ports, validated database and attachment
+backups, an isolated 29-table restore drill, local health/backup/disk monitoring,
+and an external HTTPS check. The execution checklist lives in
+[the roadmap](roadmap.md).
+
+## Provider data handling
+
+The default production Ollama model runs on the CommonRoom VPS and does not send
+prompts to a third-party model provider. A cloud provider is contacted only when
+someone explicitly invokes or selects an Agent using that provider (including
+one-message translation). The request may include the recent room transcript and
+only memory that the API currently authorizes for that Agent. The UI must keep
+this disclosure visible to room participants.
+
+Cloud-provider retention, training, deletion, and regional-processing terms are
+controlled by that provider and the account plan. Operators must review those
+terms before enabling a cloud adapter, obtain participant consent, choose the
+shortest available retention, and avoid cloud Agents for conversations whose
+participants have not agreed. Revoking a memory prevents future retrieval but
+cannot recall a prompt already transmitted. Removing an Agent or deleting its
+credential stops future calls; it does not delete provider-side history.
 
 ## Remaining risks
 

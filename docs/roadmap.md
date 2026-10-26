@@ -48,7 +48,7 @@ provider credentials for these checks.
 - [ ] Add durable room-level provider usage budgets and request cancellation.
 - [ ] Pin production images, including Ollama, to reviewed versions or digests and
   add dependency/image SBOM and vulnerability review to release checks.
-- [ ] Document provider retention/consent, account deletion semantics, backup/restore,
+- [x] Document provider retention/consent, account deletion semantics, backup/restore,
   monitoring, alerting, and incident response; run a restore drill.
 - [x] Run the full backend, browser, Ollama, migration, and deployment smoke suites,
   then repeat the security audit and close each item with evidence before production

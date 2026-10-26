@@ -10,6 +10,9 @@ Group=@@OPS_GROUP@@
 SupplementaryGroups=docker
 WorkingDirectory=@@APP_DIR@@
 EnvironmentFile=-/etc/commonroom-ops.env
+Environment=DOCKER_CONFIG=/run/commonroom-backup-docker
+RuntimeDirectory=commonroom-backup-docker
+RuntimeDirectoryMode=0700
 UMask=0077
 ExecStart=@@APP_DIR@@/scripts/backup-postgres.sh
 ExecStart=@@APP_DIR@@/scripts/backup-uploads.sh

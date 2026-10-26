@@ -11,6 +11,9 @@ Group=@@OPS_GROUP@@
 SupplementaryGroups=docker
 WorkingDirectory=@@APP_DIR@@
 EnvironmentFile=-/etc/commonroom-ops.env
+Environment=DOCKER_CONFIG=/run/commonroom-monitor-docker
+RuntimeDirectory=commonroom-monitor-docker
+RuntimeDirectoryMode=0700
 ExecStart=@@APP_DIR@@/scripts/monitor-production.sh
 NoNewPrivileges=true
 PrivateTmp=true
