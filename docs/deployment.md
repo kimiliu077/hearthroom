@@ -80,7 +80,11 @@ future release adds a migration, redeploying the API image applies it before
 the health check can pass. Production startup does not create tables directly;
 all schema changes must be represented by an Alembic migration.
 
-Caddy obtains and renews public HTTPS certificates after ports 80 and 443 are reachable and both DNS records resolve to the server.
+Caddy obtains and renews public HTTPS certificates after ports 80 and 443 are reachable and both DNS records resolve to the server. Set
+`NEXT_PUBLIC_API_URL=https://app.example.com/api`; browser API and WebSocket
+traffic then remains same-origin and does not depend on third-party cookie
+policies. The separate API hostname remains useful for health checks and
+non-browser clients.
 
 Check the API:
 

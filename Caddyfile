@@ -10,7 +10,19 @@
         # object, framing, base, and network destinations tightly scoped.
         Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://{$API_DOMAIN} wss://{$API_DOMAIN}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     }
-    reverse_proxy web:3000
+    # Keep browser authentication same-origin. Dynamic-DNS providers may list
+    # every subdomain as a separate site, which makes cross-subdomain cookies
+    # unreliable or subject to third-party-cookie blocking.
+    handle_path /api/* {
+        request_body {
+            max_size 12MB
+        }
+        header Cache-Control "no-store"
+        reverse_proxy api:8000
+    }
+    handle {
+        reverse_proxy web:3000
+    }
 }
 
 {$API_DOMAIN} {
