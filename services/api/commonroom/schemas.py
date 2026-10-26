@@ -5,6 +5,7 @@ class Login(BaseModel): email:EmailStr; password:str
 class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class InviteIn(BaseModel): email:EmailStr
+class RolePatch(BaseModel): role:str=Field(pattern="^(member|caregiver)$")
 class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None
 class AgentPatch(BaseModel): name:str|None=None; role_description:str|None=None; system_instructions:str|None=None; max_output_tokens:int|None=None; temperature:float|None=None; api_key:str|None=None
 class AttachAgent(BaseModel):
@@ -17,6 +18,7 @@ class AttachAgent(BaseModel):
 class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None; reply_to_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
 class ForwardIn(BaseModel): content_prefix:str|None=Field(default=None,max_length=240)
+class MessageReadIn(BaseModel): message_ids:list[str]=Field(min_length=1,max_length=100)
 class RememberIn(BaseModel): visibility:str="group"
 class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
 class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)

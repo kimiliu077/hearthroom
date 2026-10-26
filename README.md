@@ -44,6 +44,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Familiar message controls** — owners can pin important messages; everyone can save messages, forward them within the room, preview images, and inspect edit history.
 - **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
 - **In-app notification center** — see mentions and replies in one place, jump back to the right room, and mark notifications read without relying on browser permissions.
+- **Family-friendly roles and read receipts** — owners can designate caregivers, while message senders see a simple sent/seen indicator without exposing exact reading times.
 - **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
 - **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
 - **Comfortable voice playback** — play voice notes inline, change playback speed from 1× to 2×, or download the original audio.

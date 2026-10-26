@@ -305,7 +305,7 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         agent_payload.append(item)
     pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
     if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
-    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
+    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -314,6 +314,25 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
     if state: state.last_read_at=datetime.now(timezone.utc)
     else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
     db.commit(); return {"ok":True}
+@app.patch("/groups/{gid}/members/{user_id}/role")
+def update_member_role(gid,user_id,x:RolePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    owner=require_member(db,u.id,gid)
+    if owner.role!="owner": raise HTTPException(403,"Owner role required")
+    target=require_member(db,user_id,gid)
+    if target.role=="owner": raise HTTPException(422,"The owner role cannot be changed")
+    target.role=x.role; db.commit(); return {"user_id":user_id,"role":target.role}
+@app.post("/groups/{gid}/messages/read")
+def mark_messages_read(gid,x:MessageReadIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); ids=set(x.message_ids)
+    messages=db.query(Message).filter(Message.group_id==gid,Message.id.in_(ids)).all()
+    if len(messages)!=len(ids): raise HTTPException(422,"Every message must belong to this group")
+    existing={row.message_id for row in db.query(MessageRead).filter(MessageRead.user_id==u.id,MessageRead.message_id.in_(ids)).all()}
+    for message in messages:
+        if message.sender_id!=u.id and message.id not in existing: db.add(MessageRead(message_id=message.id,user_id=u.id))
+    db.commit(); return {"ok":True,"count":len(messages)}
+@app.get("/groups/{gid}/read-receipts")
+def read_receipts(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); rows=db.query(MessageRead.message_id).join(Message,Message.id==MessageRead.message_id).filter(Message.group_id==gid,MessageRead.user_id!=u.id).distinct().all(); return {"message_ids":[row[0] for row in rows]}
 
 @app.get("/notifications")
 def list_notifications(u:User=Depends(current_user),db:Session=Depends(get_db)):

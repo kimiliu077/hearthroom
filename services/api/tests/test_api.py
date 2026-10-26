@@ -49,6 +49,16 @@ def test_in_app_notifications_are_scoped_and_markable(client):
     marked=client.post(f"/notifications/{inbox['items'][0]['id']}/read",headers=auth(b)).json()
     assert marked["read_at"] is not None
 
+def test_roles_and_message_read_receipts_are_scoped(client):
+    a,b,g=setup_group(client)
+    assert client.patch(f"/groups/{g['id']}/members/{b['user']['id']}/role",headers=auth(a),json={"role":"caregiver"}).json()["role"]=="caregiver"
+    assert client.patch(f"/groups/{g['id']}/members/{a['user']['id']}/role",headers=auth(b),json={"role":"member"}).status_code==403
+    m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Can you see this?"}).json()
+    assert client.post(f"/groups/{g['id']}/messages/read",headers=auth(b),json={"message_ids":[m['id']]}).status_code==200
+    assert m["id"] in client.get(f"/groups/{g['id']}/read-receipts",headers=auth(a)).json()["message_ids"]
+    outsider=reg(client,"read-outsider@example.com","Outsider")
+    assert client.post(f"/groups/{g['id']}/messages/read",headers=auth(outsider),json={"message_ids":[m['id']]}).status_code==403
+
 def test_direct_messages_and_group_attachments_are_private(client):
     a,b,g=setup_group(client)
     thread=client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]}).json()

@@ -48,6 +48,7 @@ export default function Home() {
   const [groups, setGroups] = useState<Obj[]>([]);
   const [gid, setGid] = useState("");
   const [messages, setMessages] = useState<Obj[]>([]);
+  const [readReceipts, setReadReceipts] = useState<Record<string, boolean>>({});
   const [ctx, setCtx] = useState<Obj>({
     members: [],
     agents: [],
@@ -156,15 +157,19 @@ export default function Home() {
   const refresh = async () => {
     if (!gid || !token) return;
     try {
-      const [m, c, s] = await Promise.all([
+      const [m, c, s, receipts] = await Promise.all([
         call(
           `/groups/${gid}/messages${search ? `?q=${encodeURIComponent(search)}` : ""}`,
           token,
         ),
         call(`/groups/${gid}/context`, token),
         call(`/groups/${gid}/suggestions`, token),
+        call(`/groups/${gid}/read-receipts`, token),
       ]);
       setMessages(m);
+      setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
+      const visibleIds = me ? m.filter((message: Obj) => message.sender_id !== me.id).map((message: Obj) => message.id).slice(-100) : [];
+      if (visibleIds.length) void call(`/groups/${gid}/messages/read`, token, { method: "POST", body: JSON.stringify({ message_ids: visibleIds }) }).catch(() => {});
       setRuns((current) => {
         const next = { ...current };
         for (const [agentId, run] of Object.entries(current)) {
@@ -652,6 +657,7 @@ export default function Home() {
                   key={m.id}
                   m={m}
                   mine={m.sender_id === me?.id}
+                  readByOther={!!readReceipts[m.id]}
                   name={nameOf(m)}
                   onReply={() => {
                     setReply(m);
@@ -921,7 +927,7 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+function Message({ m, mine, name, readByOther, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { t } = useI18n();
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
@@ -944,6 +950,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenA
           <time className="text-xs text-[#657189]">
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
+          {mine && <span className="text-xs text-[#657189]" title={readByOther ? "Seen" : "Sent"}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className="ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
             <button onClick={onReply} className="msg-action">
               {t("message.reply")}
@@ -1144,8 +1151,8 @@ function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
-          <Chip label={`● ${x.display_name}`} />
-          {x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}
+          <div><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role}</small></div>
+          <div className="flex items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">member</option><option value="caregiver">caregiver</option></select>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
