@@ -27,7 +27,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 
 | Conversation | Context | Follow-through |
 | --- | --- | --- |
-| Human messages, replies, edits, search, and real-time updates | Shared memory with explicit visibility and revocation | Plans with group confirmation and linked next steps |
+| Human messages, replies, edits, search, reactions, and real-time updates | Shared memory with explicit visibility, one-click remember, and revocation | Plans with group confirmation and linked next steps |
 | Explicit `@mention` invocation plus optional bounded proactive helpers | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
 
 ## What it does

@@ -553,6 +553,13 @@ export default function Home() {
                   onDownload={downloadAttachment}
                   onTranslate={translateMessage}
                   onTranslateError={fail}
+                  onReact={async (emoji: string) => {
+                    const result = await call(`/groups/${gid}/messages/${m.id}/reactions`, token, { method: "POST", body: JSON.stringify({ emoji }) });
+                    setMessages((old) => old.map((item) => item.id === m.id ? { ...item, reactions: result.reactions } : item));
+                  }}
+                  onRemember={async () => {
+                    await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) });
+                  }}
                 />
               ))}
               {Object.entries(runs).map(([aid, r]) => (
@@ -785,10 +792,12 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError, onReact, onRemember }: any) {
   const { t } = useI18n();
   const [translation, setTranslation] = useState("");
   const [translating, setTranslating] = useState(false);
+  const [remembered, setRemembered] = useState(false);
+  const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -805,6 +814,10 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
           <span className="ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
             <button onClick={onReply} className="msg-action">
               {t("message.reply")}
+            </button>
+            {reactionOptions.map((emoji) => <button key={emoji} onClick={() => void onReact(emoji)} className="msg-action" aria-label={`React ${emoji}`}>{emoji}</button>)}
+            <button onClick={async () => { await onRemember(); setRemembered(true); }} className="msg-action">
+              {remembered ? "✓" : "☆"} {t("panel.memory")}
             </button>
             <button
               onClick={async () => {
@@ -837,6 +850,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
           </button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
+        {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
       </div>
     </article>
   );

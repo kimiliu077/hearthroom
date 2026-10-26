@@ -16,6 +16,8 @@ class AttachAgent(BaseModel):
     proactive_daily_limit:int=Field(default=10,ge=0,le=100)
 class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
+class RememberIn(BaseModel): visibility:str="group"
+class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
 class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None
 class MemoryPatch(BaseModel): content:str|None=None; validity:str|None=None; permissions:dict|None=None
 class DecisionIn(BaseModel): title:str; description:str; approval_policy:str="all_humans"; source_message_ids:list[str]=[]

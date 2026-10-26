@@ -71,6 +71,8 @@ def message_out(db,m):
     if m.attachment_id:
         a=db.get(Attachment,m.attachment_id)
         if a: d["attachment"]=attachment_out(a)
+    reactions=db.query(Reaction).filter_by(message_id=m.id).all()
+    d["reactions"]=[{"emoji":emoji,"count":sum(x.emoji==emoji for x in reactions)} for emoji in sorted({x.emoji for x in reactions})]
     return d
 def thread_member(t,user_id):
     if user_id not in {t.user_a_id,t.user_b_id}: raise HTTPException(403,"Direct thread access denied")
@@ -462,6 +464,27 @@ async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends
     require_member(db,u.id,gid); m=db.get(Message,mid)
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Deletable message not found")
     db.delete(m); db.commit(); await hub.emit(gid,{"type":"message.deleted","id":mid}); return {"ok":True}
+@app.post("/groups/{gid}/messages/{mid}/reactions")
+async def toggle_reaction(gid,mid,x:ReactionIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    allowed={"👍","❤️","😂","🎉","😮","🙏"}
+    if x.emoji not in allowed: raise HTTPException(422,"Unsupported reaction")
+    existing=db.query(Reaction).filter_by(message_id=mid,user_id=u.id,emoji=x.emoji).first()
+    if existing: db.delete(existing); active=False
+    else: db.add(Reaction(message_id=mid,user_id=u.id,emoji=x.emoji)); active=True
+    db.commit(); payload=message_out(db,message); payload["active"]=active; await hub.emit(gid,{"type":"message.reactions","id":mid,"reactions":payload["reactions"]}); return payload
+@app.post("/groups/{gid}/messages/{mid}/remember",status_code=201)
+def remember_message(gid,mid,x:RememberIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    if x.visibility!="group": raise HTTPException(422,"One-click remember currently supports group memory only")
+    existing=db.query(Memory).filter_by(owner_id=u.id,group_id=gid,source_message_id=mid,visibility="group",revoked=False).first()
+    if existing: return out(existing)
+    memory=Memory(content=message.content,owner_id=u.id,group_id=gid,visibility="group",source_message_id=mid)
+    db.add(memory); db.flush(); audit(db,u.id,"memory.created_from_message",memory,{"message_id":mid}); db.commit(); return out(memory)
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)

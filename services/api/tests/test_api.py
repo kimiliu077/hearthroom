@@ -276,6 +276,20 @@ def test_message_search_edit_and_delete(client):
     assert client.patch(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(b),json={"content":"hijack"}).status_code==404
     assert client.delete(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(a)).status_code==200
 
+def test_message_reactions_toggle_and_remember_are_room_scoped(client):
+    a,b,g=setup_group(client)
+    m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Grandma's soup recipe"}).json()
+    reacted=client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(b),json={"emoji":"❤️"})
+    assert reacted.status_code==200 and reacted.json()["reactions"]==[{"emoji":"❤️","count":1}]
+    removed=client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(b),json={"emoji":"❤️"})
+    assert removed.json()["reactions"]==[]
+    saved=client.post(f"/groups/{g['id']}/messages/{m['id']}/remember",headers=auth(b),json={})
+    again=client.post(f"/groups/{g['id']}/messages/{m['id']}/remember",headers=auth(b),json={})
+    assert saved.status_code==201 and again.json()["id"]==saved.json()["id"]
+    outsider=reg(client,"reaction-outsider@example.com","Outsider")
+    assert client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(outsider),json={"emoji":"👍"}).status_code==403
+    assert client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(a),json={"emoji":"🔥"}).status_code==422
+
 def test_demo_bootstrap_is_complete_and_idempotent(client):
     a=reg(client,"demo@example.com","Demo")
     one=client.post("/demo/bootstrap",headers=auth(a)).json(); two=client.post("/demo/bootstrap",headers=auth(a)).json()
