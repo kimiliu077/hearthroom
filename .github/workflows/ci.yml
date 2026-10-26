@@ -25,6 +25,8 @@ jobs:
       - run: uv run pytest -q
       - run: DATABASE_URL=sqlite:///./migration-test.db uv run alembic -c services/api/alembic.ini upgrade head
       - run: DATABASE_URL=postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_test uv run alembic -c services/api/alembic.ini upgrade head
+      - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
+      - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
   frontend:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: apps/web}}
