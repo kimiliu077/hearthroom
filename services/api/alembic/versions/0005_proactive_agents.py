@@ -14,8 +14,8 @@ def upgrade():
     bind = op.get_bind()
     columns = {c["name"] for c in sa.inspect(bind).get_columns("group_agents")}
     additions = [
-        ("proactive_enabled", sa.Boolean(), sa.text("0")),
-        ("proactive_on_agent_messages", sa.Boolean(), sa.text("0")),
+        ("proactive_enabled", sa.Boolean(), sa.false()),
+        ("proactive_on_agent_messages", sa.Boolean(), sa.false()),
         ("proactive_cooldown_seconds", sa.Integer(), sa.text("300")),
         ("proactive_daily_limit", sa.Integer(), sa.text("10")),
         ("last_proactive_at", sa.DateTime(timezone=True), None),
@@ -26,8 +26,23 @@ def upgrade():
     # Existing rows receive safe defaults.  Keep nullable only during the
     # migration so this also works on SQLite; the ORM supplies defaults for
     # newly-created links.
-    op.execute("UPDATE group_agents SET proactive_enabled = 0 WHERE proactive_enabled IS NULL")
-    op.execute("UPDATE group_agents SET proactive_on_agent_messages = 0 WHERE proactive_on_agent_messages IS NULL")
+    group_agents = sa.table(
+        "group_agents",
+        sa.column("proactive_enabled", sa.Boolean()),
+        sa.column("proactive_on_agent_messages", sa.Boolean()),
+        sa.column("proactive_cooldown_seconds", sa.Integer()),
+        sa.column("proactive_daily_limit", sa.Integer()),
+    )
+    op.execute(
+        group_agents.update()
+        .where(group_agents.c.proactive_enabled.is_(None))
+        .values(proactive_enabled=False)
+    )
+    op.execute(
+        group_agents.update()
+        .where(group_agents.c.proactive_on_agent_messages.is_(None))
+        .values(proactive_on_agent_messages=False)
+    )
     op.execute("UPDATE group_agents SET proactive_cooldown_seconds = 300 WHERE proactive_cooldown_seconds IS NULL")
     op.execute("UPDATE group_agents SET proactive_daily_limit = 10 WHERE proactive_daily_limit IS NULL")
 
