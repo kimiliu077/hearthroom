@@ -87,7 +87,11 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
 
   await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
   await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Revoke me later");
+  const memoryCreated = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/memories"),
+  );
   await page.getByRole("button", { name: "Add memory" }).click();
+  expect((await memoryCreated).status()).toBe(201);
   const memory = page.getByText("Revoke me later", { exact: true });
   await expect(memory).toBeVisible();
   await page.getByRole("button", { name: "Revoke" }).last().click();

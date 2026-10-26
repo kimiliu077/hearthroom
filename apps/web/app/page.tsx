@@ -103,7 +103,10 @@ export default function Home() {
   const notificationPrefs = useRef<Obj>({});
   const pendingReads = useRef<Set<string>>(new Set());
   const readTimer = useRef<number | null>(null);
-  const refreshSequence = useRef(0);
+  const refreshInFlight = useRef(false);
+  const refreshQueued = useRef(false);
+  const refreshParams = useRef({ gid, token, search });
+  refreshParams.current = { gid, token, search };
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
   useEffect(() => {
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
@@ -199,21 +202,33 @@ export default function Home() {
     setShowRoomMenu(false);
   }, [gid]);
   const refresh = async () => {
-    if (!gid || !token) return;
-    const sequence = ++refreshSequence.current;
+    const initial = refreshParams.current;
+    if (!initial.gid || !initial.token) return;
+    if (refreshInFlight.current) {
+      refreshQueued.current = true;
+      return;
+    }
+    refreshInFlight.current = true;
+    const request = refreshParams.current;
     try {
       const [m, c, s, receipts] = await Promise.all([
         call(
-          `/groups/${gid}/messages${search ? `?q=${encodeURIComponent(search)}` : ""}`,
-          token,
+          `/groups/${request.gid}/messages${request.search ? `?q=${encodeURIComponent(request.search)}` : ""}`,
+          request.token,
         ),
-        call(`/groups/${gid}/context`, token),
-        call(`/groups/${gid}/suggestions`, token),
-        call(`/groups/${gid}/read-receipts`, token),
+        call(`/groups/${request.gid}/context`, request.token),
+        call(`/groups/${request.gid}/suggestions`, request.token),
+        call(`/groups/${request.gid}/read-receipts`, request.token),
       ]);
-      // A periodic refresh can overlap a mutation-triggered refresh. Ignore
-      // an older response so it cannot overwrite newly-created context data.
-      if (sequence !== refreshSequence.current) return;
+      const latest = refreshParams.current;
+      if (
+        request.gid !== latest.gid ||
+        request.token !== latest.token ||
+        request.search !== latest.search
+      ) {
+        refreshQueued.current = true;
+        return;
+      }
       setMessages(m);
       setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
       setRuns((current) => {
@@ -236,6 +251,12 @@ export default function Home() {
       setSuggestions(s);
     } catch (e) {
       if (navigator.onLine) fail(e);
+    } finally {
+      refreshInFlight.current = false;
+      if (refreshQueued.current) {
+        refreshQueued.current = false;
+        void refresh();
+      }
     }
   };
   useEffect(() => {
