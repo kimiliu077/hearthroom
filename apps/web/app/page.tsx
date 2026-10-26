@@ -1386,7 +1386,7 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
         .filter((x: Obj) => x.visibility === "group")
         .map((m: Obj) => (
           <Card key={m.id}>
-            {m.content}
+            <p className="m-0">{m.content}</p>
             <div className="mt-2 flex justify-between text-xs text-[#657189]">
               <span>
                 v{m.version} · {m.validity}
