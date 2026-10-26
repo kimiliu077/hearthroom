@@ -123,6 +123,41 @@ docker compose -f docker-compose.prod.yml restart
 docker compose -f docker-compose.prod.yml pull
 ```
 
+Install the production timers after the stack is healthy:
+
+```bash
+cd /opt/commonroom
+sudo APP_DIR=/opt/commonroom OPS_USER=ubuntu ./scripts/install-vps-ops.sh
+```
+
+The installer creates two hardened systemd timers:
+
+- `commonroom-backup.timer` runs daily at 03:15 UTC (with a randomized delay),
+  writes private PostgreSQL and upload archives to `/var/backups/commonroom`,
+  removes files older than the configured retention window, and restores every
+  new database dump into an isolated temporary database before declaring it valid.
+- `commonroom-monitor.timer` runs every five minutes and checks all Compose
+  services, the public HTTPS health endpoint, backup age, and free disk space.
+
+Inspect their state and logs with:
+
+```bash
+systemctl list-timers --all 'commonroom-*'
+sudo systemctl status commonroom-backup.service commonroom-monitor.service
+sudo journalctl -u commonroom-backup.service -u commonroom-monitor.service
+```
+
+The installer creates `/etc/commonroom-ops.env` with mode `0600`. To receive
+state-change and recovery alerts, set `ALERT_WEBHOOK_URL` there to a private
+Slack- or Discord-compatible webhook, then run `sudo systemctl start
+commonroom-monitor.service`. Never put the webhook in Git or `.env` served to
+application containers.
+
+An hourly GitHub Actions `Production health` workflow independently checks the
+public app and API, so a complete VPS outage is visible as a failed workflow.
+Enable failed-workflow notifications in GitHub account settings for external
+alerts that do not depend on the VPS remaining online.
+
 ## 7. GitHub Actions CI/CD
 
 The repository includes two workflows:
@@ -167,20 +202,24 @@ Deletion requires the current password and removes private messages, memories,
 attachments, agents, and credentials; shared records retain only the minimum
 anonymized audit/history references needed for database integrity.
 
-Back up PostgreSQL before upgrades or migrations. From the repository root:
+Back up PostgreSQL before upgrades or migrations. Deployments now do this
+automatically when an existing database container is running. To run it manually
+from the repository root:
 
 ```bash
 chmod +x scripts/backup-postgres.sh
 ./scripts/backup-postgres.sh
 ```
 
-Backups are written to `./backups` and older dump files are removed after 14
+Backups are written to `/var/backups/commonroom` and older dump files are removed after 14
 days by default. The script writes to a temporary file, validates the custom
 PostgreSQL dump, and only then publishes the final filename. Override the
 location or retention window when needed:
 
 ```bash
 BACKUP_DIR=/var/backups/commonroom BACKUP_RETENTION_DAYS=30 ./scripts/backup-postgres.sh
+BACKUP_DIR=/var/backups/commonroom ./scripts/backup-uploads.sh
+BACKUP_DIR=/var/backups/commonroom ./scripts/verify-postgres-backup.sh
 ```
 
 To restore a dump into the running database, stop the API first and then run:
@@ -193,9 +232,27 @@ cat ./backups/commonroom-YYYYMMDDTHHMMSSZ.dump | \
 docker compose -f docker-compose.prod.yml start api
 ```
 
-The MVP still does not include monitoring or multi-node WebSocket fan-out;
-those are required before treating this as a high-availability deployment.
+The local monitor and external GitHub check provide MVP health coverage, not a
+high-availability guarantee. Multi-node WebSocket fan-out, centralized metrics,
+and an independent paging provider are still required before treating this as a
+high-availability deployment.
 
 The local backup directory is not disaster recovery: copy successful dumps to
 Oracle Object Storage or another independent host. Keep at least one backup
 outside the VPS before treating the deployment as production-ready.
+
+## 8. Incident response
+
+When an alert fires, first preserve evidence and avoid repeatedly restarting the
+stack. Check `docker compose -f docker-compose.prod.yml ps`, recent service logs,
+disk usage, and the two systemd journals. If the application release is bad,
+re-run the previous known-good commit through `scripts/deploy-vps.sh`. If data is
+damaged, stop the API, preserve a fresh copy of the current database, restore a
+previously verified dump, restart the API, and run the production browser smoke
+test before reopening access.
+
+Rotate any exposed session, provider, database, webhook, SSH, or credential-
+encryption secret according to its scope. Record the timeline, affected accounts,
+data accessed or changed, remediation, and follow-up tests. Notify affected users
+when confidentiality or integrity may have been impacted. Do not paste secrets,
+message content, or raw database dumps into GitHub issues or chat systems.

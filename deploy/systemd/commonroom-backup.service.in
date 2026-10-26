@@ -1,0 +1,25 @@
+[Unit]
+Description=CommonRoom validated production backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=@@OPS_USER@@
+Group=@@OPS_GROUP@@
+SupplementaryGroups=docker
+WorkingDirectory=@@APP_DIR@@
+EnvironmentFile=-/etc/commonroom-ops.env
+UMask=0077
+ExecStart=@@APP_DIR@@/scripts/backup-postgres.sh
+ExecStart=@@APP_DIR@@/scripts/backup-uploads.sh
+ExecStart=@@APP_DIR@@/scripts/verify-postgres-backup.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/commonroom /var/run/docker.sock
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

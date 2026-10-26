@@ -1,0 +1,23 @@
+[Unit]
+Description=CommonRoom production health monitor
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@@OPS_USER@@
+Group=@@OPS_GROUP@@
+SupplementaryGroups=docker
+WorkingDirectory=@@APP_DIR@@
+EnvironmentFile=-/etc/commonroom-ops.env
+ExecStart=@@APP_DIR@@/scripts/monitor-production.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/commonroom-ops /var/run/docker.sock
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

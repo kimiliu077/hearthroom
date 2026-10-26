@@ -1,0 +1,26 @@
+name: Production health
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify public app and API
+        env:
+          APP_URL: https://commonroomai.duckdns.org
+          HEALTH_URL: https://commonroomai.duckdns.org/api/health
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 20 \
+            --retry 3 --retry-all-errors --output /dev/null "$APP_URL"
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            --retry 3 --retry-all-errors "$HEALTH_URL")"
+          test "$response" = '{"status":"ok"}'

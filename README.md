@@ -123,7 +123,7 @@ Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypte
 
 The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
 
-The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass backend, frontend, migration, container, browser, dependency, vulnerability, and secret checks before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential.
+The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass backend, frontend, migration, container, browser, dependency, vulnerability, and secret checks before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
 
 ## Architecture
 
