@@ -873,6 +873,7 @@ export default function Home() {
           gid={gid}
           me={me!}
           refresh={refresh}
+          setCtx={setCtx}
           fail={fail}
           onMessage={setDirectTarget}
         />
@@ -1115,6 +1116,7 @@ function ContextPanel({
   gid,
   me,
   refresh,
+  setCtx,
   fail,
   onMessage,
 }: any) {
@@ -1151,6 +1153,7 @@ function ContextPanel({
             gid={gid}
             me={me}
             refresh={refresh}
+            setCtx={setCtx}
             fail={fail}
           />
         )}{" "}
@@ -1326,7 +1329,7 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
     </>
   );
 }
-function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
+function MemoryPanel({ ctx, token, gid, refresh, setCtx, fail }: any) {
   const { language } = useI18n();
   const [v, setV] = useState("");
   return (
@@ -1341,7 +1344,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
         onSubmit={async (e) => {
           e.preventDefault();
           try {
-            await call("/memories", token, {
+            const created = await call("/memories", token, {
               method: "POST",
               body: JSON.stringify({
                 content: v,
@@ -1349,8 +1352,15 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
                 group_id: gid,
               }),
             });
+            setCtx((current: Obj) => ({
+              ...current,
+              memories: [
+                ...(current.memories || []).filter((memory: Obj) => memory.id !== created.id),
+                created,
+              ],
+            }));
             setV("");
-            await refresh();
+            void refresh();
           } catch (e) {
             fail(e);
           }
@@ -1378,7 +1388,11 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
               <button
                 onClick={async () => {
                   await call(`/memories/${m.id}`, token, { method: "DELETE" });
-                  await refresh();
+                  setCtx((current: Obj) => ({
+                    ...current,
+                    memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
+                  }));
+                  void refresh();
                 }}
                 className="text-red-300"
               >
