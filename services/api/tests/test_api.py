@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from commonroom.db import SessionLocal
-from commonroom.models import Message, Decision, Approval, User, Membership
+from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent
 from .conftest import reg,auth
 
 def setup_group(c):
@@ -318,6 +318,43 @@ def test_proactive_agent_cooldown_prevents_duplicate_replies(client):
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"First thought"})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Second thought"})
     import time; time.sleep(.1)
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert sum(item["sender_type"]=="agent" for item in messages)==1
+
+def test_proactive_noop_is_visible_to_realtime_clients(client,monkeypatch):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Listener"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30,"proactive_daily_limit":10})
+
+    class QuietAdapter:
+        async def generate(self,**kwargs): return "NO_REPLY"
+
+    events=[]
+    async def capture_event(group_id,event):
+        if group_id==g["id"]: events.append(event)
+
+    monkeypatch.setattr("commonroom.main.get_adapter",lambda *args,**kwargs:QuietAdapter())
+    monkeypatch.setattr("commonroom.main.hub.emit",capture_event)
+    assert client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Just sharing a small update"}).status_code==201
+    import time; time.sleep(.1)
+    event_types=[event["type"] for event in events]
+    assert event_types==["message","agent.started","agent.noop","agent.stopped"]
+    assert events[1]["trigger"]=="proactive" and events[2]["trigger"]=="proactive"
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert len(messages)==1 and messages[0]["sender_type"]=="human"
+
+def test_proactive_daily_budget_is_shared_by_the_room(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Budgeted"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30,"proactive_daily_limit":1})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Can you suggest dinner?"})
+    import time; time.sleep(.1)
+    # Isolate the daily-limit behavior from the independently tested cooldown.
+    with SessionLocal() as db:
+        link=db.query(GroupAgent).filter_by(group_id=g["id"],agent_id=agent["id"]).one()
+        link.last_proactive_at=None; db.commit()
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Can you suggest dessert?"})
+    time.sleep(.1)
     messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
     assert sum(item["sender_type"]=="agent" for item in messages)==1
 

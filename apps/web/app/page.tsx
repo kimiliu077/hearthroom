@@ -89,7 +89,7 @@ export default function Home() {
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
   const [runs, setRuns] = useState<
-    Record<string, { status: string; content: string; error?: string; startedAt?: number }>
+    Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
@@ -298,13 +298,41 @@ export default function Home() {
       if (v.type === "agent.started")
         setRuns((x) => ({
           ...x,
-          [v.agent_id]: { status: "Generating", content: "" },
+          [v.agent_id]: {
+            status: "Generating",
+            content: x[v.agent_id]?.content || "",
+            startedAt: x[v.agent_id]?.startedAt || Date.now(),
+            trigger: v.trigger || x[v.agent_id]?.trigger,
+          },
         }));
       if (v.type === "agent.chunk")
         setRuns((x) => ({
           ...x,
-          [v.agent_id]: { status: "Generating", content: v.content },
+          [v.agent_id]: {
+            status: "Generating",
+            content: v.content,
+            startedAt: x[v.agent_id]?.startedAt || Date.now(),
+            trigger: v.trigger || x[v.agent_id]?.trigger,
+          },
         }));
+      if (v.type === "agent.noop") {
+        setRuns((x) => ({
+          ...x,
+          [v.agent_id]: {
+            status: "Quiet",
+            content: "",
+            startedAt: x[v.agent_id]?.startedAt || Date.now(),
+            trigger: v.trigger || "proactive",
+          },
+        }));
+        window.setTimeout(() =>
+          setRuns((current) => {
+            if (current[v.agent_id]?.status !== "Quiet") return current;
+            const next = { ...current };
+            delete next[v.agent_id];
+            return next;
+          }), 8_000);
+      }
       if (v.type === "agent.stopped")
         setRuns((x) => {
           if (x[v.agent_id]?.status !== "Generating") return x;
@@ -624,7 +652,7 @@ export default function Home() {
           </button>
         </div>
         <div className="absolute inset-x-3 bottom-16 flex gap-2 text-[10px] text-[#8d99ad]">
-          <button onClick={() => void exportAccount()} className="hover:text-white">{t("account.export")}</button>
+          <button onClick={() => void exportAccount()} className="hover:text-[var(--accent)]">{t("account.export")}</button>
           <button onClick={() => void deleteAccount()} className="hover:text-red-300">{t("account.delete")}</button>
         </div>
       </aside>
@@ -695,16 +723,16 @@ export default function Home() {
                 </div>
               </div>
             </header>
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "bg-[#20283a] text-white"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
               <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
             </div>}
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
-              {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
-              {quietSummary && <div className="mb-4 rounded-xl border border-[#5b5540] bg-[#211f16] p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
-              {digest && <div className="mb-4 rounded-xl border border-[#385b56] bg-[#12211f] p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[#aeb8c9]">• {h.content}</p>)}</div>}
+              {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
+              {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
+              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[var(--text-soft)]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -784,7 +812,7 @@ export default function Home() {
               ))}
             </div>
             {error && (
-              <div className="mx-4 rounded-lg border border-red-900 bg-red-950/50 p-2 text-sm text-red-300">
+              <div className="app-error mx-4 rounded-lg p-2 text-sm" role="alert">
                 {error}
                 <button onClick={() => setError("")} className="float-right">
                   ×
@@ -854,7 +882,7 @@ export default function Home() {
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
-              <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "bg-red-900 text-red-200" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
+              <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "recording-active" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
               <button
                 type="button"
                 onClick={() => void send(undefined, composer.current?.value)}
@@ -879,7 +907,6 @@ export default function Home() {
           updateCtx={(updater: (current: Obj) => Obj) => {
             contextVersion.current += 1;
             setCtx(updater);
-            void refresh();
           }}
           fail={fail}
           onMessage={setDirectTarget}
@@ -955,7 +982,7 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
             {t("auth.password.help")}
           </p>
         )}
-        {error && <p role="alert" className="text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
           {registering ? t("auth.create") : t("auth.signin")}
         </button>
@@ -1034,9 +1061,9 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     return () => observer.disconnect();
   }, [m.id, mine]);
   return (
-    <article ref={articleRef} data-message-id={m.id} className="group mb-5 flex gap-3">
+    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className="group mb-5 flex gap-3">
       <div
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68]"}`}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl font-semibold ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68] text-white"}`}
       >
         {m.sender_type === "agent" ? "✦" : name[0]}
       </div>
@@ -1103,26 +1130,35 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   );
 }
 function RunCard({ name, run, onStop, onRetry }: any) {
+  const { language } = useI18n();
+  const labels: Record<string, string> = language === "zh"
+    ? { Generating: "正在思考", Failed: "遇到问题", Cancelled: "已停止", Quiet: "这次先不插话" }
+    : { Generating: "Thinking", Failed: "Needs attention", Cancelled: "Stopped", Quiet: "Staying quiet this time" };
+  const detail = run.status === "Quiet"
+    ? (language === "zh" ? `已考虑是否参与。需要明确回复时，请直接输入 @${name}。` : `Considered joining in. Mention @${name} when you want a definite reply.`)
+    : run.content;
   return (
-    <div className="mb-5 ml-12 rounded-xl border border-[#4b4479] bg-[#17152a] p-3">
-      <div className="flex justify-between">
-        <b>
-          ✦ {name} · {run.status}
-        </b>
+    <div className={`agent-run-card agent-run-${run.status.toLowerCase()} mb-5 ml-12 p-3`} role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="agent-run-icon" aria-hidden="true">✦</span>
+          <b>{name}</b>
+          <span className="agent-run-status">{labels[run.status] || run.status}</span>
+        </div>
         {run.status === "Generating" ? (
-          <button onClick={onStop} className="text-sm text-red-300">
-            Stop
+          <button onClick={onStop} className="agent-run-action agent-run-stop">
+            {language === "zh" ? "停止" : "Stop"}
           </button>
         ) : run.status === "Failed" ? (
-          <button onClick={onRetry} className="text-sm text-[#b9b2ff]">
-            Retry
+          <button onClick={onRetry} className="agent-run-action">
+            {language === "zh" ? "重试" : "Retry"}
           </button>
         ) : null}
       </div>
-      {run.content && (
-        <p className="mb-0 text-sm text-[#c9c5df]">{run.content}</p>
+      {detail && (
+        <p className="agent-run-detail mb-0 mt-2 text-sm">{detail}</p>
       )}
-      {run.error && <p className="mb-0 text-sm text-red-300">{run.error}</p>}
+      {run.error && <p className="agent-run-error mb-0 mt-2 text-sm">{run.error}</p>}
     </div>
   );
 }
@@ -1159,6 +1195,7 @@ function ContextPanel({
             token={token}
             gid={gid}
             refresh={refresh}
+            updateCtx={updateCtx}
             fail={fail}
             me={me}
             onMessage={onMessage}
@@ -1242,22 +1279,48 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     <p className="mt-2 text-[11px] text-[#8d99ad]">{language === "zh" ? "静默时段按此设备的本地时间暂停浏览器弹窗，消息仍会保留在通知中心。" : "Quiet hours use this device's local time and pause browser pop-ups; notifications remain in your inbox."}</p>
   </>;
 }
-function People({ ctx, token, gid, refresh, me, onMessage }: any) {
+function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: any) {
   const { language } = useI18n();
   const isOwner = me?.id === ctx.owner_id;
+  const [savingAgent, setSavingAgent] = useState("");
+  const [savedAgent, setSavedAgent] = useState("");
   const updateAgent = async (a: Obj, changes: Obj) => {
-    await call(`/groups/${gid}/agents`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        agent_id: a.id,
-        can_read_group_memory: a.can_read_group_memory !== false,
-        proactive_enabled: changes.proactive_enabled ?? !!a.proactive_enabled,
-        proactive_on_agent_messages: changes.proactive_on_agent_messages ?? !!a.proactive_on_agent_messages,
-        proactive_cooldown_seconds: Number(changes.proactive_cooldown_seconds ?? a.proactive_cooldown_seconds ?? 300),
-        proactive_daily_limit: Number(changes.proactive_daily_limit ?? a.proactive_daily_limit ?? 10),
-      }),
-    });
-    refresh();
+    const next = {
+      ...a,
+      proactive_enabled: changes.proactive_enabled ?? !!a.proactive_enabled,
+      proactive_on_agent_messages: changes.proactive_on_agent_messages ?? !!a.proactive_on_agent_messages,
+      proactive_cooldown_seconds: Number(changes.proactive_cooldown_seconds ?? a.proactive_cooldown_seconds ?? 300),
+      proactive_daily_limit: Number(changes.proactive_daily_limit ?? a.proactive_daily_limit ?? 10),
+    };
+    updateCtx((current: Obj) => ({
+      ...current,
+      agents: (current.agents || []).map((item: Obj) => item.id === a.id ? next : item),
+    }));
+    setSavingAgent(a.id);
+    setSavedAgent("");
+    try {
+      await call(`/groups/${gid}/agents`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          agent_id: a.id,
+          can_read_group_memory: a.can_read_group_memory !== false,
+          proactive_enabled: next.proactive_enabled,
+          proactive_on_agent_messages: next.proactive_on_agent_messages,
+          proactive_cooldown_seconds: next.proactive_cooldown_seconds,
+          proactive_daily_limit: next.proactive_daily_limit,
+        }),
+      });
+      await refresh();
+      setSavedAgent(a.id);
+    } catch (error) {
+      updateCtx((current: Obj) => ({
+        ...current,
+        agents: (current.agents || []).map((item: Obj) => item.id === a.id ? a : item),
+      }));
+      fail(error);
+    } finally {
+      setSavingAgent("");
+    }
   };
   return (
     <>
@@ -1291,14 +1354,16 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
             </button>
           </div>
           {isOwner && (
-            <div className="mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-xs text-[#aeb8c9]">
+            <div className="agent-participation mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-xs">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   checked={!!a.proactive_enabled}
+                  disabled={savingAgent === a.id}
                   onChange={(e) => void updateAgent(a, { proactive_enabled: e.target.checked })}
                 />
-                {language === "zh" ? "允许主动参与（非 @ 也可回复）" : "Allow proactive replies (no @ required)"}
+                <span className="min-w-0 flex-1"><b>{language === "zh" ? "偶尔主动参与" : "Occasional proactive replies"}</b><small className="block">{language === "zh" ? "无需 @，助手会在确实有帮助时加入" : "No @ needed; the helper joins only when useful"}</small></span>
+                {a.proactive_enabled && <span className="proactive-active">{language === "zh" ? "已启用" : "Active"}</span>}
               </label>
               {a.proactive_enabled && (
                 <>
@@ -1307,6 +1372,7 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
                     <select
                       className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
                       value={a.proactive_cooldown_seconds ?? 300}
+                      disabled={savingAgent === a.id}
                       onChange={(e) => void updateAgent(a, { proactive_cooldown_seconds: e.target.value })}
                     >
                       <option value="120">2 min</option>
@@ -1320,6 +1386,7 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
                     <select
                       className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
                       value={a.proactive_daily_limit ?? 10}
+                      disabled={savingAgent === a.id}
                       onChange={(e) => void updateAgent(a, { proactive_daily_limit: e.target.value })}
                     >
                       <option value="3">3</option>
@@ -1331,15 +1398,20 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
                     <input
                       type="checkbox"
                       checked={!!a.proactive_on_agent_messages}
+                      disabled={savingAgent === a.id}
                       onChange={(e) => void updateAgent(a, { proactive_on_agent_messages: e.target.checked })}
                     />
                     {language === "zh" ? "允许点评另一位 AI（最多一轮）" : "Let it respond to another AI (one relay only)"}
                   </label>
-                  <p className="m-0 text-[11px] text-[#7f8ba0]">
-                    {language === "zh" ? "系统会跳过无实质帮助的回复，并限制主动回复的频率与每日次数。" : "No-op replies are skipped, with cooldown and daily limits applied."}
+                  <p className="m-0 text-[11px] text-[var(--muted)]">
+                    {language === "zh" ? `助手有时会选择保持安静；需要明确回复时，请输入 @${a.name}。` : `The helper may choose to stay quiet. Mention @${a.name} when you need a definite reply.`}
                   </p>
                 </>
               )}
+              <div className="min-h-4 text-[11px]" role="status" aria-live="polite">
+                {savingAgent === a.id && <span className="text-[var(--muted)]">{language === "zh" ? "正在保存…" : "Saving…"}</span>}
+                {savedAgent === a.id && <span className="text-[var(--accent)]">✓ {language === "zh" ? "已保存" : "Saved"}</span>}
+              </div>
             </div>
           )}
         </Card>

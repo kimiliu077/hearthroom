@@ -176,7 +176,6 @@ def proactive_candidate(db: Session, gid: str, requester: str, excluded_ids: set
             if (now - last).total_seconds() < max(30, cooldown):
                 continue
         used = db.query(AuditLog).filter(
-            AuditLog.actor_id == requester,
             AuditLog.action == "ai.proactive.requested",
             AuditLog.resource_type == "GroupAgent",
             AuditLog.resource_id == link.id,
@@ -555,6 +554,7 @@ def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depen
     if m.role!="owner" or not a or a.owner_id!=u.id: raise HTTPException(403,"Owner and agent ownership required")
     existing=db.query(GroupAgent).filter_by(group_id=gid,agent_id=a.id).first()
     if existing:
+        if x.proactive_enabled and not existing.proactive_enabled: existing.last_proactive_at=None
         existing.active=True; existing.can_read_group_memory=x.can_read_group_memory; existing.proactive_enabled=x.proactive_enabled; existing.proactive_on_agent_messages=x.proactive_on_agent_messages; existing.proactive_cooldown_seconds=x.proactive_cooldown_seconds; existing.proactive_daily_limit=x.proactive_daily_limit
     else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
     db.commit(); return {"ok":True}
@@ -774,7 +774,7 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     return message_out(db,m)
 async def run_agent(gid,aid,mid,requester,trigger="mention"):
     key=f"{gid}:{aid}"
-    await hub.emit(gid,{"type":"agent.started","agent_id":aid})
+    await hub.emit(gid,{"type":"agent.started","agent_id":aid,"trigger":trigger})
     try:
         with SessionLocal() as db:
             a=db.get(Agent,aid); src=db.get(Message,mid); require_member(db,requester,gid)
@@ -783,10 +783,10 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
             prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
             if trigger != "mention":
-                prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Only reply when you can add a concrete, useful contribution to the latest conversation. Do not greet, repeat, or respond just to acknowledge. If you have nothing useful to add, return exactly NO_REPLY."})
+                prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Reply when the latest message asks a question, requests help, proposes a plan, expresses uncertainty, or when you can add a concrete and useful contribution. Keep social replies brief and natural. Do not greet, repeat, or respond only to acknowledge. If a reply would not help, return exactly NO_REPLY."})
             text=await get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
             if trigger != "mention" and text.strip().upper()=="NO_REPLY":
-                await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"reason":"No useful contribution"})
+                await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
                 return
             assembled=""
             for word in text.split(" "):

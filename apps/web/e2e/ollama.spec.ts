@@ -26,8 +26,18 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByPlaceholder(/Share a thought/).fill("@Qwen Reply with exactly: LIVE_OLLAMA_OK");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(/Running locally on CPU/)).toBeVisible();
-  await expect(page.getByText(/LIVE_OLLAMA_OK/).last()).toBeVisible({ timeout: 90_000 });
+  const agentMessages = page.locator('article[data-sender-type="agent"]');
+  await expect(agentMessages).toHaveCount(1, { timeout: 90_000 });
+  await expect(agentMessages.last()).toContainText("LIVE_OLLAMA_OK");
+
+  const qwenSettings = page.getByText("Local test assistant", { exact: false }).locator("xpath=ancestor::div[contains(@class,'my-2')][1]");
+  const proactive = qwenSettings.getByRole("checkbox", { name: /Occasional proactive replies/ });
+  await proactive.check();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await page.getByPlaceholder(/Share a thought/).fill("What are three simple things our family can do this weekend?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(agentMessages).toHaveCount(2, { timeout: 90_000 });
 
   await page.reload();
-  await expect(page.getByText(/LIVE_OLLAMA_OK/).last()).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('article[data-sender-type="agent"]').first()).toContainText("LIVE_OLLAMA_OK", { timeout: 10_000 });
 });

@@ -21,10 +21,14 @@
   --muted: var(--muted-400);
   --accent: var(--sage-500);
   --accent-strong: var(--sage-400);
+  --accent-contrast: #102419;
   --warm: var(--apricot-400);
   --text: var(--cream-100);
   --text-soft: var(--cream-300);
   --focus: #8bb994;
+  --danger: #b13f3f;
+  --danger-soft: #fff1f0;
+  --warning: #8a6428;
   --shadow-soft: 0 16px 45px rgba(56, 72, 60, 0.1);
   --radius-card: 1.25rem;
   --radius-control: 0.85rem;
@@ -83,7 +87,7 @@ select:focus-visible {
   margin-top: 0.5rem;
   border-radius: 0.65rem;
   background: var(--accent);
-  color: var(--ink-950);
+  color: var(--accent-contrast);
   padding: 0.5rem 0.8rem;
   font-size: 0.8rem;
   font-weight: 600;
@@ -111,7 +115,7 @@ select:focus-visible {
 }
 .sidebar .brand b {
   background: var(--accent) !important;
-  color: var(--ink-950);
+  color: var(--accent-contrast);
   box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .auth-shell {
@@ -129,14 +133,14 @@ select:focus-visible {
   place-items: center;
   border-radius: 0.8rem;
   background: var(--accent);
-  color: var(--ink-950);
+  color: var(--accent-contrast);
   font-size: 1.1rem;
 }
 .auth-card > button[type="submit"],
 .welcome-card button:first-of-type,
 .composer button:last-child {
   background: var(--accent) !important;
-  color: var(--ink-950);
+  color: var(--accent-contrast);
   transition: transform 160ms ease, background 160ms ease;
 }
 .auth-card > button[type="submit"]:hover,
@@ -284,6 +288,97 @@ select:focus-visible {
   border-color: var(--line) !important;
   color: var(--text);
 }
+.insight-card,
+.agent-run-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(56, 72, 60, 0.07);
+}
+.insight-card-summary {
+  border-color: #d5e3d5;
+  background: #f2f7ef;
+}
+.insight-card-warm {
+  border-color: #eadbc8;
+  background: #fff8ee;
+}
+.insight-card-digest {
+  border-color: #cee4dd;
+  background: #eef8f5;
+}
+.agent-run-card {
+  border-color: #cddfcd;
+  background: #f1f7ef;
+}
+.agent-run-quiet {
+  border-style: dashed;
+  background: #fafbf8;
+}
+.agent-run-failed {
+  border-color: #efc7c3;
+  background: var(--danger-soft);
+}
+.agent-run-icon {
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, white);
+  color: var(--accent);
+}
+.agent-run-status {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 11%, white);
+  color: #466e4e;
+  padding: 0.18rem 0.48rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+.agent-run-detail {
+  color: var(--text-soft);
+}
+.agent-run-action {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.agent-run-stop,
+.agent-run-error {
+  color: var(--danger);
+}
+.agent-participation {
+  color: var(--text-soft);
+}
+.agent-participation small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.proactive-active {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, white);
+  color: #416d4a;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.notification-unread {
+  border: 1px solid #d6e5d5;
+  background: #edf5ea;
+  color: var(--text);
+  font-weight: 600;
+}
+.app-error {
+  border: 1px solid #efc7c3;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.recording-active {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
 
 /* Keep legacy utility classes from reintroducing the old dark palette. */
 [class*="bg-[#0e121b]"],
@@ -298,18 +393,48 @@ select:focus-visible {
 [class*="bg-[#202d3b]"] {
   background: var(--panel-raised) !important;
 }
+[class*="bg-[#10151f]"],
+[class*="bg-[#17152a]"],
+[class*="bg-[#20283a]"] {
+  background: var(--panel) !important;
+}
+[class*="bg-[#12211f]"],
+[class*="bg-[#211f16]"] {
+  background: var(--panel-raised) !important;
+}
 [class*="bg-[#8b7cf6]"] {
   background: var(--accent) !important;
-  color: var(--ink-950) !important;
+  color: var(--accent-contrast) !important;
 }
 [class*="border-[#252c3a]"],
 [class*="border-[#30394b]"] {
+  border-color: var(--line) !important;
+}
+[class*="border-[#385b56]"],
+[class*="border-[#4b4479]"],
+[class*="border-[#5b5540]"],
+[class*="border-[#8b7cf6]"] {
   border-color: var(--line) !important;
 }
 [class*="text-[#8d99ad]"],
 [class*="text-[#657189]"],
 [class*="text-[#aab3c4]"] {
   color: var(--muted) !important;
+}
+[class*="text-[#68756f]"],
+[class*="text-[#7f8ba0]"],
+[class*="text-[#aeb8c9]"],
+[class*="text-[#c9c5df]"] {
+  color: var(--text-soft) !important;
+}
+[class*="text-[#a99dfb]"] {
+  color: var(--accent) !important;
+}
+[class*="text-red-300"] {
+  color: var(--danger) !important;
+}
+[class*="text-amber-300"] {
+  color: var(--warning) !important;
 }
 [class*="text-[#b9b2ff]"],
 [class*="text-[#b9d8cb]"],
