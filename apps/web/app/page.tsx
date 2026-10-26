@@ -103,6 +103,7 @@ export default function Home() {
   const notificationPrefs = useRef<Obj>({});
   const pendingReads = useRef<Set<string>>(new Set());
   const readTimer = useRef<number | null>(null);
+  const refreshSequence = useRef(0);
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
   useEffect(() => {
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
@@ -199,6 +200,7 @@ export default function Home() {
   }, [gid]);
   const refresh = async () => {
     if (!gid || !token) return;
+    const sequence = ++refreshSequence.current;
     try {
       const [m, c, s, receipts] = await Promise.all([
         call(
@@ -209,6 +211,9 @@ export default function Home() {
         call(`/groups/${gid}/suggestions`, token),
         call(`/groups/${gid}/read-receipts`, token),
       ]);
+      // A periodic refresh can overlap a mutation-triggered refresh. Ignore
+      // an older response so it cannot overwrite newly-created context data.
+      if (sequence !== refreshSequence.current) return;
       setMessages(m);
       setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
       setRuns((current) => {
@@ -1324,7 +1329,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
               }),
             });
             setV("");
-            refresh();
+            await refresh();
           } catch (e) {
             fail(e);
           }
@@ -1352,7 +1357,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
               <button
                 onClick={async () => {
                   await call(`/memories/${m.id}`, token, { method: "DELETE" });
-                  refresh();
+                  await refresh();
                 }}
                 className="text-red-300"
               >
