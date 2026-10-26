@@ -321,12 +321,12 @@ export default function Home() {
   }
   async function translateMessage(text: string) {
     const agent = (ctx.agents || []).find((x: Obj) => x.provider !== "mock");
-    if (!agent) throw new Error(language === "zh" ? "请先添加 Ollama 或云端 AI 助手。" : "Attach an Ollama or cloud AI helper first.");
+    if (!agent) throw new Error(language === "zh" ? "翻译需要 Ollama 或云端 AI 助手；免费的演示助手不支持翻译。" : "Translation needs Ollama or a cloud AI helper; the free demo helper cannot translate.");
     const result = await call(`/groups/${gid}/translate`, token, { method: "POST", body: JSON.stringify({ text, target_language: language === "zh" ? "English" : "Chinese", agent_id: agent.id }) });
     return result.translation;
   }
   async function createGroup(name?: string) {
-    const value = name || prompt("Room name");
+    const value = name || prompt(language === "zh" ? "房间名称" : "Room name");
     if (!value) return;
     try {
       const g = await call("/groups", token, {
@@ -447,7 +447,7 @@ export default function Home() {
             onClick={signOut}
             className="rounded-lg px-2 py-1 text-[#b9b2ff] hover:bg-[#252b3b]"
           >
-            ↪ <span className="nav-label">Sign out</span>
+              ↪ <span className="nav-label">{language === "zh" ? "退出登录" : "Sign out"}</span>
           </button>
         </div>
         <div className="absolute inset-x-3 bottom-16 flex gap-2 text-[10px] text-[#8d99ad]">
@@ -588,8 +588,8 @@ export default function Home() {
               <div className="mx-4 mt-2 flex items-center justify-between rounded-xl bg-[#191f2c] px-3 py-2 text-xs">
                 <span>
                   {editing
-                    ? "Editing message"
-                    : `Replying to ${nameOf(reply!)}`}
+                    ? (language === "zh" ? "正在编辑消息" : "Editing message")
+                    : (language === "zh" ? `回复 ${nameOf(reply!)}` : `Replying to ${nameOf(reply!)}`)}
                 </span>
                 <button
                   onClick={() => {
@@ -605,7 +605,7 @@ export default function Home() {
             {attachment && (
               <div className="mx-4 mt-2 flex items-center justify-between rounded-xl border border-[#30394b] bg-[#191f2c] px-3 py-2 text-xs">
                 <span>📎 {attachment.name}</span>
-                <button onClick={() => setAttachment(null)} className="text-red-300">Remove</button>
+                <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
             <form
@@ -645,7 +645,7 @@ export default function Home() {
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
-              <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title="Attach a photo or file">📎</button>
+              <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
               <button
                 type="button"
                 onClick={() => void send(undefined, composer.current?.value)}
@@ -756,7 +756,7 @@ function Welcome({ onDemo, onCreate }: any) {
   return (
     <div className="welcome-shell grid h-full place-items-center p-5 sm:p-8">
       <div className="welcome-card max-w-xl p-7 text-center sm:p-10">
-        <div className="welcome-kicker">A shared space</div>
+        <div className="welcome-kicker">{language === "zh" ? "共享空间" : "A shared space"}</div>
         <button
           type="button"
           onClick={() => setLanguage(language === "en" ? "zh" : "en")}
@@ -992,8 +992,9 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
     <>
       <PanelTitle title={language === "zh" ? "值得记住" : "Things to remember"} />
       <p className="text-xs text-[#8d99ad]">
-        Only authorized room agents receive these items. Revocation prevents
-        future retrieval, but cannot recall data already sent externally.
+        {language === "zh"
+          ? "只有获得授权的房间助手可以读取这些内容。撤销会阻止未来读取，但无法收回已经发送到外部服务的数据。"
+          : "Only authorized room agents receive these items. Revocation prevents future retrieval, but cannot recall data already sent externally."}
       </p>
       <form
         onSubmit={async (e) => {
@@ -1018,11 +1019,11 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
         <textarea
           value={v}
           onChange={(e) => setV(e.target.value)}
-          placeholder="e.g. Mom does not eat spicy food"
+          placeholder={language === "zh" ? "例如：妈妈不吃辣" : "e.g. Mom does not eat spicy food"}
           className="field min-h-20"
           required
         />
-        <button className="small-primary">Add memory</button>
+        <button className="small-primary">{language === "zh" ? "添加记忆" : "Add memory"}</button>
       </form>
       {ctx.memories
         .filter((x: Obj) => x.visibility === "group")
@@ -1040,7 +1041,7 @@ function MemoryPanel({ ctx, token, gid, refresh, fail }: any) {
                 }}
                 className="text-red-300"
               >
-                Revoke
+                {language === "zh" ? "撤销" : "Revoke"}
               </button>
             </div>
           </Card>
@@ -1168,18 +1169,18 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="What are we planning?"
+          placeholder={language === "zh" ? "我们要一起计划什么？" : "What are we planning?"}
           className="field"
           required
         />
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Add details, options, or what still needs deciding"
+          placeholder={language === "zh" ? "补充细节、选项，或还需要决定的事情" : "Add details, options, or what still needs deciding"}
           className="field mt-2"
           required
         />
-        <button className="small-primary">Create plan</button>
+        <button className="small-primary">{language === "zh" ? "创建计划" : "Create plan"}</button>
       </form>
       {ctx.decisions.map((d: Obj) => (
         <Card key={d.id}>
@@ -1191,7 +1192,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           </div>
           <p className="my-1 text-xs text-[#aab3c4]">{d.description}</p>
           <span className="rounded-full bg-[#29243f] px-2 py-1 text-[10px] text-[#b9b2ff]">
-            {d.state === "APPROVED" ? "Everyone agreed" : d.state === "SUPERSEDED" ? "Replaced" : "Still discussing"}
+            {d.state === "APPROVED" ? (language === "zh" ? "大家已同意" : "Everyone agreed") : d.state === "SUPERSEDED" ? (language === "zh" ? "已替换" : "Replaced") : (language === "zh" ? "还在讨论" : "Still discussing")}
           </span>
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
@@ -1210,7 +1211,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           {d.state !== "SUPERSEDED" && (
             <button
               onClick={async () => {
-                const title = prompt("What is the next step?");
+                const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
                 if (!title) return;
                 await call(`/groups/${gid}/actions`, token, {
                   method: "POST",
@@ -1220,14 +1221,14 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               }}
               className="ml-2 text-xs text-cyan-300"
             >
-              Add next step
+              {language === "zh" ? "添加下一步" : "Add next step"}
             </button>
           )}
           {d.state === "APPROVED" && (
             <button
               onClick={async () => {
-                const t = prompt("Replacement decision title");
-                const x = t && prompt("Replacement description");
+                const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
+                const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
                 if (t && x) {
                   await call(`/decisions/${d.id}/supersede`, token, {
                     method: "POST",
@@ -1241,7 +1242,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               }}
               className="ml-2 text-xs text-amber-300"
             >
-              Change plan
+              {language === "zh" ? "修改计划" : "Change plan"}
             </button>
           )}
         </Card>
@@ -1279,7 +1280,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
-          placeholder="What needs to happen next?"
+          placeholder={language === "zh" ? "接下来需要做什么？" : "What needs to happen next?"}
           className="field"
           required
         />
@@ -1292,7 +1293,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
             className="field mt-1"
           />
         </label>
-        <button className="small-primary">Add next step</button>
+        <button className="small-primary">{language === "zh" ? "添加下一步" : "Add next step"}</button>
       </form>
       {ctx.actions.map((a: Obj) => (
         <Card key={a.id}>
@@ -1301,7 +1302,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               {a.status === "DONE" ? "✓" : "○"} {a.title}
               {a.due_at && (
                 <small className={`mt-1 block ${a.status !== "DONE" && new Date(a.due_at) < new Date() ? "text-red-300" : "text-[#8d99ad]"}`}>
-                  {a.status !== "DONE" && new Date(a.due_at) < new Date() ? "Overdue · " : "Due · "}
+                  {a.status !== "DONE" && new Date(a.due_at) < new Date() ? (language === "zh" ? "已逾期 · " : "Overdue · ") : (language === "zh" ? "截止 · " : "Due · ")}
                   {new Date(a.due_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                 </small>
               )}
@@ -1317,10 +1318,10 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               }}
               className="bg-transparent text-xs text-[#b9b2ff]"
             >
-              <option>OPEN</option>
-              <option>IN_PROGRESS</option>
-              <option>DONE</option>
-              <option>CANCELLED</option>
+              <option value="OPEN">{language === "zh" ? "未开始" : "OPEN"}</option>
+              <option value="IN_PROGRESS">{language === "zh" ? "进行中" : "IN_PROGRESS"}</option>
+              <option value="DONE">{language === "zh" ? "已完成" : "DONE"}</option>
+              <option value="CANCELLED">{language === "zh" ? "已取消" : "CANCELLED"}</option>
             </select>
           </div>
         </Card>
@@ -1329,8 +1330,9 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   );
 }
 function InviteDialog({ token, gid, close, done, fail }: any) {
+  const { language } = useI18n();
   return (
-    <Modal title="Invite a collaborator" close={close}>
+    <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1348,17 +1350,16 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         }}
       >
         <p className="text-sm text-[#8d99ad]">
-          For this MVP, the collaborator must register first. Shareable invite
-          links are next.
+          {language === "zh" ? "目前对方需要先注册账号。可分享的邀请链接会在后续加入。" : "For now, the person must register first. Shareable invite links are coming next."}
         </p>
         <input
           name="email"
           type="email"
-          placeholder="Collaborator email"
+          placeholder={language === "zh" ? "对方的邮箱" : "Their email"}
           className="field"
           required
         />
-        <button className="small-primary">Invite</button>
+        <button className="small-primary">{language === "zh" ? "邀请" : "Invite"}</button>
       </form>
     </Modal>
   );
@@ -1408,7 +1409,9 @@ function DirectDialog({ token, me, target, close, fail }: any) {
 }
 
 function AgentDialog({ token, gid, close, done, fail }: any) {
+  const { language } = useI18n();
   const [provider, setProvider] = useState("mock");
+  const [advanced, setAdvanced] = useState(false);
   const defaults: Record<string, string> = {
     mock: "deterministic",
     ollama: "qwen3:1.7b",
@@ -1420,7 +1423,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
   return (
-    <Modal title="Add an AI agent" close={close}>
+    <Modal title={language === "zh" ? "添加 AI 助手" : "Add a helpful AI"} close={close}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1453,22 +1456,28 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
       >
         <input
           name="name"
-          placeholder="Name, e.g. Researcher"
+          placeholder={language === "zh" ? "名称，例如：计划助手" : "Name, e.g. Planner"}
           pattern="[A-Za-z0-9_-]+"
-          title="Use letters, numbers, hyphens, or underscores so @mentions work."
+          title={language === "zh" ? "请使用字母、数字、连字符或下划线，方便 @ 邀请助手。" : "Use letters, numbers, hyphens, or underscores so @mentions work."}
           className="field"
           required
         />
         <p className="mt-1 text-xs text-[#8d99ad]">
-          Use a short name without spaces so people can mention this helper with @.
+          {language === "zh" ? "请使用不带空格的短名称，方便大家用 @ 邀请助手。" : "Use a short name without spaces so people can mention this helper with @."}
         </p>
         <input
           name="role"
-          placeholder="Role description"
+          placeholder={language === "zh" ? "这个助手可以帮大家做什么？" : "What should this helper help with?"}
           className="field mt-2"
           required
         />
-        <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-2">
+        <button type="button" onClick={() => setAdvanced((value) => !value)} className="mt-3 text-left text-sm text-[var(--accent-strong)]">
+          {advanced ? "⌄" : "›"} {language === "zh" ? "高级设置" : "Advanced settings"}
+        </button>
+        {!advanced && <input type="hidden" name="provider" value="mock" />}
+        {advanced && <>
+        <label className="mt-2 block text-xs text-[var(--muted)]">{language === "zh" ? "AI 来源" : "AI source"}</label>
+        <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-1">
           <option value="mock">Mock (free demo)</option>
           <option value="ollama">Ollama (free, on this computer)</option>
           <option value="openai">OpenAI API</option>
@@ -1479,36 +1488,37 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         </select>
         <p className="mt-2 text-xs text-[#8d99ad]">
           {provider === "ollama" || provider === "mock"
-            ? "Local/demo mode keeps room context on this server."
-            : "Cloud mode sends recent room context and authorized memory to the selected provider when invoked."}
+            ? (language === "zh" ? "本地或演示模式会把房间内容保留在这台服务器上。" : "Local/demo mode keeps room context on this server.")
+            : (language === "zh" ? "被邀请时，近期房间内容和授权记忆可能会发送给所选服务商。" : "When invited, recent room context and authorized memory may be sent to the selected provider.")}
         </p>
         <input
           key={provider}
           name="model"
           defaultValue={defaults[provider]}
-          placeholder="Official model ID"
+          placeholder={language === "zh" ? "模型名称" : "Model name"}
           className="field mt-2"
           required
         />
         <input
           name="api_key"
           type="password"
-          placeholder={needsKey ? "Provider API key" : "No API key required"}
+          placeholder={needsKey ? (language === "zh" ? "服务商 API 密钥" : "Provider API key") : (language === "zh" ? "不需要 API 密钥" : "No API key required")}
           disabled={!needsKey}
           className="field mt-2"
         />
+        </>}
+        {!advanced && <input type="hidden" name="model" value={defaults.mock} />}
         <label className="mt-3 flex gap-2 text-sm">
-          <input name="memory" type="checkbox" defaultChecked /> Allow current
-          group memory
+          <input name="memory" type="checkbox" defaultChecked /> {language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}
         </label>
         <p className="text-xs text-amber-300">
           {provider === "ollama" || provider === "mock"
-            ? "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host."
+            ? (language === "zh" ? "不会把房间内容发送给付费云服务。使用 Ollama 时，需要它运行在 CommonRoom 所在的服务器上。" : "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host.")
             : provider === "commonroom_hosted"
-              ? "The deployment operator pays for and controls this model service; availability and limits are server-defined."
-              : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider."}
+              ? (language === "zh" ? "此模型由部署者提供和管理，具体可用性和限制由服务器决定。" : "The deployment operator pays for and controls this model service; availability and limits are server-defined.")
+              : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}
         </p>
-        <button className="small-primary">Create and attach</button>
+        <button className="small-primary">{language === "zh" ? "创建并添加" : "Create and add"}</button>
       </form>
     </Modal>
   );

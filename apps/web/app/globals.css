@@ -278,6 +278,38 @@ select:focus-visible {
 .sidebar button:hover {
   border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
 }
+
+/* Keep legacy utility classes from reintroducing the old dark palette. */
+[class*="bg-[#0e121b]"],
+[class*="bg-[#121722]"],
+[class*="bg-[#171d29]"],
+[class*="bg-[#191f2c]"],
+[class*="bg-[#0b0e14]"] {
+  background: var(--panel) !important;
+}
+[class*="bg-[#252b3b]"],
+[class*="bg-[#29243f]"],
+[class*="bg-[#202d3b]"] {
+  background: var(--panel-raised) !important;
+}
+[class*="bg-[#8b7cf6]"] {
+  background: var(--accent) !important;
+  color: var(--ink-950) !important;
+}
+[class*="border-[#252c3a]"],
+[class*="border-[#30394b]"] {
+  border-color: var(--line) !important;
+}
+[class*="text-[#8d99ad]"],
+[class*="text-[#657189]"],
+[class*="text-[#aab3c4]"] {
+  color: var(--muted) !important;
+}
+[class*="text-[#b9b2ff]"],
+[class*="text-[#b9d8cb]"],
+[class*="text-[#a9d8cb]"] {
+  color: var(--accent-strong) !important;
+}
 @media (max-width: 850px) {
   html, body {
     overflow: hidden;

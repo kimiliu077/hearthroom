@@ -33,8 +33,8 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 ## What it does
 
 - **Human-first shared rooms** — friends and family talk naturally, while agents respond only when explicitly invited.
-- **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the choice is remembered in the browser and user messages support Unicode.
-- **One-click translation** — translate an individual message into the other interface language with an attached Ollama or cloud AI helper; only that message is sent for translation.
+- **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the core room experience is bilingual, the choice is remembered in the browser, and user messages support Unicode.
+- **One-click translation** — translate an individual message into the other interface language with an attached Ollama or cloud AI helper; only that message is sent for translation. The free Mock demo helper does not provide translation.
 - **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
 - **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
@@ -145,7 +145,7 @@ Backend tests:
 uv run pytest services/api/tests
 ```
 
-The E2E suite covers registration/login recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled. Signed-in users can also export their data or permanently delete the account from the sidebar:
+The E2E suite covers registration, login/session recovery, room creation, whitespace-message rejection, message edit/reply/delete, search, memory revocation, decision approval, action status persistence, context visibility, the interactive demo, and a real Ollama path when enabled. Signed-in users can also export their data or permanently delete the account from the sidebar:
 
 ```bash
 cd apps/web
