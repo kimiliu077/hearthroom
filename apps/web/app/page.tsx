@@ -15,7 +15,7 @@ type Language = "en" | "zh";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
 const copy: Record<string, string> = {
   "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
-  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
+  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
@@ -925,6 +925,7 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
           <input
             name="name"
             placeholder={t("auth.name")}
+            autoComplete="name"
             className="field mt-5"
             required
           />
@@ -933,6 +934,9 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
           name="email"
           type="email"
           placeholder={t("auth.email")}
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
           className="field mt-3"
           required
         />
@@ -940,11 +944,18 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
           name="password"
           type="password"
           placeholder={t("auth.password")}
+          autoComplete={registering ? "new-password" : "current-password"}
+          aria-describedby={registering ? "password-safety-note" : undefined}
           minLength={10}
           className="field mt-3"
           required
         />
-        {error && <p className="text-red-400">{error}</p>}
+        {registering && (
+          <p id="password-safety-note" className="mt-2 text-xs leading-relaxed text-[#68756f]">
+            {t("auth.password.help")}
+          </p>
+        )}
+        {error && <p role="alert" className="text-red-400">{error}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
           {registering ? t("auth.create") : t("auth.signin")}
         </button>

@@ -16,6 +16,16 @@ describe("CommonRoom entry", () => {
     render(<Home />);
     expect(screen.getByText("CommonRoom")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Create account" })).toBeTruthy();
+    expect(screen.getByPlaceholderText("Email").getAttribute("autocomplete")).toBe("email");
+    expect(screen.getByPlaceholderText("Password (10+ characters)").getAttribute("autocomplete")).toBe("new-password");
+    expect(screen.getByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeTruthy();
+  });
+  it("marks the sign-in password as an existing credential", () => {
+    localStorage.clear();
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "Already registered? Sign in" }));
+    expect(screen.getByPlaceholderText("Password (10+ characters)").getAttribute("autocomplete")).toBe("current-password");
+    expect(screen.queryByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeNull();
   });
   it("can switch the authentication screen to Chinese and remembers it", () => {
     localStorage.clear();
