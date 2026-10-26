@@ -7,7 +7,13 @@ class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class InviteIn(BaseModel): email:EmailStr
 class AgentIn(BaseModel): name:str; provider:str="mock"; model:str="deterministic"; role_description:str="Collaborator"; system_instructions:str="Be helpful and concise."; max_output_tokens:int=512; temperature:float=0.2; api_key:str|None=None
 class AgentPatch(BaseModel): name:str|None=None; role_description:str|None=None; system_instructions:str|None=None; max_output_tokens:int|None=None; temperature:float|None=None; api_key:str|None=None
-class AttachAgent(BaseModel): agent_id:str; can_read_group_memory:bool=True
+class AttachAgent(BaseModel):
+    agent_id:str
+    can_read_group_memory:bool=True
+    proactive_enabled:bool=False
+    proactive_on_agent_messages:bool=False
+    proactive_cooldown_seconds:int=Field(default=300,ge=30,le=86400)
+    proactive_daily_limit:int=Field(default=10,ge=0,le=100)
 class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
 class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None

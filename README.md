@@ -28,11 +28,12 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 | Conversation | Context | Follow-through |
 | --- | --- | --- |
 | Human messages, replies, edits, search, and real-time updates | Shared memory with explicit visibility and revocation | Plans with group confirmation and linked next steps |
-| Explicit `@mention` agent invocation | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
+| Explicit `@mention` invocation plus optional bounded proactive helpers | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
 
 ## What it does
 
-- **Human-first shared rooms** — friends and family talk naturally, while agents respond only when explicitly invited.
+- **Human-first shared rooms** — friends and family talk naturally; agents remain mention-first by default, with an owner-controlled proactive mode for lightweight, useful participation.
+- **Gentle AI participation** — each proactive helper has a cooldown, daily reply budget, a 512-token output cap, and a `NO_REPLY` path. Optional Agent-to-Agent relay is limited to one hop so helpers cannot create an autonomous loop.
 - **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the core room experience is bilingual, the choice is remembered in the browser, and user messages support Unicode.
 - **One-click translation** — translate an individual message into the other interface language with an attached Ollama or cloud AI helper; only that message is sent for translation. The free Mock demo helper does not provide translation.
 - **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.

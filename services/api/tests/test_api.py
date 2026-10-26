@@ -223,6 +223,43 @@ def test_multiple_humans_multiple_agents(client):
     import time;time.sleep(.1)
     assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json())==3
 
+def test_proactive_agent_is_off_by_default_and_respects_room_toggle(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helpful"}).json()
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]}).status_code==200
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"We should plan dinner"})
+    import time; time.sleep(.05)
+    assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json())==1
+    attached={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":300,"proactive_daily_limit":10}
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json=attached).status_code==200
+    context=client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()
+    assert context["owner_id"]==a["user"]["id"] and context["agents"][0]["proactive_enabled"] is True
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Saturday works for me"})
+    time.sleep(.1)
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert len(messages)==3 and messages[-1]["sender_type"]=="agent"
+
+def test_proactive_agent_cooldown_prevents_duplicate_replies(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Calm","max_output_tokens":4096}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":3600,"proactive_daily_limit":10})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"First thought"})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Second thought"})
+    import time; time.sleep(.1)
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert sum(item["sender_type"]=="agent" for item in messages)==1
+
+def test_agent_relay_is_one_hop_and_opt_in(client):
+    a,b,g=setup_group(client)
+    first=client.post("/agents",headers=auth(a),json={"name":"Planner"}).json()
+    second=client.post("/agents",headers=auth(a),json={"name":"Reviewer"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":first["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30})
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":second["id"],"proactive_enabled":True,"proactive_on_agent_messages":True,"proactive_cooldown_seconds":30})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Help us choose a day"})
+    import time; time.sleep(.2)
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert sum(item["sender_type"]=="agent" for item in messages)==2
+
 def test_agent_credentials_are_never_returned(client):
     a=reg(client,"owner@example.com","Owner")
     agent=client.post("/agents",headers=auth(a),json={"name":"Cloud","provider":"openai","model":"gpt-test","api_key":"sk-test-not-real"}).json()

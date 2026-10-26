@@ -83,21 +83,63 @@ def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
 
 MAX_USER_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_DAILY_AI_REQUESTS = 50
+MAX_PROACTIVE_OUTPUT_TOKENS = 512
 DANGEROUS_ATTACHMENT_SUFFIXES = {
     ".html", ".htm", ".svg", ".js", ".mjs", ".cjs", ".sh", ".bash", ".zsh",
     ".exe", ".dll", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".ps1", ".jar",
 }
 
 
-def enforce_ai_quota(db: Session, user_id: str) -> None:
+def enforce_ai_quota(db: Session, user_id: str, cost: int = 1) -> None:
     since = datetime.now(timezone.utc) - timedelta(days=1)
     used = db.query(AuditLog).filter(
         AuditLog.actor_id == user_id,
         AuditLog.action == "ai.requested",
         AuditLog.created_at >= since,
     ).count()
-    if used >= MAX_DAILY_AI_REQUESTS:
+    if used + max(1, cost) > MAX_DAILY_AI_REQUESTS:
         raise HTTPException(429, "Daily AI usage limit reached; try again tomorrow", headers={"Retry-After": "3600"})
+
+
+def proactive_candidate(db: Session, gid: str, requester: str, excluded_ids: set[str], *, agent_messages: bool = False):
+    """Return the least-recently-used eligible helper, enforcing durable limits.
+
+    Selection is deliberately conservative: one helper per event, a persisted
+    cooldown, and a per-room daily budget recorded in the audit log.  This
+    prevents a room with several helpers from multiplying provider spend.
+    """
+    now = datetime.now(timezone.utc)
+    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    links = db.query(GroupAgent).filter_by(group_id=gid, active=True, proactive_enabled=True).all()
+    candidates = []
+    for link in links:
+        agent = db.get(Agent, link.agent_id)
+        if not agent or agent.id in excluded_ids:
+            continue
+        if f"{gid}:{agent.id}" in running:
+            continue
+        if agent_messages and not link.proactive_on_agent_messages:
+            continue
+        last = link.last_proactive_at
+        if last:
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+            cooldown = 300 if link.proactive_cooldown_seconds is None else link.proactive_cooldown_seconds
+            if (now - last).total_seconds() < max(30, cooldown):
+                continue
+        used = db.query(AuditLog).filter(
+            AuditLog.actor_id == requester,
+            AuditLog.action == "ai.proactive.requested",
+            AuditLog.resource_type == "GroupAgent",
+            AuditLog.resource_id == link.id,
+            AuditLog.created_at >= day_start,
+        ).count()
+        daily_limit = 10 if link.proactive_daily_limit is None else link.proactive_daily_limit
+        if used >= max(0, daily_limit):
+            continue
+        candidates.append((last or datetime.min.replace(tzinfo=timezone.utc), link, agent))
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0] if candidates else None
 
 
 def enforce_user_rate_limit(user_id: str, category: str, limit: int, detail: str) -> None:
@@ -211,7 +253,8 @@ def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depends(ge
     target=require_member(db,user_id,gid); target.active=False; target_user=db.get(User,user_id); target_user.token_version+=1; audit(db,u.id,"member.removed",target); db.commit(); return {"ok":True}
 @app.get("/groups/{gid}/context")
 def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid)
+    membership = require_member(db,u.id,gid)
+    group = db.get(Group, gid)
     members=db.query(User).join(Membership,Membership.user_id==User.id).filter(Membership.group_id==gid,Membership.active==True).all()
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     decisions=[]
@@ -220,7 +263,14 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         item["confirmed_count"]=db.query(Approval).filter_by(decision_id=decision.id,approved=True).count()
         item["people_count"]=len(members)
         decisions.append(item)
-    return {"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":[agent_out(x) for x in agents],"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()]}
+    agent_payload=[]
+    for agent in agents:
+        link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=agent.id,active=True).first()
+        item=agent_out(agent)
+        if link:
+            item.update({"can_read_group_memory":link.can_read_group_memory,"proactive_enabled":bool(link.proactive_enabled),"proactive_on_agent_messages":bool(link.proactive_on_agent_messages),"proactive_cooldown_seconds":300 if link.proactive_cooldown_seconds is None else link.proactive_cooldown_seconds,"proactive_daily_limit":10 if link.proactive_daily_limit is None else link.proactive_daily_limit})
+        agent_payload.append(item)
+    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()]}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -385,8 +435,9 @@ def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depen
     m=require_member(db,u.id,gid); a=db.get(Agent,x.agent_id)
     if m.role!="owner" or not a or a.owner_id!=u.id: raise HTTPException(403,"Owner and agent ownership required")
     existing=db.query(GroupAgent).filter_by(group_id=gid,agent_id=a.id).first()
-    if existing: existing.active=True; existing.can_read_group_memory=x.can_read_group_memory
-    else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory))
+    if existing:
+        existing.active=True; existing.can_read_group_memory=x.can_read_group_memory; existing.proactive_enabled=x.proactive_enabled; existing.proactive_on_agent_messages=x.proactive_on_agent_messages; existing.proactive_cooldown_seconds=x.proactive_cooldown_seconds; existing.proactive_daily_limit=x.proactive_daily_limit
+    else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
     db.commit(); return {"ok":True}
 @app.delete("/groups/{gid}/agents/{aid}")
 def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -422,16 +473,27 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
-    selected=[a for a in agents if a.name.lower() in {n.lower() for n in names}][:4]
+    mentioned={n.lower() for n in names}
+    selected=[a for a in agents if a.name.lower() in mentioned and f"{gid}:{a.id}" not in running][:4]
+    proactive = None
+    if not selected:
+        proactive = proactive_candidate(db,gid,u.id,set(),agent_messages=False)
+        if proactive:
+            selected=[proactive[2]]
     if selected:
-        enforce_ai_quota(db, u.id)
-        audit(db,u.id,"ai.requested",selected[0],{"kind":"agent_message","agent_count":len(selected)})
+        enforce_ai_quota(db, u.id, len(selected))
+        if proactive:
+            _, link, agent = proactive
+            link.last_proactive_at=datetime.now(timezone.utc)
+            audit(db,u.id,"ai.proactive.requested",link,{"group_id":gid,"agent_id":agent.id,"kind":"human_message"})
+        for selected_agent in selected:
+            audit(db,u.id,"ai.requested",selected_agent,{"kind":"proactive_agent_message" if proactive else "agent_message","agent_count":len(selected)})
         db.commit()
     for a in selected:
         key=f"{gid}:{a.id}"
-        if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id))
+        if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id,"proactive" if proactive else "mention"))
     return message_out(db,m)
-async def run_agent(gid,aid,mid,requester):
+async def run_agent(gid,aid,mid,requester,trigger="mention"):
     key=f"{gid}:{aid}"
     await hub.emit(gid,{"type":"agent.started","agent_id":aid})
     try:
@@ -440,7 +502,13 @@ async def run_agent(gid,aid,mid,requester):
             memories=GroupState(db).visible_to_agent(aid,gid)
             msgs=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(20).all()[::-1]
             api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
-            text=await get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=a,messages=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs],memories=memories,api_key=api_key)
+            prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
+            if trigger != "mention":
+                prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Only reply when you can add a concrete, useful contribution to the latest conversation. Do not greet, repeat, or respond just to acknowledge. If you have nothing useful to add, return exactly NO_REPLY."})
+            text=await get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
+            if trigger != "mention" and text.strip().upper()=="NO_REPLY":
+                await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"reason":"No useful contribution"})
+                return
             assembled=""
             for word in text.split(" "):
                 assembled+=(" " if assembled else "")+word
@@ -448,6 +516,19 @@ async def run_agent(gid,aid,mid,requester):
                 await asyncio.sleep(.001)
             reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=message_out(db,reply)
         await hub.emit(gid,{"type":"message","data":payload})
+        if trigger != "agent_relay":
+            with SessionLocal() as db:
+                relay=proactive_candidate(db,gid,requester,{aid},agent_messages=True)
+                if relay:
+                    _, link, _ = relay
+                    link.last_proactive_at=datetime.now(timezone.utc)
+                    enforce_ai_quota(db,requester,1)
+                    audit(db,requester,"ai.requested",relay[2],{"kind":"agent_relay","source_agent_id":aid})
+                    audit(db,requester,"ai.proactive.requested",link,{"group_id":gid,"agent_id":relay[2].id,"kind":"agent_relay","source_agent_id":aid})
+                    db.commit()
+                    relay_key=f"{gid}:{relay[2].id}"
+                    if relay_key not in running:
+                        running[relay_key]=asyncio.create_task(run_agent(gid,relay[2].id,reply.id,requester,"agent_relay"))
     except asyncio.CancelledError:
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     except Exception as e:

@@ -949,6 +949,21 @@ function ContextPanel({
 }
 function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
   const { language } = useI18n();
+  const isOwner = me?.id === ctx.owner_id;
+  const updateAgent = async (a: Obj, changes: Obj) => {
+    await call(`/groups/${gid}/agents`, token, {
+      method: "POST",
+      body: JSON.stringify({
+        agent_id: a.id,
+        can_read_group_memory: a.can_read_group_memory !== false,
+        proactive_enabled: changes.proactive_enabled ?? !!a.proactive_enabled,
+        proactive_on_agent_messages: changes.proactive_on_agent_messages ?? !!a.proactive_on_agent_messages,
+        proactive_cooldown_seconds: Number(changes.proactive_cooldown_seconds ?? a.proactive_cooldown_seconds ?? 300),
+        proactive_daily_limit: Number(changes.proactive_daily_limit ?? a.proactive_daily_limit ?? 10),
+      }),
+    });
+    refresh();
+  };
   return (
     <>
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
@@ -977,9 +992,61 @@ function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
               }}
               className="text-xs text-red-300"
             >
-              Remove
+              {language === "zh" ? "移除" : "Remove"}
             </button>
           </div>
+          {isOwner && (
+            <div className="mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-xs text-[#aeb8c9]">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!!a.proactive_enabled}
+                  onChange={(e) => void updateAgent(a, { proactive_enabled: e.target.checked })}
+                />
+                {language === "zh" ? "允许主动参与（非 @ 也可回复）" : "Allow proactive replies (no @ required)"}
+              </label>
+              {a.proactive_enabled && (
+                <>
+                  <label className="flex items-center justify-between gap-2">
+                    <span>{language === "zh" ? "最短间隔" : "Minimum gap"}</span>
+                    <select
+                      className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
+                      value={a.proactive_cooldown_seconds ?? 300}
+                      onChange={(e) => void updateAgent(a, { proactive_cooldown_seconds: e.target.value })}
+                    >
+                      <option value="120">2 min</option>
+                      <option value="300">5 min</option>
+                      <option value="900">15 min</option>
+                      <option value="3600">1 hour</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    <span>{language === "zh" ? "每天最多回复" : "Daily limit"}</span>
+                    <select
+                      className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
+                      value={a.proactive_daily_limit ?? 10}
+                      onChange={(e) => void updateAgent(a, { proactive_daily_limit: e.target.value })}
+                    >
+                      <option value="3">3</option>
+                      <option value="10">10</option>
+                      <option value="20">20</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!a.proactive_on_agent_messages}
+                      onChange={(e) => void updateAgent(a, { proactive_on_agent_messages: e.target.checked })}
+                    />
+                    {language === "zh" ? "允许点评另一位 AI（最多一轮）" : "Let it respond to another AI (one relay only)"}
+                  </label>
+                  <p className="m-0 text-[11px] text-[#7f8ba0]">
+                    {language === "zh" ? "系统会跳过无实质帮助的回复，并限制主动回复的频率与每日次数。" : "No-op replies are skipped, with cooldown and daily limits applied."}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
         </Card>
       ))}
     </>

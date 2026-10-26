@@ -12,8 +12,8 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Fernet authenticated encryption of provider keys using a deployment secret.
 - Human identity is required for approvals; agent messages cannot approve decisions.
 - Unique keys and retry handling for idempotent messages, memories, memberships, and approvals.
-- Agent replies are data, never authority: they cannot invoke agents, mutate permissions, or approve decisions.
-- Safe provider errors, bounded fan-out, per-agent run lock, output caps, and audit records.
+- Agent replies are data, never authority: they cannot mutate permissions or approve decisions. Optional Agent-to-Agent relay is one hop only and requires an explicit room-owner setting.
+- Safe provider errors, bounded fan-out, per-agent run lock, proactive cooldown/daily budgets, output caps, and audit records.
 - HttpOnly cookie sessions in the browser, with bearer tokens retained only for API clients.
 - Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
 - Cloud-agent privacy notice in the UI so participants know when room context may leave the server.
