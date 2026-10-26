@@ -66,6 +66,24 @@ def poll_out(db,poll,user_id):
     mine={vote.option_id for vote in votes if vote.user_id==user_id}
     return {**out(poll),"options":[{**out(option),"votes":sum(v.option_id==option.id for v in votes),"selected":option.id in mine} for option in options],"total_voters":len({vote.user_id for vote in votes}),"selected_option_ids":sorted(mine)}
 def attachment_out(a): return {"id":a.id,"name":a.original_name,"content_type":a.content_type,"size":a.size}
+def notification_out(n): return {"id":n.id,"group_id":n.group_id,"message_id":n.message_id,"kind":n.kind,"preview":n.preview,"read_at":n.read_at,"created_at":n.created_at}
+def create_message_notifications(db,m):
+    if m.sender_type!="human": return
+    reply_target=db.get(Message,m.reply_to_id) if m.reply_to_id else None
+    sender=db.get(User,m.sender_id)
+    members=db.query(Membership).filter_by(group_id=m.group_id,active=True).all()
+    for membership in members:
+        if membership.user_id==m.sender_id: continue
+        recipient=db.get(User,membership.user_id)
+        pref=db.query(NotificationPreference).filter_by(group_id=m.group_id,user_id=membership.user_id).first()
+        mentioned=bool(recipient and f"@{recipient.display_name}".lower() in m.content.lower())
+        replied=bool(reply_target and reply_target.sender_id==membership.user_id)
+        if not (mentioned or replied): continue
+        if mentioned and pref and not pref.notify_mentions: continue
+        kind="mention" if mentioned else "reply"
+        label=sender.display_name if sender else "Someone"
+        preview=f"{label} mentioned you: {m.content[:420]}" if mentioned else f"{label} replied to your message: {m.content[:420]}"
+        db.add(Notification(group_id=m.group_id,user_id=membership.user_id,message_id=m.id,kind=kind,preview=preview))
 def message_out(db,m):
     d=out(m)
     d["is_pinned"]=bool(getattr(m,"pinned_at",None))
@@ -296,6 +314,19 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
     if state: state.last_read_at=datetime.now(timezone.utc)
     else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
     db.commit(); return {"ok":True}
+
+@app.get("/notifications")
+def list_notifications(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    rows=db.query(Notification).filter_by(user_id=u.id).order_by(Notification.created_at.desc()).limit(50).all()
+    return {"items":[notification_out(x) for x in rows],"unread_count":sum(x.read_at is None for x in rows)}
+@app.post("/notifications/{nid}/read")
+def mark_notification_read(nid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    item=db.query(Notification).filter_by(id=nid,user_id=u.id).first()
+    if not item: raise HTTPException(404,"Notification not found")
+    item.read_at=datetime.now(timezone.utc); db.commit(); return notification_out(item)
+@app.post("/notifications/read-all")
+def mark_notifications_read(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    db.query(Notification).filter_by(user_id=u.id,read_at=None).update({Notification.read_at:datetime.now(timezone.utc)},synchronize_session=False); db.commit(); return {"ok":True}
 
 @app.post("/attachments",status_code=201)
 async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(None),thread_id:str|None=Form(None),u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -645,7 +676,7 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     if x.reply_to_id:
         parent=db.get(Message,x.reply_to_id)
         if not parent or parent.group_id!=gid: raise HTTPException(422,"Reply target must belong to this group")
-    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id,reply_to_id=x.reply_to_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
+    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id,reply_to_id=x.reply_to_id); db.add(m); db.flush(); create_message_notifications(db,m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     mentioned={n.lower() for n in names}

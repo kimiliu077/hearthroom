@@ -40,6 +40,15 @@ def test_room_unread_count_and_mark_read(client):
     listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
     assert listed["unread_count"]==1
 
+def test_in_app_notifications_are_scoped_and_markable(client):
+    a,b,g=setup_group(client)
+    sent=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Bob are you free tomorrow?"}).json()
+    inbox=client.get("/notifications",headers=auth(b)).json()
+    assert inbox["unread_count"]==1 and inbox["items"][0]["message_id"]==sent["id"]
+    assert client.get("/notifications",headers=auth(a)).json()["unread_count"]==0
+    marked=client.post(f"/notifications/{inbox['items'][0]['id']}/read",headers=auth(b)).json()
+    assert marked["read_at"] is not None
+
 def test_direct_messages_and_group_attachments_are_private(client):
     a,b,g=setup_group(client)
     thread=client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]}).json()

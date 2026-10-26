@@ -22,6 +22,7 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Voice transcription is browser-provided and may be processed by the browser/platform vendor. Participants should be informed before recording sensitive conversations.
 - Noise reduction is an explicit user action, is restricted to the member's room context, and processes at most the latest 25 messages with the existing daily AI quota and output cap.
 - Pins require the room owner; saved messages are scoped to the authenticated user; forwarding is restricted to the current room and does not copy the original attachment; image previews use the existing authenticated attachment endpoint.
+- In-app notifications are created only for active room members, contain a bounded text preview, and can only be read or marked read by their recipient.
 
 Tests cover private/cross-group leakage, removed-member/session revocation, unauthorized agent context, prompt-injection attempts, concurrent duplicate approval, persistence, reconnection, and provider failure.
 

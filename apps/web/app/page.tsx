@@ -59,6 +59,8 @@ export default function Home() {
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
   const [quietSummary, setQuietSummary] = useState("");
+  const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
+  const [showNotifications, setShowNotifications] = useState(false);
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [recording, setRecording] = useState(false);
@@ -121,14 +123,24 @@ export default function Home() {
         if (!gid && x.length) setGid(x[0].id);
       })
       .catch(fail);
+  const loadNotifications = async () => {
+    if (!token) return;
+    try { setNotifications(await call("/notifications", token)); } catch (e) { fail(e); }
+  };
   useEffect(() => {
     void loadGroups();
+    void loadNotifications();
   }, [token]);
   useEffect(() => {
     if (!token) return;
     const interval = window.setInterval(() => void loadGroups(), 10_000);
     return () => window.clearInterval(interval);
   }, [token, gid]);
+  useEffect(() => {
+    if (!token) return;
+    const interval = window.setInterval(() => void loadNotifications(), 15_000);
+    return () => window.clearInterval(interval);
+  }, [token]);
   useEffect(() => {
     if (!gid || !token) return;
     const markRead = () => {
@@ -548,7 +560,7 @@ export default function Home() {
           <Welcome onDemo={bootstrap} onCreate={() => createGroup()} />
         ) : (
           <>
-            <header className="room-header flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
+            <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
               <div>
                 <b>{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
@@ -609,11 +621,15 @@ export default function Home() {
                 >
                   {t("room.notify")}
                 </button>
+                <button onClick={() => setShowNotifications(!showNotifications)} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
+                  🔔{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
+                </button>
                 <button onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   {t("language.switch")}
                 </button>
               </div>
             </header>
+            {showNotifications && <div className="absolute right-4 top-16 z-20 w-80 rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "bg-[#20283a] text-white"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
               {quietSummary && <div className="mb-4 rounded-xl border border-[#5b5540] bg-[#211f16] p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
