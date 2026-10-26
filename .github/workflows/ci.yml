@@ -41,7 +41,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-      - run: npx playwright install --with-deps chromium
+      # GitHub's hosted image already contains Chromium runtime libraries.
+      # Re-running apt through --with-deps can block indefinitely on runner locks.
+      - run: npx playwright install chromium
       - run: npm run test:e2e
       - run: npm run build
       - name: Verify production web container
