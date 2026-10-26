@@ -105,6 +105,7 @@ export default function Home() {
   const readTimer = useRef<number | null>(null);
   const refreshInFlight = useRef(false);
   const refreshQueued = useRef(false);
+  const contextVersion = useRef(0);
   const refreshParams = useRef({ gid, token, search });
   refreshParams.current = { gid, token, search };
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
@@ -210,6 +211,7 @@ export default function Home() {
     }
     refreshInFlight.current = true;
     const request = refreshParams.current;
+    const requestContextVersion = contextVersion.current;
     try {
       const [m, c, s, receipts] = await Promise.all([
         call(
@@ -224,7 +226,8 @@ export default function Home() {
       if (
         request.gid !== latest.gid ||
         request.token !== latest.token ||
-        request.search !== latest.search
+        request.search !== latest.search ||
+        requestContextVersion !== contextVersion.current
       ) {
         refreshQueued.current = true;
         return;
@@ -873,7 +876,11 @@ export default function Home() {
           gid={gid}
           me={me!}
           refresh={refresh}
-          setCtx={setCtx}
+          updateCtx={(updater: (current: Obj) => Obj) => {
+            contextVersion.current += 1;
+            setCtx(updater);
+            void refresh();
+          }}
           fail={fail}
           onMessage={setDirectTarget}
         />
@@ -1116,7 +1123,7 @@ function ContextPanel({
   gid,
   me,
   refresh,
-  setCtx,
+  updateCtx,
   fail,
   onMessage,
 }: any) {
@@ -1153,7 +1160,7 @@ function ContextPanel({
             gid={gid}
             me={me}
             refresh={refresh}
-            setCtx={setCtx}
+            updateCtx={updateCtx}
             fail={fail}
           />
         )}{" "}
@@ -1329,7 +1336,7 @@ function People({ ctx, token, gid, refresh, me, onMessage }: any) {
     </>
   );
 }
-function MemoryPanel({ ctx, token, gid, refresh, setCtx, fail }: any) {
+function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
   const { language } = useI18n();
   const [v, setV] = useState("");
   return (
@@ -1352,7 +1359,7 @@ function MemoryPanel({ ctx, token, gid, refresh, setCtx, fail }: any) {
                 group_id: gid,
               }),
             });
-            setCtx((current: Obj) => ({
+            updateCtx((current: Obj) => ({
               ...current,
               memories: [
                 ...(current.memories || []).filter((memory: Obj) => memory.id !== created.id),
@@ -1360,7 +1367,6 @@ function MemoryPanel({ ctx, token, gid, refresh, setCtx, fail }: any) {
               ],
             }));
             setV("");
-            void refresh();
           } catch (e) {
             fail(e);
           }
@@ -1388,11 +1394,10 @@ function MemoryPanel({ ctx, token, gid, refresh, setCtx, fail }: any) {
               <button
                 onClick={async () => {
                   await call(`/memories/${m.id}`, token, { method: "DELETE" });
-                  setCtx((current: Obj) => ({
+                  updateCtx((current: Obj) => ({
                     ...current,
                     memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
                   }));
-                  void refresh();
                 }}
                 className="text-red-300"
               >
