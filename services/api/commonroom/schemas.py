@@ -16,6 +16,7 @@ class AttachAgent(BaseModel):
     proactive_daily_limit:int=Field(default=10,ge=0,le=100)
 class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None; reply_to_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
+class ForwardIn(BaseModel): content_prefix:str|None=Field(default=None,max_length=240)
 class RememberIn(BaseModel): visibility:str="group"
 class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
 class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)

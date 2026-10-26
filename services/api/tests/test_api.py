@@ -276,6 +276,20 @@ def test_message_search_edit_and_delete(client):
     assert client.patch(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(b),json={"content":"hijack"}).status_code==404
     assert client.delete(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(a)).status_code==200
 
+def test_message_productivity_features_are_scoped(client):
+    a,b,g=setup_group(client)
+    m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Bring the family photo album"}).json()
+    assert client.patch(f"/groups/{g['id']}/messages/{m['id']}",headers=auth(a),json={"content":"Bring the family photo album and charger"}).status_code==200
+    history=client.get(f"/groups/{g['id']}/messages/{m['id']}/history",headers=auth(b)).json()
+    assert history[0]["content"]=="Bring the family photo album"
+    assert client.post(f"/groups/{g['id']}/messages/{m['id']}/save",headers=auth(b)).json()["active"] is True
+    assert client.get(f"/groups/{g['id']}/saved",headers=auth(b)).json()[0]["id"]==m["id"]
+    assert client.post(f"/groups/{g['id']}/messages/{m['id']}/pin",headers=auth(b)).status_code==403
+    pinned=client.post(f"/groups/{g['id']}/messages/{m['id']}/pin",headers=auth(a)).json()
+    assert pinned["active"] is True and client.get(f"/groups/{g['id']}/pinned",headers=auth(b)).json()[0]["id"]==m["id"]
+    forwarded=client.post(f"/groups/{g['id']}/messages/{m['id']}/forward",headers=auth(b),json={"content_prefix":"For reference"}).json()
+    assert forwarded["forwarded_from"]["id"]==m["id"]
+
 def test_message_reactions_toggle_and_remember_are_room_scoped(client):
     a,b,g=setup_group(client)
     m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Grandma's soup recipe"}).json()

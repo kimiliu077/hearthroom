@@ -68,6 +68,11 @@ def poll_out(db,poll,user_id):
 def attachment_out(a): return {"id":a.id,"name":a.original_name,"content_type":a.content_type,"size":a.size}
 def message_out(db,m):
     d=out(m)
+    d["is_pinned"]=bool(getattr(m,"pinned_at",None))
+    d["is_edited"]=bool(getattr(m,"edited_at",None))
+    if getattr(m,"forwarded_from_id",None):
+        original=db.get(Message,m.forwarded_from_id)
+        if original and getattr(m,"group_id",None)==original.group_id: d["forwarded_from"]={"id":original.id,"content":original.content[:240],"sender_type":original.sender_type}
     reply_to_id=getattr(m,"reply_to_id",None)
     if reply_to_id:
         parent=db.get(Message,reply_to_id)
@@ -464,11 +469,48 @@ def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends
     require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
     if q:query=query.filter(Message.content.ilike(f"%{q[:200]}%"))
     return [message_out(db,x) for x in query.order_by(Message.created_at).limit(500).all()]
+@app.get("/groups/{gid}/pinned")
+def pinned_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); return [message_out(db,x) for x in db.query(Message).filter_by(group_id=gid).filter(Message.pinned_at.is_not(None)).order_by(Message.pinned_at.desc()).all()]
+@app.post("/groups/{gid}/messages/{mid}/pin")
+async def toggle_pin(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    member=require_member(db,u.id,gid)
+    if member.role!="owner": raise HTTPException(403,"Owner role required to pin messages")
+    message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    if message.pinned_at: message.pinned_at=None; message.pinned_by=None; active=False
+    else: message.pinned_at=datetime.now(timezone.utc); message.pinned_by=u.id; active=True
+    db.commit(); payload=message_out(db,message); await hub.emit(gid,{"type":"message.pinned","data":payload}); return {**payload,"active":active}
+@app.post("/groups/{gid}/messages/{mid}/save")
+def toggle_saved(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    saved=db.query(SavedMessage).filter_by(message_id=mid,user_id=u.id).first()
+    if saved: db.delete(saved); active=False
+    else: db.add(SavedMessage(message_id=mid,user_id=u.id)); active=True
+    db.commit(); return {"active":active,"message_id":mid}
+@app.get("/groups/{gid}/saved")
+def saved_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); rows=db.query(SavedMessage).join(Message,Message.id==SavedMessage.message_id).filter(SavedMessage.user_id==u.id,Message.group_id==gid).order_by(SavedMessage.created_at.desc()).all(); return [message_out(db,row.message_id and db.get(Message,row.message_id)) for row in rows]
+@app.get("/groups/{gid}/messages/{mid}/history")
+def message_history(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    return [out(x) for x in db.query(MessageEditHistory).filter_by(message_id=mid).order_by(MessageEditHistory.created_at.desc()).all()]
+@app.post("/groups/{gid}/messages/{mid}/forward",status_code=201)
+async def forward_message(gid,mid,x:ForwardIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); original=db.get(Message,mid)
+    if not original or original.group_id!=gid: raise HTTPException(404,"Message not found")
+    prefix=f"{x.content_prefix.strip()}\n\n" if x.content_prefix and x.content_prefix.strip() else ""
+    message=Message(group_id=gid,sender_type="human",sender_id=u.id,content=f"{prefix}↪ {original.content}",forwarded_from_id=mid,client_request_id=f"forward:{u.id}:{mid}:{secrets.token_hex(8)}")
+    db.add(message); db.commit(); payload=message_out(db,message); await hub.emit(gid,{"type":"message","data":payload}); return payload
 @app.patch("/groups/{gid}/messages/{mid}")
 async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Editable message not found")
-    m.content=x.content; db.commit(); payload=message_out(db,m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
+    if m.content!=x.content:
+        db.add(MessageEditHistory(message_id=m.id,editor_id=u.id,content=m.content)); m.content=x.content; m.edited_at=datetime.now(timezone.utc)
+    db.commit(); payload=message_out(db,m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
 @app.delete("/groups/{gid}/messages/{mid}")
 async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)

@@ -655,6 +655,11 @@ export default function Home() {
                   }}
                   onDownload={downloadAttachment}
                   onOpenAttachment={loadAttachment}
+                  onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
+                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); }}
+                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }); }}
+                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token); alert(history.length ? history.map((item: Obj) => `${new Date(item.created_at).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
+                  canPin={ctx.my_role === "owner"}
                   onTranslate={translateMessage}
                   onTranslateError={fail}
                   onReact={async (emoji: string) => {
@@ -900,15 +905,16 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { t } = useI18n();
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
   const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
-  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl]);
   return (
     <article className="group mb-5 flex gap-3">
       <div
@@ -931,6 +937,10 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenA
               {remembered ? "✓" : "☆"} {t("panel.memory")}
             </button>
             <button onClick={() => void onShare()} className="msg-action">↗</button>
+            <button onClick={() => void onSave()} className="msg-action">{m.saved ? "★" : "☆"}</button>
+            <button onClick={() => void onForward()} className="msg-action">↪</button>
+            {m.sender_type === "human" && m.is_edited && <button onClick={() => void onHistory()} className="msg-action">history</button>}
+            {canPin && <button onClick={() => void onPin()} className="msg-action">{m.is_pinned ? "📌" : "📍"}</button>}
             {m.sender_type === "agent" && <><button onClick={() => void onFeedback(5)} className="msg-action">Helpful</button><button onClick={() => void onFeedback(1)} className="msg-action">Not helpful</button></>}
             <button
               onClick={async () => {
@@ -965,7 +975,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onOpenA
               {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1">↓</button>
             </div>
-          ) : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? "Hide image" : "Preview image"}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}

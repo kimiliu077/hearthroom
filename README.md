@@ -41,6 +41,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
 - **Private chats and sharing** — message a family member privately, or attach a photo/file to a room message.
+- **Familiar message controls** — owners can pin important messages; everyone can save messages, forward them within the room, preview images, and inspect edit history.
 - **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
 - **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
 - **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
