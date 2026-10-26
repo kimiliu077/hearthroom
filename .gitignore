@@ -12,3 +12,4 @@ test-results/
 coverage/
 *.tsbuildinfo
 backups/
+/AGENTS.md
