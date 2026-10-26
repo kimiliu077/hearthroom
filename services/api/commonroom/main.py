@@ -537,6 +537,16 @@ def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     cards=[{"id":"summary","title":"Summarize this room","prompt":"Give us a short summary of decisions and next steps."},{"id":"plan","title":"Turn this into a plan","prompt":"Turn the latest discussion into three practical next steps."},{"id":"question","title":"Find the open question","prompt":"What important question have we not answered yet?"}]
     if latest and "?" in latest.content: cards.insert(0,{"id":"answer","title":"Help answer the latest question","prompt":"Help the family answer the latest question with two simple options."})
     return cards[:4]
+@app.get("/groups/{gid}/digest")
+def room_digest(gid,period:str="day",u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    days=7 if period=="week" else 1
+    since=datetime.now(timezone.utc)-timedelta(days=days)
+    messages=db.query(Message).filter(Message.group_id==gid,Message.created_at>=since).order_by(Message.created_at).all()
+    decisions=db.query(Decision).filter(Decision.group_id==gid,Decision.created_at>=since).order_by(Decision.created_at.desc()).all()
+    actions=db.query(ActionItem).filter(ActionItem.group_id==gid,ActionItem.status!="DONE").order_by(ActionItem.created_at.desc()).all()
+    events=db.query(FamilyEvent).filter(FamilyEvent.group_id==gid,FamilyEvent.starts_at>=datetime.now(timezone.utc)).order_by(FamilyEvent.starts_at).limit(8).all()
+    return {"period":period,"since":since,"message_count":len(messages),"highlights":[{"sender_type":m.sender_type,"content":m.content[:240],"created_at":m.created_at} for m in messages[-8:]],"decisions":[{"title":d.title,"state":d.state,"description":d.description} for d in decisions[:8]],"open_actions":[{"title":a.title,"status":a.status,"due_at":a.due_at,"owner_id":a.owner_id} for a in actions[:8]],"upcoming_events":[{"title":e.title,"starts_at":e.starts_at,"location":e.location} for e in events]}
 @app.post("/groups/{gid}/messages/{mid}/feedback")
 def feedback(gid,mid,x:FeedbackIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); message=db.get(Message,mid)

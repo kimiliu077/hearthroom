@@ -42,6 +42,9 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
 - **Private chats and sharing** — message a family member privately, or attach a photo/file to a room message.
 - **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
+- **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
+- **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
+- **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
@@ -63,6 +66,8 @@ The fastest path is deliberately no-cost:
 5. Open **Remember**, **Plans**, **Next**, or **Vote** in the room panel.
 
 The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item. The web app also includes a mobile-friendly PWA manifest for adding the room to a phone home screen.
+
+Voice recording requires a secure browser context (HTTPS or localhost) and microphone permission. When supported, transcription uses the browser's speech-recognition implementation; otherwise the audio note is still sent without a transcript. Offline queued messages are stored in the current browser profile and should not be used on shared devices.
 
 Attachments are limited by `MAX_UPLOAD_BYTES` (10 MB by default) and are stored in the persistent `uploads_data` volume in Compose deployments.
 

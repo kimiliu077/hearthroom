@@ -58,7 +58,9 @@ export default function Home() {
   });
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
+  const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
@@ -76,8 +78,25 @@ export default function Home() {
   const filePicker = useRef<HTMLInputElement>(null);
   const messageScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const voiceChunks = useRef<Blob[]>([]);
+  const voiceRecognition = useRef<any>(null);
   const notificationPrefs = useRef<Obj>({});
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
+  }, []);
+  useEffect(() => {
+    const flush = async () => {
+      if (!token || !navigator.onLine) return;
+      let pending: Obj[]=[]; try { pending=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); } catch { pending=[]; }
+      const remaining: Obj[]=[];
+      for (const item of pending) { try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); } }
+      if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
+      if (pending.length !== remaining.length) void refresh();
+    };
+    window.addEventListener("online",flush); void flush(); return () => window.removeEventListener("online",flush);
+  }, [token, gid]);
   useEffect(() => {
     const u = localStorage.getItem("cr_user"),
       savedToken = localStorage.getItem("cr_access_token"),
@@ -152,7 +171,7 @@ export default function Home() {
       setCtx(c);
       setSuggestions(s);
     } catch (e) {
-      fail(e);
+      if (navigator.onLine) fail(e);
     }
   };
   useEffect(() => {
@@ -313,7 +332,15 @@ export default function Home() {
       setReply(null);
       setAttachment(null);
     } catch (e) {
-      fail(e);
+      if (!navigator.onLine && !editing) {
+        let pending: Obj[] = [];
+        try { pending = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); } catch { pending = []; }
+        pending.push({ gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
+        localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
+        setText("");
+        setReply(null);
+        setError(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.");
+      } else fail(e);
     } finally {
       setBusy(false);
     }
@@ -324,7 +351,7 @@ export default function Home() {
     form.append("group_id", gid);
     const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
     if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
-    setAttachment(await response.json());
+    const uploaded=await response.json(); setAttachment(uploaded); return uploaded;
   }
   async function requestNotifications() {
     if (!("Notification" in window)) return setError("This browser does not support notifications.");
@@ -349,6 +376,31 @@ export default function Home() {
       setSummary(result.summary);
     } catch (e) { fail(e); }
   }
+  async function requestDigest(period: "day" | "week" = "day") {
+    try { setDigest(await call(`/groups/${gid}/digest?period=${period}`, token)); } catch (e) { fail(e); }
+  }
+  async function sendVoice(file: File, transcript: string) {
+    try {
+      const attachment = await uploadAttachment(file);
+      const sent = await call(`/groups/${gid}/messages`, token, { method: "POST", body: JSON.stringify({ content: transcript.trim() || "🎙️ Voice message", client_request_id: crypto.randomUUID(), attachment_id: attachment.id }) });
+      setMessages((old) => old.some((message) => message.id === sent.id) ? old : [...old, sent]);
+      setAttachment(null);
+    } catch (e) { fail(e); }
+  }
+  async function startVoice() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setError(language === "zh" ? "此浏览器不支持录音。" : "This browser does not support recording.");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = new MediaRecorder(stream); voiceChunks.current=[]; recorder.current=media;
+      const SpeechRecognition=(window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      let transcript="";
+      if (SpeechRecognition) { const recognition=new SpeechRecognition(); recognition.continuous=true; recognition.interimResults=false; recognition.lang=language === "zh" ? "zh-CN" : "en-US"; recognition.onresult=(event:any) => { for (let i=event.resultIndex;i<event.results.length;i++) if (event.results[i].isFinal) transcript += `${event.results[i][0].transcript} `; }; recognition.start(); voiceRecognition.current={recognition,getTranscript:() => transcript}; }
+      media.ondataavailable=(event) => { if (event.data.size) voiceChunks.current.push(event.data); };
+      media.onstop=() => { stream.getTracks().forEach((track) => track.stop()); const result=voiceRecognition.current; result?.recognition?.stop(); const file=new File([new Blob(voiceChunks.current,{type:media.mimeType || "audio/webm"})],`voice-${Date.now()}.webm`,{type:media.mimeType || "audio/webm"}); void sendVoice(file,result?.getTranscript?.() || ""); voiceRecognition.current=null; };
+      media.start(); setRecording(true);
+    } catch (e) { fail(e); }
+  }
+  function stopVoice() { recorder.current?.stop(); recorder.current=null; setRecording(false); }
   async function createGroup(name?: string) {
     const value = name || prompt(language === "zh" ? "房间名称" : "Room name");
     if (!value) return;
@@ -524,6 +576,12 @@ export default function Home() {
                 <button onClick={() => void requestSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   {language === "zh" ? "摘要" : "Summary"}
                 </button>
+                <button onClick={() => void requestDigest("day")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {language === "zh" ? "今日" : "Today"}
+                </button>
+                <button onClick={() => void requestDigest("week")} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {language === "zh" ? "本周" : "Week"}
+                </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
@@ -543,6 +601,7 @@ export default function Home() {
             </header>
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
+              {digest && <div className="mb-4 rounded-xl border border-[#385b56] bg-[#12211f] p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[#aeb8c9]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -684,6 +743,7 @@ export default function Home() {
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
+              <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "bg-red-900 text-red-200" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
               <button
                 type="button"
                 onClick={() => void send(undefined, composer.current?.value)}

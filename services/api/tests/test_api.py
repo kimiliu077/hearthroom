@@ -310,6 +310,8 @@ def test_threads_events_notifications_feedback_and_expiring_share(client):
     assert agent_message["sender_type"]=="agent"
     assert client.post(f"/groups/{g['id']}/messages/{agent_message['id']}/feedback",headers=auth(b),json={"rating":5}).status_code==200
     assert len(client.get(f"/groups/{g['id']}/suggestions",headers=auth(b)).json())>=3
+    digest=client.get(f"/groups/{g['id']}/digest",headers=auth(b)).json()
+    assert digest["period"]=="day" and digest["message_count"] >= 3 and digest["upcoming_events"][0]["title"]=="Family dinner"
 
 def test_demo_bootstrap_is_complete_and_idempotent(client):
     a=reg(client,"demo@example.com","Demo")

@@ -18,6 +18,8 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - HttpOnly cookie sessions in the browser, with bearer tokens retained only for API clients.
 - Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
 - Cloud-agent privacy notice in the UI so participants know when room context may leave the server.
+- The PWA service worker excludes authenticated/private API paths from its cache. Offline text drafts are kept only in the current browser's local storage and are sent after connectivity returns; voice uploads are not queued offline.
+- Voice transcription is browser-provided and may be processed by the browser/platform vendor. Participants should be informed before recording sensitive conversations.
 
 Tests cover private/cross-group leakage, removed-member/session revocation, unauthorized agent context, prompt-injection attempts, concurrent duplicate approval, persistence, reconnection, and provider failure.
 
