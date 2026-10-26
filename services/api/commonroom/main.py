@@ -1,4 +1,4 @@
-import asyncio, re, os, json
+import asyncio, re, os, json, hashlib, secrets
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
@@ -68,6 +68,11 @@ def poll_out(db,poll,user_id):
 def attachment_out(a): return {"id":a.id,"name":a.original_name,"content_type":a.content_type,"size":a.size}
 def message_out(db,m):
     d=out(m)
+    reply_to_id=getattr(m,"reply_to_id",None)
+    if reply_to_id:
+        parent=db.get(Message,reply_to_id)
+        if parent and parent.group_id==m.group_id:
+            d["reply_to"]={"id":parent.id,"sender_type":parent.sender_type,"sender_id":parent.sender_id,"content":parent.content[:240]}
     if m.attachment_id:
         a=db.get(Attachment,m.attachment_id)
         if a: d["attachment"]=attachment_out(a)
@@ -140,7 +145,10 @@ def proactive_candidate(db: Session, gid: str, requester: str, excluded_ids: set
         if used >= max(0, daily_limit):
             continue
         candidates.append((last or datetime.min.replace(tzinfo=timezone.utc), link, agent))
-    candidates.sort(key=lambda item: item[0])
+    # Prefer a normal participant for the first human-triggered response when
+    # possible, leaving a separately opted-in reviewer available for the one
+    # permitted Agent-to-Agent relay.
+    candidates.sort(key=lambda item: (item[0], bool(item[1].proactive_on_agent_messages) if not agent_messages else False))
     return candidates[0] if candidates else None
 
 
@@ -272,7 +280,9 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         if link:
             item.update({"can_read_group_memory":link.can_read_group_memory,"proactive_enabled":bool(link.proactive_enabled),"proactive_on_agent_messages":bool(link.proactive_on_agent_messages),"proactive_cooldown_seconds":300 if link.proactive_cooldown_seconds is None else link.proactive_cooldown_seconds,"proactive_daily_limit":10 if link.proactive_daily_limit is None else link.proactive_daily_limit})
         agent_payload.append(item)
-    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()]}
+    pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
+    if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
+    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -485,6 +495,76 @@ def remember_message(gid,mid,x:RememberIn,u:User=Depends(current_user),db:Sessio
     if existing: return out(existing)
     memory=Memory(content=message.content,owner_id=u.id,group_id=gid,visibility="group",source_message_id=mid)
     db.add(memory); db.flush(); audit(db,u.id,"memory.created_from_message",memory,{"message_id":mid}); db.commit(); return out(memory)
+@app.get("/groups/{gid}/events")
+def list_events(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); return [out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()]
+@app.post("/groups/{gid}/events",status_code=201)
+def create_event(gid,x:EventIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); event=FamilyEvent(group_id=gid,title=x.title,starts_at=x.starts_at,location=x.location,reminder_minutes=x.reminder_minutes,created_by=u.id); db.add(event); db.flush(); audit(db,u.id,"event.created",event); db.commit(); return out(event)
+@app.delete("/groups/{gid}/events/{eid}")
+def delete_event(gid,eid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid); event=db.get(FamilyEvent,eid)
+    if not event or event.group_id!=gid: raise HTTPException(404,"Event not found")
+    if event.created_by!=u.id and membership.role!="owner": raise HTTPException(403,"Event owner or room owner required")
+    db.delete(event); db.commit(); return {"ok":True}
+@app.get("/groups/{gid}/notifications")
+def get_notifications(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
+    if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
+    return out(pref)
+@app.put("/groups/{gid}/notifications")
+def update_notifications(gid,x:NotificationPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
+    if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref)
+    pref.notify_messages=x.notify_messages; pref.notify_mentions=x.notify_mentions; pref.quiet_hours=x.quiet_hours; db.commit(); return out(pref)
+@app.post("/groups/{gid}/summary")
+async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock").order_by(Agent.name).first()
+    if not agent: raise HTTPException(503,"Add an Ollama or cloud helper before requesting a summary")
+    enforce_ai_quota(db,u.id)
+    audit(db,u.id,"ai.requested",agent,{"kind":"room_summary"}); db.commit()
+    with SessionLocal() as scoped:
+        messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(40).all()[::-1]
+        memories=GroupState(scoped).visible_to_agent(agent.id,gid)
+        key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+    prompt="Summarize this family/friends room in the user's language. Keep it short: decisions, open questions, and next steps. Do not invent facts.\n"+"\n".join(f"{z.sender_type}: {z.content}" for z in messages)
+    text=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
+    return {"summary":text,"agent_id":agent.id}
+@app.get("/groups/{gid}/suggestions")
+def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); latest=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).first()
+    cards=[{"id":"summary","title":"Summarize this room","prompt":"Give us a short summary of decisions and next steps."},{"id":"plan","title":"Turn this into a plan","prompt":"Turn the latest discussion into three practical next steps."},{"id":"question","title":"Find the open question","prompt":"What important question have we not answered yet?"}]
+    if latest and "?" in latest.content: cards.insert(0,{"id":"answer","title":"Help answer the latest question","prompt":"Help the family answer the latest question with two simple options."})
+    return cards[:4]
+@app.post("/groups/{gid}/messages/{mid}/feedback")
+def feedback(gid,mid,x:FeedbackIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); message=db.get(Message,mid)
+    if not message or message.group_id!=gid or message.sender_type!="agent": raise HTTPException(422,"Feedback is only available for Agent messages")
+    item=db.query(AgentFeedback).filter_by(message_id=mid,user_id=u.id).first()
+    if item: item.rating=x.rating; item.note=x.note
+    else: db.add(AgentFeedback(message_id=mid,user_id=u.id,rating=x.rating,note=x.note))
+    db.commit(); return {"ok":True,"rating":x.rating}
+@app.post("/groups/{gid}/messages/{mid}/share")
+def create_share_link(gid,mid,x:ShareLinkIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid); message=db.get(Message,mid)
+    if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    token=secrets.token_urlsafe(32); link=ShareLink(message_id=mid,created_by=u.id,token_hash=hashlib.sha256(token.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=x.expires_hours)); db.add(link); db.flush(); audit(db,u.id,"message.share_created",link,{"message_id":mid}); db.commit()
+    return {"url":f"/shared/messages/{token}","expires_at":link.expires_at}
+@app.delete("/groups/{gid}/share-links/{sid}")
+def revoke_share_link(gid,sid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid); link=db.get(ShareLink,sid); message=db.get(Message,link.message_id) if link else None
+    if not link or not message or message.group_id!=gid: raise HTTPException(404,"Share link not found")
+    if link.created_by!=u.id and membership.role!="owner": raise HTTPException(403,"Share link owner or room owner required")
+    link.revoked=True; db.commit(); return {"ok":True}
+@app.get("/shared/messages/{token}")
+def read_shared_message(token:str,db:Session=Depends(get_db)):
+    hashed=hashlib.sha256(token.encode()).hexdigest(); link=db.query(ShareLink).filter_by(token_hash=hashed,revoked=False).first()
+    expires_at=link.expires_at.replace(tzinfo=timezone.utc) if link and link.expires_at.tzinfo is None else (link.expires_at if link else None)
+    if not link or expires_at < datetime.now(timezone.utc): raise HTTPException(404,"Share link expired or unavailable")
+    message=db.get(Message,link.message_id)
+    if not message: raise HTTPException(404,"Message unavailable")
+    return {"content":message.content,"sender_type":message.sender_type,"created_at":message.created_at,"expires_at":expires_at}
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
@@ -493,7 +573,10 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
         old=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()
         if old:return message_out(db,old)
     attachable(db,x.attachment_id,u.id,group_id=gid)
-    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
+    if x.reply_to_id:
+        parent=db.get(Message,x.reply_to_id)
+        if not parent or parent.group_id!=gid: raise HTTPException(422,"Reply target must belong to this group")
+    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id,reply_to_id=x.reply_to_id); db.add(m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     mentioned={n.lower() for n in names}

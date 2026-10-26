@@ -14,6 +14,7 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Unique keys and retry handling for idempotent messages, memories, memberships, and approvals.
 - Agent replies are data, never authority: they cannot mutate permissions or approve decisions. Optional Agent-to-Agent relay is one hop only and requires an explicit room-owner setting.
 - Safe provider errors, bounded fan-out, per-agent run lock, proactive cooldown/daily budgets, output caps, and audit records.
+- Share links store only a SHA-256 token hash, expire by default, expose one message rather than a room, and can be revoked by their creator or room owner. A share URL is a bearer capability and should be treated like a password.
 - HttpOnly cookie sessions in the browser, with bearer tokens retained only for API clients.
 - Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
 - Cloud-agent privacy notice in the UI so participants know when room context may leave the server.

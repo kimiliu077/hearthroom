@@ -1,0 +1,37 @@
+"""add threads, events, notification preferences, feedback, and shares
+Revision ID: 0007
+"""
+from alembic import op
+import sqlalchemy as sa
+
+revision = "0007"
+down_revision = "0006"
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    bind = op.get_bind()
+    message_columns = {c["name"] for c in sa.inspect(bind).get_columns("messages")}
+    if "reply_to_id" not in message_columns:
+        op.add_column("messages", sa.Column("reply_to_id", sa.String(), sa.ForeignKey("messages.id", ondelete="SET NULL"), nullable=True))
+        op.create_index("ix_messages_reply_to_id", "messages", ["reply_to_id"])
+    tables = sa.inspect(bind).get_table_names()
+    if "family_events" not in tables:
+        op.create_table("family_events", sa.Column("id",sa.String(),primary_key=True),sa.Column("group_id",sa.String(),sa.ForeignKey("groups.id",ondelete="CASCADE"),nullable=False),sa.Column("title",sa.String(),nullable=False),sa.Column("starts_at",sa.DateTime(timezone=True),nullable=False),sa.Column("location",sa.String(),nullable=True),sa.Column("reminder_minutes",sa.Integer(),nullable=False,server_default="60"),sa.Column("created_by",sa.String(),sa.ForeignKey("users.id"),nullable=False),sa.Column("created_at",sa.DateTime(timezone=True),nullable=False))
+        op.create_index("ix_family_events_group_id","family_events",["group_id"])
+    if "notification_preferences" not in tables:
+        op.create_table("notification_preferences",sa.Column("id",sa.String(),primary_key=True),sa.Column("group_id",sa.String(),sa.ForeignKey("groups.id",ondelete="CASCADE"),nullable=False),sa.Column("user_id",sa.String(),sa.ForeignKey("users.id",ondelete="CASCADE"),nullable=False),sa.Column("notify_messages",sa.Boolean(),nullable=False,server_default="1"),sa.Column("notify_mentions",sa.Boolean(),nullable=False,server_default="1"),sa.Column("quiet_hours",sa.JSON(),nullable=False),sa.UniqueConstraint("group_id","user_id"))
+    if "agent_feedback" not in tables:
+        op.create_table("agent_feedback",sa.Column("id",sa.String(),primary_key=True),sa.Column("message_id",sa.String(),sa.ForeignKey("messages.id",ondelete="CASCADE"),nullable=False),sa.Column("user_id",sa.String(),sa.ForeignKey("users.id",ondelete="CASCADE"),nullable=False),sa.Column("rating",sa.Integer(),nullable=False),sa.Column("note",sa.String(length=500),nullable=True),sa.Column("created_at",sa.DateTime(timezone=True),nullable=False),sa.UniqueConstraint("message_id","user_id"))
+    if "share_links" not in tables:
+        op.create_table("share_links",sa.Column("id",sa.String(),primary_key=True),sa.Column("message_id",sa.String(),sa.ForeignKey("messages.id",ondelete="CASCADE"),nullable=False),sa.Column("created_by",sa.String(),sa.ForeignKey("users.id",ondelete="CASCADE"),nullable=False),sa.Column("token_hash",sa.String(),nullable=False,unique=True),sa.Column("expires_at",sa.DateTime(timezone=True),nullable=False),sa.Column("revoked",sa.Boolean(),nullable=False,server_default="0"),sa.Column("created_at",sa.DateTime(timezone=True),nullable=False))
+        op.create_index("ix_share_links_message_id","share_links",["message_id"])
+        op.create_index("ix_share_links_created_by","share_links",["created_by"])
+
+
+def downgrade():
+    bind=op.get_bind(); tables=sa.inspect(bind).get_table_names()
+    for table in ("share_links","agent_feedback","notification_preferences","family_events"):
+        if table in tables: op.drop_table(table)
+    if "reply_to_id" in {c["name"] for c in sa.inspect(bind).get_columns("messages")}: op.drop_column("messages","reply_to_id")

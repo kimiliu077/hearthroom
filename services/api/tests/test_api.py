@@ -290,6 +290,27 @@ def test_message_reactions_toggle_and_remember_are_room_scoped(client):
     assert client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(outsider),json={"emoji":"👍"}).status_code==403
     assert client.post(f"/groups/{g['id']}/messages/{m['id']}/reactions",headers=auth(a),json={"emoji":"🔥"}).status_code==422
 
+def test_threads_events_notifications_feedback_and_expiring_share(client):
+    a,b,g=setup_group(client)
+    parent=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Let's meet Saturday"}).json()
+    child=client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"That works","reply_to_id":parent["id"]}).json()
+    assert child["reply_to"]["id"]==parent["id"]
+    event=client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Family dinner","starts_at":"2030-01-02T18:00:00Z","location":"Home","reminder_minutes":30})
+    assert event.status_code==201 and len(client.get(f"/groups/{g['id']}/events",headers=auth(b)).json())==1
+    prefs=client.put(f"/groups/{g['id']}/notifications",headers=auth(b),json={"notify_messages":False,"notify_mentions":True,"quiet_hours":{"start":"22:00","end":"07:00"}}).json()
+    assert prefs["notify_messages"] is False and client.get(f"/groups/{g['id']}/context",headers=auth(b)).json()["notifications"]["notify_messages"] is False
+    link=client.post(f"/groups/{g['id']}/messages/{parent['id']}/share",headers=auth(a),json={"expires_hours":1}).json()
+    public=client.get(link["url"])
+    assert public.status_code==200 and public.json()["content"]==parent["content"]
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan"})
+    import time; time.sleep(.1)
+    agent_message=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()[-1]
+    assert agent_message["sender_type"]=="agent"
+    assert client.post(f"/groups/{g['id']}/messages/{agent_message['id']}/feedback",headers=auth(b),json={"rating":5}).status_code==200
+    assert len(client.get(f"/groups/{g['id']}/suggestions",headers=auth(b)).json())>=3
+
 def test_demo_bootstrap_is_complete_and_idempotent(client):
     a=reg(client,"demo@example.com","Demo")
     one=client.post("/demo/bootstrap",headers=auth(a)).json(); two=client.post("/demo/bootstrap",headers=auth(a)).json()

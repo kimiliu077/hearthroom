@@ -14,10 +14,14 @@ class AttachAgent(BaseModel):
     proactive_on_agent_messages:bool=False
     proactive_cooldown_seconds:int=Field(default=300,ge=30,le=86400)
     proactive_daily_limit:int=Field(default=10,ge=0,le=100)
-class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None
+class MessageIn(BaseModel): content:str=Field(min_length=1,max_length=20000); client_request_id:str|None=None; attachment_id:str|None=None; reply_to_id:str|None=None
 class MessagePatch(BaseModel): content:str=Field(min_length=1,max_length=20000)
 class RememberIn(BaseModel): visibility:str="group"
 class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
+class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)
+class NotificationPatch(BaseModel): notify_messages:bool=True; notify_mentions:bool=True; quiet_hours:dict={}
+class FeedbackIn(BaseModel): rating:int=Field(ge=1,le=5); note:str|None=Field(default=None,max_length=500)
+class ShareLinkIn(BaseModel): expires_hours:int=Field(default=72,ge=1,le=720)
 class MemoryIn(BaseModel): content:str=Field(min_length=1); visibility:str; group_id:str|None=None; agent_id:str|None=None; source_message_id:str|None=None; permissions:dict={}; client_request_id:str|None=None
 class MemoryPatch(BaseModel): content:str|None=None; validity:str|None=None; permissions:dict|None=None
 class DecisionIn(BaseModel): title:str; description:str; approval_policy:str="all_humans"; source_message_ids:list[str]=[]

@@ -2,7 +2,7 @@
 
 ## Completed
 
-Authentication, group membership/invitations, persistent realtime chat with polling recovery, message search/reply/edit/delete, lightweight reactions, one-click shared memory, mention autocomplete, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management with optional reminders, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, and a synthetic benchmark.
+Authentication, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete, lightweight reactions, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, expiring message shares, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, and a synthetic benchmark.
 
 ## Next priorities
 

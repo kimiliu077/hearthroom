@@ -10,7 +10,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || (
     : "http://127.0.0.1:8000"
 );
 type Obj = Record<string, any>;
-type Panel = "people" | "memory" | "decisions" | "actions" | "polls";
+type Panel = "people" | "memory" | "decisions" | "actions" | "polls" | "events";
 type Language = "en" | "zh";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
 const copy: Record<string, string> = {
@@ -57,6 +57,8 @@ export default function Home() {
     polls: [],
   });
   const [text, setText] = useState("");
+  const [summary, setSummary] = useState("");
+  const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
@@ -74,6 +76,8 @@ export default function Home() {
   const filePicker = useRef<HTMLInputElement>(null);
   const messageScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const notificationPrefs = useRef<Obj>({});
+  useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
   useEffect(() => {
     const u = localStorage.getItem("cr_user"),
       savedToken = localStorage.getItem("cr_access_token"),
@@ -120,12 +124,13 @@ export default function Home() {
   const refresh = async () => {
     if (!gid || !token) return;
     try {
-      const [m, c] = await Promise.all([
+      const [m, c, s] = await Promise.all([
         call(
           `/groups/${gid}/messages${search ? `?q=${encodeURIComponent(search)}` : ""}`,
           token,
         ),
         call(`/groups/${gid}/context`, token),
+        call(`/groups/${gid}/suggestions`, token),
       ]);
       setMessages(m);
       setRuns((current) => {
@@ -145,6 +150,7 @@ export default function Home() {
         return next;
       });
       setCtx(c);
+      setSuggestions(s);
     } catch (e) {
       fail(e);
     }
@@ -175,7 +181,8 @@ export default function Home() {
         );
       if (v.type === "message" && document.visibilityState === "visible")
         void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
-      if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted")
+      const mentionedMe = typeof v.data?.content === "string" && me?.display_name && v.data.content.toLowerCase().includes(`@${me.display_name.toLowerCase()}`);
+      if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
         new Notification("New room message", { body: v.data.content.slice(0, 120), tag: `commonroom-${gid}` });
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
@@ -218,6 +225,16 @@ export default function Home() {
       );
     return () => ws.close();
   }, [gid, token, me]);
+  useEffect(() => {
+    if (!gid || !("Notification" in window) || Notification.permission !== "granted") return;
+    const timers=(ctx.events || []).map((event: Obj) => {
+      const fireAt=new Date(event.starts_at).getTime() - Number(event.reminder_minutes || 0) * 60_000;
+      const delay=fireAt-Date.now();
+      if (delay <= 0 || delay > 2_147_000_000) return null;
+      return window.setTimeout(() => new Notification(event.title, { body: event.location || "Upcoming room event", tag: `commonroom-event-${event.id}` }), delay);
+    }).filter(Boolean) as number[];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [gid, ctx.events]);
   function fail(e: any) {
     setError(e instanceof Error ? e.message : String(e));
   }
@@ -283,6 +300,7 @@ export default function Home() {
             content,
             client_request_id: crypto.randomUUID(),
             attachment_id: attachment?.id || null,
+            reply_to_id: reply?.id || null,
           }),
         });
         setMessages((old) =>
@@ -324,6 +342,12 @@ export default function Home() {
     if (!agent) throw new Error(language === "zh" ? "翻译需要 Ollama 或云端 AI 助手；免费的演示助手不支持翻译。" : "Translation needs Ollama or a cloud AI helper; the free demo helper cannot translate.");
     const result = await call(`/groups/${gid}/translate`, token, { method: "POST", body: JSON.stringify({ text, target_language: language === "zh" ? "English" : "Chinese", agent_id: agent.id }) });
     return result.translation;
+  }
+  async function requestSummary() {
+    try {
+      const result = await call(`/groups/${gid}/summary`, token, { method: "POST" });
+      setSummary(result.summary);
+    } catch (e) { fail(e); }
   }
   async function createGroup(name?: string) {
     const value = name || prompt(language === "zh" ? "房间名称" : "Room name");
@@ -497,6 +521,9 @@ export default function Home() {
                 >
                   {t("room.invite")}
                 </button>
+                <button onClick={() => void requestSummary()} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  {language === "zh" ? "摘要" : "Summary"}
+                </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
@@ -515,6 +542,7 @@ export default function Home() {
               </div>
             </header>
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
+              {summary && <div className="mb-4 rounded-xl border border-[#4b4479] bg-[#17152a] p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -560,6 +588,8 @@ export default function Home() {
                   onRemember={async () => {
                     await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) });
                   }}
+                  onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); }}
+                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); await navigator.clipboard?.writeText(`${API}${result.url}`); }}
                 />
               ))}
               {Object.entries(runs).map(([aid, r]) => (
@@ -615,6 +645,7 @@ export default function Home() {
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
+            {!!suggestions.length && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => setText(s.prompt)} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {s.title}</button>)}</div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -792,7 +823,7 @@ function Welcome({ onDemo, onCreate }: any) {
     </div>
   );
 }
-function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError, onReact, onRemember }: any) {
+function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { t } = useI18n();
   const [translation, setTranslation] = useState("");
   const [translating, setTranslating] = useState(false);
@@ -819,6 +850,8 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
             <button onClick={async () => { await onRemember(); setRemembered(true); }} className="msg-action">
               {remembered ? "✓" : "☆"} {t("panel.memory")}
             </button>
+            <button onClick={() => void onShare()} className="msg-action">↗</button>
+            {m.sender_type === "agent" && <><button onClick={() => void onFeedback(5)} className="msg-action">Helpful</button><button onClick={() => void onFeedback(1)} className="msg-action">Not helpful</button></>}
             <button
               onClick={async () => {
                 setTranslating(true);
@@ -842,6 +875,7 @@ function Message({ m, mine, name, onReply, onEdit, onDelete, onDownload, onTrans
           </span>
         </div>
         <div className={`message-body prose max-w-none text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
+          {m.reply_to && <div className="mb-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
         {m.attachment && (
@@ -895,13 +929,13 @@ function ContextPanel({
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
       <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
-        {(["people", "memory", "decisions", "actions", "polls"] as Panel[]).map((x) => (
+        {(["people", "memory", "decisions", "actions", "polls", "events"] as Panel[]).map((x) => (
           <button
             key={x}
             onClick={() => setActive(x)}
             className={`flex-1 rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
-            {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote") }[x]}
+            {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: "Events" }[x]}
           </button>
         ))}
       </nav>
@@ -947,6 +981,7 @@ function ContextPanel({
             fail={fail}
           />
         )}{" "}
+        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} refresh={refresh} fail={fail} />}{" "}
         {active === "actions" && (
           <ActionPanel
             ctx={ctx}
@@ -960,6 +995,22 @@ function ContextPanel({
       </div>
     </aside>
   );
+}
+function EventPanel({ ctx, token, gid, refresh, fail }: any) {
+  const { language } = useI18n();
+  return <>
+    <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
+    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const f=new FormData(e.currentTarget); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); e.currentTarget.reset(); refresh(); } catch (err) { fail(err); } }}>
+      <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
+      <input name="starts_at" type="datetime-local" className="field" required />
+      <input name="location" className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
+      <button className="small-primary w-full">{language === "zh" ? "添加提醒" : "Add reminder"}</button>
+    </form>
+    <div className="mt-4 space-y-2">{(ctx.events || []).map((event: Obj) => <Card key={event.id}><div className="flex justify-between gap-2"><div><b>{event.title}</b><small className="block text-[#8d99ad]">{new Date(event.starts_at).toLocaleString()} {event.location ? `· ${event.location}` : ""}</small></div><button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></Card>)}</div>
+    <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
+    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={ctx.notifications?.notify_messages !== false} onChange={(e) => call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify({...ctx.notifications,notify_messages:e.target.checked})}).then(refresh).catch(fail)} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
+    <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={ctx.notifications?.notify_mentions !== false} onChange={(e) => call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify({...ctx.notifications,notify_mentions:e.target.checked})}).then(refresh).catch(fail)} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
+  </>;
 }
 function People({ ctx, token, gid, refresh, onAddAgent, me, onMessage }: any) {
   const { language } = useI18n();
