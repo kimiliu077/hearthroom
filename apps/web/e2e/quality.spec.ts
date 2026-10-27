@@ -53,6 +53,7 @@ test("room actions are grouped and quiet hours persist", async ({ page }) => {
   await expect(page.getByLabel("Quiet hours start")).toHaveValue("22:00");
   await page.getByLabel("Quiet hours start").fill("21:30");
   await expect(page.getByLabel("Quiet hours start")).toHaveValue("21:30");
+  await expect(page.getByRole("status")).toHaveText("Notification settings saved");
 
   await page.reload();
   await page.locator(".context nav").getByRole("button", { name: "Events" }).click();

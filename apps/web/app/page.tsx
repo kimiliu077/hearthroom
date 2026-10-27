@@ -1278,18 +1278,50 @@ function ContextPanel({
 function EventPanel({ ctx, token, gid, refresh, fail }: any) {
   const { language } = useI18n();
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
+  const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
-  useEffect(() => { if (!prefsDirty.current) setPrefs(ctx.notifications || {}); }, [ctx.notifications]);
+  const prefsRef = useRef<Obj>(ctx.notifications || {});
+  const prefsSaveVersion = useRef(0);
+  const prefsSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const serverPrefsRef = useRef<Obj>(ctx.notifications || {});
+  useEffect(() => {
+    serverPrefsRef.current = ctx.notifications || {};
+    if (!prefsDirty.current) {
+      prefsRef.current = serverPrefsRef.current;
+      setPrefs(serverPrefsRef.current);
+    }
+  }, [ctx.notifications]);
   const updateNotifications = (changes: Obj) => {
     const next={
-      notify_messages: prefs.notify_messages !== false,
-      notify_mentions: prefs.notify_mentions !== false,
-      quiet_hours: prefs.quiet_hours || null,
+      notify_messages: prefsRef.current.notify_messages !== false,
+      notify_mentions: prefsRef.current.notify_mentions !== false,
+      quiet_hours: prefsRef.current.quiet_hours || null,
       ...changes,
     };
+    const version = ++prefsSaveVersion.current;
     prefsDirty.current=true;
+    prefsRef.current=next;
     setPrefs(next);
-    return call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify(next)}).then(async () => { await refresh(); prefsDirty.current=false; }).catch((error) => { prefsDirty.current=false; setPrefs(ctx.notifications || {}); fail(error); });
+    setPrefsSaveState("saving");
+    prefsSaveQueue.current = prefsSaveQueue.current.then(async () => {
+      try {
+        const saved = await call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify(next)});
+        if (version !== prefsSaveVersion.current) return;
+        prefsRef.current=saved;
+        setPrefs(saved);
+        await refresh();
+        prefsDirty.current=false;
+        setPrefsSaveState("saved");
+      } catch (error) {
+        if (version !== prefsSaveVersion.current) return;
+        prefsDirty.current=false;
+        prefsRef.current=serverPrefsRef.current;
+        setPrefs(serverPrefsRef.current);
+        setPrefsSaveState("idle");
+        fail(error);
+      }
+    });
+    return prefsSaveQueue.current;
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
@@ -1305,6 +1337,7 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_mentions !== false} onChange={(e) => updateNotifications({notify_mentions:e.target.checked})} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
     <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!prefs.quiet_hours?.start} onChange={(e) => updateNotifications({quiet_hours:e.target.checked ? {start:"22:00",end:"07:00"} : null})} />{language === "zh" ? "开启静默时段" : "Enable quiet hours"}</label>
     {!!prefs.quiet_hours?.start && <div className="mt-2 grid grid-cols-2 gap-2 text-xs"><label>{language === "zh" ? "开始" : "Start"}<input aria-label={language === "zh" ? "静默开始" : "Quiet hours start"} type="time" className="field mt-1" value={prefs.quiet_hours.start} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,start:e.target.value}})} /></label><label>{language === "zh" ? "结束" : "End"}<input aria-label={language === "zh" ? "静默结束" : "Quiet hours end"} type="time" className="field mt-1" value={prefs.quiet_hours.end} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,end:e.target.value}})} /></label></div>}
+    <p className="mt-2 min-h-4 text-[11px] text-[#6f7f73]" role="status" aria-live="polite">{prefsSaveState === "saving" ? (language === "zh" ? "正在保存通知设置…" : "Saving notification settings…") : prefsSaveState === "saved" ? (language === "zh" ? "通知设置已保存" : "Notification settings saved") : ""}</p>
     <p className="mt-2 text-[11px] text-[#8d99ad]">{language === "zh" ? "静默时段按此设备的本地时间暂停浏览器弹窗，消息仍会保留在通知中心。" : "Quiet hours use this device's local time and pause browser pop-ups; notifications remain in your inbox."}</p>
   </>;
 }
