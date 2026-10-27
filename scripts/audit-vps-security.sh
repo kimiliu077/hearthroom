@@ -9,7 +9,15 @@ compose_file="${COMPOSE_FILE:-docker-compose.prod.yml}"
 for service_port in db:5432 api:8000 web:3000 ollama:11434 clamd:3310; do
   service="${service_port%%:*}"
   port="${service_port##*:}"
-  if [[ -n "$(docker compose -f "$compose_file" port "$service" "$port" 2>/dev/null || true)" ]]; then
+  container_id="$(docker compose -f "$compose_file" ps -q "$service" 2>/dev/null || true)"
+  if [[ -z "$container_id" ]]; then
+    fail "$service container could not be inspected"
+    continue
+  fi
+  # `docker compose port` reports the placeholder `:0` for an EXPOSE-only
+  # port on some Compose releases. `docker port` reports only real host
+  # bindings, which is the boundary this audit is intended to enforce.
+  if [[ -n "$(docker port "$container_id" "$port/tcp" 2>/dev/null || true)" ]]; then
     fail "$service port $port is published"
   else
     pass "$service port $port is not published"
@@ -19,7 +27,9 @@ done
 if command -v sshd >/dev/null; then
   ssh_config="$(sudo sshd -T 2>/dev/null || true)"
   grep -q '^passwordauthentication no$' <<<"$ssh_config" || fail "SSH password authentication is not disabled"
-  grep -Eq '^permitrootlogin (no|prohibit-password)$' <<<"$ssh_config" || fail "SSH root login is not safely restricted"
+  # OpenSSH emits `without-password` as a legacy synonym for
+  # `prohibit-password` on some distributions.
+  grep -Eq '^permitrootlogin (no|prohibit-password|without-password)$' <<<"$ssh_config" || fail "SSH root login is not safely restricted"
 else
   fail "sshd configuration could not be inspected"
 fi
