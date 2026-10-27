@@ -14,9 +14,17 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Unique keys and retry handling for idempotent messages, memories, memberships, and approvals.
 - Agent replies are data, never authority: they cannot mutate permissions or approve decisions. Optional Agent-to-Agent relay is one hop only and requires an explicit room-owner setting.
 - Safe provider errors, bounded fan-out, per-agent run lock, proactive cooldown/daily budgets, output caps, and audit records.
+- PostgreSQL-backed authentication/message/upload/invitation/WebSocket limits and per-user/per-room AI request budgets. Room token reservations are durable and serialized with PostgreSQL advisory locks.
+- Invitation-only production registration after the bootstrap owner. Invitation secrets are random, hashed at rest, email-bound, single-use, expiring, owner-listable, and revocable.
+- Fresh production databases bind the bootstrap owner to both `BOOTSTRAP_ADMIN_EMAIL` and a high-entropy `BOOTSTRAP_ADMIN_TOKEN`; existing accounts must explicitly accept room invitations.
+- Unsafe cookie-authenticated requests require an exact trusted Origin; bearer API clients may omit Origin. Login and registration still reject an explicitly foreign Origin.
 - Share links store only a SHA-256 token hash, expire by default, expose one message rather than a room, and can be revoked by their creator or room owner. A share URL is a bearer capability and should be treated like a password.
 - HttpOnly cookie sessions in the browser; bearer tokens are returned for non-browser API clients but are not persisted by the web app. Legacy local-storage credentials are removed at startup.
-- Account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
+- Rate-limited account export and password-confirmed account deletion, including removal of provider credentials and uploaded files.
+- Owner-controlled room retention and deletion. Daily maintenance removes expired messages, orphaned files, expired invitation/rate-limit records, and old AI-accounting buckets.
+- Agent-private memory is requester-owned: a shared room invocation never loads another member's agent-private memory. Provider context is capped and input/output estimates both count toward the room AI budget.
+- Production uploads are streamed to an internal ClamAV daemon and rejected if the scanner is unavailable or does not return a clean result.
+- Daily and pre-deployment database/upload backups run as a non-login service account. Database dumps are restored into an isolated database, upload archives are integrity-listed, and both are encrypted and signed before plaintext removal and independently checked for age and signature.
 - Cloud-agent privacy notice in the UI so participants know when room context may leave the server.
 - The PWA service worker excludes authenticated/private API paths from its cache. Offline text drafts are kept only in the current browser's local storage and are sent after connectivity returns; voice uploads are not queued offline.
 - Voice transcription is browser-provided and may be processed by the browser/platform vendor. Participants should be informed before recording sensitive conversations.
@@ -24,7 +32,7 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 - Pins require the room owner; saved messages are scoped to the authenticated user; forwarding is restricted to the current room and does not copy the original attachment; image previews use the existing authenticated attachment endpoint.
 - In-app notifications are created only for active room members, contain a bounded text preview, and can only be read or marked read by their recipient.
 - Role changes require the room owner and cannot change the owner role. Read receipts require active room membership and return only message IDs, never a user's reading timestamp or identity.
-- WebSocket handshakes enforce the configured Origin allowlist, bound the first frame and connection message size, and close a removed member's live socket without revoking unrelated sessions.
+- WebSocket handshakes enforce the configured Origin allowlist, bound the first frame and connection message size, and close a removed member's live socket without revoking unrelated sessions. Long-running AI work revalidates the requester session, active membership, and active Agent attachment before publishing; revocation also cancels matching local tasks.
 - Browser auth responses use an explicit public user shape and never serialize password hashes or session-version fields.
 - Account deletion removes the departing user's direct messages and attachments while preserving the other participant's own messages under an inert “Deleted user” counterpart. Retained shared records are anonymized, and a remaining room member is promoted when the departing user was owner.
 - Production edge policy includes a scoped CSP (with inline Next.js bootstrap allowed until nonce middleware is added), request-body cap, no-store API responses, and microphone access only from the app origin. Development Compose ports bind to loopback.
@@ -45,14 +53,15 @@ over-broad room removal, internal auth-field disclosure, cross-participant direc
 message deletion, unbounded high-risk fields, notification CORS, and edge-policy
 gaps. Regression tests cover these boundaries. One product-policy risk remains:
 when a room owner attaches a cloud Agent, other room members can consume that
-owner-supplied provider credential. Attachment is owner-only, calls are attributed
-to the requesting member and rate-limited, but production still needs a durable
-room-level spend ceiling and explicit owner-facing consent text.
+owner-supplied provider credential. Attachment is owner-only, calls are attributed,
+and durable room request/token ceilings now cap usage, but a future billing UI
+should attribute exact provider cost per member.
 
-Production evidence recorded on 2026-10-26 covers exact HTTPS/CORS configuration,
-secure cookies, private database/Ollama ports, validated database and attachment
-backups, an isolated 29-table restore drill, local health/backup/disk monitoring,
-and an external HTTPS check. The execution checklist lives in
+Source controls and the production verification checklist cover exact HTTPS/CORS
+configuration, secure cookies, private database/Ollama ports, validated database
+and attachment backups, local health/backup/disk monitoring, and an external
+HTTPS check. These are deployment-state claims only after the host audit and
+restore drill pass on the current release. The execution checklist lives in
 [the roadmap](roadmap.md).
 
 ## Provider data handling
@@ -74,4 +83,16 @@ credential stops future calls; it does not delete provider-side history.
 
 ## Remaining risks
 
-The in-memory limiter/locks and WebSocket hub are single-process; a multi-replica deployment must move abuse controls and fan-out to a shared gateway/Redis/Postgres layer. Browser sessions use HttpOnly, Secure cookies in production with SameSite protection, while bearer headers remain supported for API clients. Provider data already transmitted cannot be recalled. MFA, password recovery, email verification, KMS-backed key rotation, attachment malware scanning, and formal penetration testing are still future hardening work. Uploads have a size/type guard, per-user quota, forced-download headers, and no active browser MIME types; deployments should still add an antivirus quarantine step before accepting untrusted public uploads. Full transcripts sent to providers may contain content beyond structured memory; deployments must obtain participant consent and configure retention. Do not expose the demo defaults publicly.
+The WebSocket hub and active generation/cancellation map are process-local; keep
+one API replica until fan-out and cancellation move to shared infrastructure.
+Browser sessions use HttpOnly, Secure cookies in production with SameSite
+protection, while bearer headers remain supported for API clients. Provider data
+already transmitted cannot be recalled. MFA, password recovery, email
+verification, KMS-backed key rotation, exact provider-cost metering, and an
+independent penetration test remain future hardening. The deployment user needs
+Docker access and is therefore highly privileged on the single host even though
+backup keys are owned by a separate non-login service account; protect and rotate
+that SSH key as a root-equivalent credential. ClamAV reduces common
+malware risk but is not a sandbox and cannot guarantee a file is harmless. Local
+encrypted backups are not disaster recovery unless ciphertext and the key are
+stored separately off the VPS. Do not expose development/demo defaults publicly.

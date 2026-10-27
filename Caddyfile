@@ -37,5 +37,8 @@
         Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         Cache-Control "no-store"
     }
-    reverse_proxy api:8000
+    handle /health {
+        reverse_proxy api:8000
+    }
+    respond 404
 }

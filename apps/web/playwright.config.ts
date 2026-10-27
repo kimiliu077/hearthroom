@@ -4,6 +4,10 @@ const externalBaseURL = process.env.E2E_BASE_URL;
 
 export default defineConfig({
   testDir: "./e2e",
+  // The local harness intentionally uses one SQLite database. Serialize tests
+  // so its database-wide writer lock does not masquerade as an application
+  // failure; CI exercises backend concurrency against PostgreSQL separately.
+  workers: externalBaseURL ? undefined : 1,
   timeout: 30_000,
   expect: { timeout: 15_000 },
   use: {

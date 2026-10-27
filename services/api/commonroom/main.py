@@ -1,10 +1,11 @@
-import asyncio, re, os, json, hashlib, secrets
+import asyncio, re, os, json, hashlib, secrets, socket, struct
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
@@ -13,7 +14,7 @@ from .db import get_db, SessionLocal
 from .models import *
 from .schemas import *
 from .security import *
-from .limits import client_key, require_limit, limiter
+from .limits import client_key, require_limit, consume_ai_budget, quota_lock
 from packages.groupstate import GroupState
 from packages.agent_adapters import get_adapter, ProviderError
 
@@ -38,8 +39,19 @@ async def abuse_protection(request: Request, call_next):
     # Authentication endpoints are the only unauthenticated state-changing
     # endpoints. The per-user limits below protect authenticated expensive work.
     if request.url.path in {"/auth/login", "/auth/register"} and request.method == "POST":
-        if not limiter.allowed(f"auth:{client_key(request)}", 20, 60):
-            return JSONResponse({"detail": "Too many authentication attempts"}, status_code=429, headers={"Retry-After": "60"})
+        try:
+            with SessionLocal() as db:
+                is_registration=request.url.path.endswith("/register")
+                require_limit(db, f"auth:{request.url.path}:{client_key(request)}", 20 if is_registration else 10, 60, "Too many authentication attempts")
+                db.commit()
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin=request.headers.get("origin")
+        allowed={value.strip() for value in settings.cors_origins.split(",") if value.strip()}
+        cookie_authenticated=bool(request.cookies.get("cr_session") and not request.headers.get("authorization") and request.url.path not in {"/auth/login","/auth/register"})
+        if (origin and origin not in allowed) or (cookie_authenticated and not origin):
+            return JSONResponse({"detail":"Cross-origin request denied"},status_code=403)
     return await call_next(request)
 
 class Hub:
@@ -53,7 +65,7 @@ class Hub:
         if not clients: self.clients.pop(g,None)
     async def emit(self,g,event):
         dead=[]
-        for ws,user_id in self.clients[g]:
+        for ws,user_id in list(self.clients.get(g,set())):
             try: await ws.send_json(event)
             except Exception: dead.append((ws,user_id))
         for client in dead: self.clients[g].discard(client)
@@ -65,7 +77,31 @@ class Hub:
             except Exception: pass
             self.clients[g].discard((ws,user_id))
         if not self.clients[g]: self.clients.pop(g,None)
-hub=Hub(); running={}
+    async def disconnect_user_everywhere(self,user_id):
+        for group_id in list(self.clients):
+            await self.disconnect_user(group_id,user_id)
+hub=Hub(); running={}; running_requesters={}
+ai_slots=asyncio.Semaphore(settings.max_concurrent_ai_runs)
+
+def cancel_generations_for_user(user_id:str,group_id:str|None=None)->None:
+    for key,requester_id in list(running_requesters.items()):
+        if requester_id==user_id and (group_id is None or key.startswith(f"{group_id}:")):
+            task=running.get(key)
+            if task and hasattr(task,"cancel"): task.cancel()
+
+def cancel_generations_for_group(group_id:str)->None:
+    for key,task in list(running.items()):
+        if key.startswith(f"{group_id}:") and hasattr(task,"cancel"): task.cancel()
+
+async def bounded_generate(adapter, **kwargs):
+    try:
+        await asyncio.wait_for(ai_slots.acquire(), timeout=15)
+    except asyncio.TimeoutError as exc:
+        raise ProviderError("AI server is busy; try again shortly") from exc
+    try:
+        return await adapter.generate(**kwargs)
+    finally:
+        ai_slots.release()
 
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
@@ -73,6 +109,9 @@ def out(o):
 def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"created_at":u.created_at}
 def agent_out(a):
     d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
+def agent_room_out(a,viewer_id):
+    if a.owner_id==viewer_id: return agent_out(a)
+    return {"id":a.id,"owner_id":a.owner_id,"name":a.name,"provider":a.provider,"model":a.model,"role_description":a.role_description,"invocation_policy":a.invocation_policy}
 def audit(db,actor,action,obj,detail={}): db.add(AuditLog(actor_id=actor,action=action,resource_type=obj.__class__.__name__,resource_id=obj.id,detail=detail))
 def poll_out(db,poll,user_id):
     options=db.query(PollOption).filter_by(poll_id=poll.id).order_by(PollOption.position).all()
@@ -137,16 +176,57 @@ DANGEROUS_ATTACHMENT_SUFFIXES = {
     ".exe", ".dll", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".ps1", ".jar",
 }
 
+def scan_attachment(path: Path) -> None:
+    if not settings.require_attachment_scan:
+        return
+    try:
+        host, port_text = settings.attachment_scanner_address.rsplit(":", 1)
+        with socket.create_connection((host, int(port_text)), timeout=10) as scanner, path.open("rb") as source:
+            scanner.sendall(b"zINSTREAM\0")
+            while chunk := source.read(1024 * 1024):
+                scanner.sendall(struct.pack("!I", len(chunk)) + chunk)
+            scanner.sendall(struct.pack("!I", 0))
+            response=bytearray()
+            while len(response)<4096 and not response.endswith(b"\0"):
+                chunk=scanner.recv(1024)
+                if not chunk: break
+                response.extend(chunk)
+            result=response.decode("utf-8", "replace")
+        if not result.endswith("OK\0"):
+            raise HTTPException(422,"Attachment failed malware scanning")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(503,"Attachment scanning is temporarily unavailable") from exc
 
-def enforce_ai_quota(db: Session, user_id: str, cost: int = 1) -> None:
-    since = datetime.now(timezone.utc) - timedelta(days=1)
-    used = db.query(AuditLog).filter(
-        AuditLog.actor_id == user_id,
-        AuditLog.action == "ai.requested",
-        AuditLog.created_at >= since,
-    ).count()
-    if used + max(1, cost) > MAX_DAILY_AI_REQUESTS:
-        raise HTTPException(429, "Daily AI usage limit reached; try again tomorrow", headers={"Retry-After": "3600"})
+
+def enforce_ai_quota(db: Session, user_id: str, group_id: str, cost: int = 1, reserved_tokens: int = 512, input_token_upper_bound: int = 0) -> None:
+    # All supported protocols encode text as bytes and cannot produce more
+    # input tokens than encoded bytes. This intentionally conservative bound
+    # covers CJK/emoji better than the common but unsafe characters/4 guess.
+    consume_ai_budget(db,user_id,group_id,max(1,cost),max(32,reserved_tokens+max(0,input_token_upper_bound)),user_request_limit=MAX_DAILY_AI_REQUESTS,room_request_limit=settings.max_daily_ai_requests_per_room,room_token_limit=settings.max_daily_ai_tokens_per_room)
+
+def estimated_room_context_token_upper_bound(db:Session,group_id:str,agent_id:str,requester_id:str,message_limit:int=20)->int:
+    agent=db.get(Agent,agent_id)
+    texts=[row[0] or "" for row in db.query(Message.content).filter_by(group_id=group_id).order_by(Message.created_at.desc()).limit(message_limit).all()]
+    texts.extend(row.content for row in GroupState(db).visible_to_agent(agent_id,group_id,requester_id))
+    if agent: texts.extend([agent.name,agent.role_description,agent.system_instructions])
+    return 512+sum(len(text.encode("utf-8")) for text in texts)
+
+def active_decision_counts(db:Session,decision:Decision)->tuple[int,int,int]:
+    humans=db.query(Membership).filter_by(group_id=decision.group_id,active=True).count()
+    active_approvals=(db.query(Approval).join(Membership,(Membership.user_id==Approval.user_id)&(Membership.group_id==decision.group_id)).filter(Approval.decision_id==decision.id,Approval.approved==True,Membership.active==True).count())
+    active_votes=(db.query(Approval).join(Membership,(Membership.user_id==Approval.user_id)&(Membership.group_id==decision.group_id)).filter(Approval.decision_id==decision.id,Membership.active==True).count())
+    return humans,active_approvals,active_votes
+
+def recompute_room_decisions(db:Session,group_id:str,actor_id:str|None=None)->None:
+    for decision in db.query(Decision).filter(Decision.group_id==group_id,Decision.state!="SUPERSEDED").all():
+        humans,approvals,votes=active_decision_counts(db,decision)
+        approved=(decision.approval_policy=="all_humans" and humans>0 and approvals>=humans) or (decision.approval_policy=="majority" and humans>0 and approvals>humans/2)
+        next_state="APPROVED" if approved else ("DISCUSSING" if votes or decision.state in {"APPROVED","DISCUSSING"} else "PROPOSED")
+        if next_state!=decision.state:
+            decision.state=next_state; decision.version+=1
+            db.add(DecisionHistory(decision_id=decision.id,version=decision.version,state=next_state,actor_id=actor_id or "system",detail={"reason":"membership_changed"}))
 
 
 def proactive_candidate(db: Session, gid: str, requester: str, excluded_ids: set[str], *, agent_messages: bool = False):
@@ -192,8 +272,10 @@ def proactive_candidate(db: Session, gid: str, requester: str, excluded_ids: set
     return candidates[0] if candidates else None
 
 
-def enforce_user_rate_limit(user_id: str, category: str, limit: int, detail: str) -> None:
-    require_limit(f"{category}:{user_id}", limit, 60, detail)
+def enforce_user_rate_limit(db: Session, user_id: str, category: str, limit: int, detail: str) -> None:
+    with SessionLocal() as limit_db:
+        require_limit(limit_db, f"{category}:{user_id}", limit, 60, detail)
+        limit_db.commit()
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -206,8 +288,27 @@ def set_session_cookie(response: Response, token: str) -> None:
 def health(): return {"status":"ok"}
 @app.post("/auth/register")
 def register(x:Register,response:Response,db:Session=Depends(get_db)):
-    if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Email already registered")
-    u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.commit(); token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
+    with quota_lock(db,"registration"):
+        invite=None
+        user_count=db.query(User).count()
+        if user_count==0 and settings.environment.lower()=="production":
+            if not settings.bootstrap_admin_email or len(settings.bootstrap_admin_token)<32: raise HTTPException(503,"Bootstrap owner is not configured")
+            supplied=x.invite_token or ""
+            if x.email.casefold()!=settings.bootstrap_admin_email.casefold() or not secrets.compare_digest(supplied,settings.bootstrap_admin_token): raise HTTPException(403,"Registration is unavailable")
+        if settings.registration_mode != "open" and user_count>0:
+            if settings.registration_mode=="closed" or not x.invite_token: raise HTTPException(403,"Registration requires an invitation")
+            invite=db.query(RegistrationInvite).filter_by(token_hash=hashlib.sha256(x.invite_token.encode()).hexdigest(),used_at=None).first()
+            expires=invite.expires_at.replace(tzinfo=timezone.utc) if invite and invite.expires_at.tzinfo is None else (invite.expires_at if invite else None)
+            if not invite or invite.email.casefold()!=x.email.casefold() or expires<datetime.now(timezone.utc): raise HTTPException(403,"Invitation is invalid or expired")
+        if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Account already exists; sign in to accept this invitation")
+        u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.flush()
+        if invite:
+            invite.used_at=datetime.now(timezone.utc)
+            existing=db.query(Membership).filter_by(group_id=invite.group_id,user_id=u.id).first()
+            if not existing: db.add(Membership(group_id=invite.group_id,user_id=u.id))
+            recompute_room_decisions(db,invite.group_id,u.id)
+        db.commit()
+    token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
 @app.post("/auth/login")
 def login(x:Login,response:Response,db:Session=Depends(get_db)):
     u=db.query(User).filter_by(email=x.email.lower()).first()
@@ -218,30 +319,43 @@ def me(u:User=Depends(current_user)): return user_out(u)
 @app.get("/auth/export")
 def export_account(u:User=Depends(current_user),db:Session=Depends(get_db)):
     """Export data owned by the current user without exposing credentials."""
-    group_ids=[m.group_id for m in db.query(Membership).filter_by(user_id=u.id).all()]
-    user_data={"id":u.id,"email":u.email,"display_name":u.display_name,"created_at":u.created_at}
-    return {
-        "exported_at":datetime.now(timezone.utc),
-        "user":user_data,
-        "memberships":[out(x) for x in db.query(Membership).filter_by(user_id=u.id).all()],
-        "groups":[out(x) for x in db.query(Group).filter(Group.id.in_(group_ids)).all()] if group_ids else [],
-        "messages":[out(x) for x in db.query(Message).filter(Message.sender_type=="human",Message.sender_id==u.id).all()],
-        "direct_messages":[out(x) for x in db.query(DirectMessage).filter(DirectMessage.sender_id==u.id).all()],
-        "memories":[out(x) for x in db.query(Memory).filter(Memory.owner_id==u.id).all()],
-        "decisions":[out(x) for x in db.query(Decision).filter(Decision.creator_id==u.id).all()],
-        "actions":[out(x) for x in db.query(ActionItem).filter(ActionItem.created_by==u.id).all()],
-        "polls":[out(x) for x in db.query(Poll).filter(Poll.creator_id==u.id).all()],
-        "poll_votes":[out(x) for x in db.query(PollVote).filter(PollVote.user_id==u.id).all()],
-        "agents":[agent_out(x) for x in db.query(Agent).filter(Agent.owner_id==u.id).all()],
-        "attachments":[attachment_out(x) for x in db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()],
-    }
+    enforce_user_rate_limit(db,u.id,"account-export",2,"Too many account exports; try again later")
+    user_id=u.id
+    def stream_export():
+        with SessionLocal() as export_db:
+            current=export_db.get(User,user_id)
+            yield json.dumps({"exported_at":datetime.now(timezone.utc),"user":user_out(current)},default=str)[:-1]
+            sections=[
+                ("memberships",export_db.query(Membership).filter_by(user_id=user_id),out),
+                ("groups",export_db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==user_id),out),
+                ("messages",export_db.query(Message).filter(Message.sender_type=="human",Message.sender_id==user_id),out),
+                ("direct_messages",export_db.query(DirectMessage).filter(DirectMessage.sender_id==user_id),out),
+                ("memories",export_db.query(Memory).filter(Memory.owner_id==user_id),out),
+                ("decisions",export_db.query(Decision).filter(Decision.creator_id==user_id),out),
+                ("actions",export_db.query(ActionItem).filter(ActionItem.created_by==user_id),out),
+                ("polls",export_db.query(Poll).filter(Poll.creator_id==user_id),out),
+                ("poll_votes",export_db.query(PollVote).filter(PollVote.user_id==user_id),out),
+                ("agents",export_db.query(Agent).filter(Agent.owner_id==user_id),agent_out),
+                ("attachments",export_db.query(Attachment).filter(Attachment.uploaded_by==user_id),attachment_out),
+            ]
+            for name,query,serializer in sections:
+                yield f',"{name}":['
+                first=True
+                for row in query.yield_per(200):
+                    if not first: yield ","
+                    first=False
+                    yield json.dumps(jsonable_encoder(serializer(row)),ensure_ascii=False,separators=(",",":"))
+                yield "]"
+            yield "}"
+    return StreamingResponse(stream_export(),media_type="application/json",headers={"Content-Disposition":"attachment; filename=commonroom-export.json","Cache-Control":"no-store"})
 @app.post("/auth/logout-all")
-def logout_all(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); response.delete_cookie("cr_session"); return {"ok":True}
+async def logout_all(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); cancel_generations_for_user(u.id); await hub.disconnect_user_everywhere(u.id); response.delete_cookie("cr_session"); return {"ok":True}
 @app.delete("/auth/account")
-def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
+async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
     if not verify_password(x.password,u.password_hash): raise HTTPException(403,"Password confirmation failed")
     deleted=f"deleted-{u.id}"
+    affected_group_ids=[row.group_id for row in db.query(Membership).filter_by(user_id=u.id,active=True).all()]
     # Preserve shared rooms without leaving a broken foreign key after the
     # original account is removed. This placeholder has no usable credentials.
     db.add(User(id=deleted,email=f"{deleted}@invalid.local",display_name="Deleted user",password_hash=hash_password(os.urandom(32).hex())))
@@ -276,6 +390,7 @@ def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user
     db.query(Notification).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(NotificationPreference).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(GroupReadState).filter_by(user_id=u.id).delete(synchronize_session=False)
+    db.query(RegistrationInvite).filter((RegistrationInvite.created_by==u.id)|(RegistrationInvite.email==u.email)).delete(synchronize_session=False)
     owned_groups=[membership.group_id for membership in db.query(Membership).filter_by(user_id=u.id,role="owner",active=True).all()]
     for group_id in owned_groups:
         successor=db.query(Membership).filter(Membership.group_id==group_id,Membership.user_id!=u.id,Membership.active==True).first()
@@ -288,6 +403,7 @@ def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user
                     (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
                 db.delete(group)
     db.query(Membership).filter_by(user_id=u.id).delete(synchronize_session=False)
+    for group_id in affected_group_ids: recompute_room_decisions(db,group_id,u.id)
     db.query(ActionItem).filter(ActionItem.owner_id==u.id).update({ActionItem.owner_id:None},synchronize_session=False)
     db.query(ActionItem).filter(ActionItem.created_by==u.id).update({ActionItem.created_by:deleted},synchronize_session=False)
     db.query(FamilyEvent).filter(FamilyEvent.created_by==u.id).update({FamilyEvent.created_by:deleted},synchronize_session=False)
@@ -296,7 +412,8 @@ def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user
     db.query(Group).filter(Group.created_by==u.id).update({Group.created_by:deleted},synchronize_session=False)
     db.query(AuditLog).filter_by(actor_id=u.id).delete(synchronize_session=False)
     if owned_agents: db.query(Agent).filter(Agent.id.in_(owned_agents)).delete(synchronize_session=False)
-    db.delete(u); db.commit(); response.delete_cookie("cr_session")
+    departing_user_id=u.id
+    db.delete(u); db.commit(); cancel_generations_for_user(departing_user_id); await hub.disconnect_user_everywhere(departing_user_id); response.delete_cookie("cr_session")
     return {"ok":True,"message":"Account and owned personal data deleted"}
 
 @app.get("/groups")
@@ -312,27 +429,83 @@ def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
     return result
 @app.post("/groups",status_code=201)
 def create_group(x:GroupIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    enforce_user_rate_limit(db,u.id,"group-create",10,"Too many rooms created; try again later")
     name=x.name.strip()
     if not name: raise HTTPException(422,"Room name cannot be empty")
     if db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).count()>=50: raise HTTPException(422,"Room limit reached")
     g=Group(name=name,created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner")); audit(db,u.id,"group.created",g); db.commit(); return out(g)
+@app.patch("/groups/{gid}/retention")
+def update_group_retention(gid:str,x:GroupRetentionPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    group=db.get(Group,gid); group.retention_days=x.retention_days; audit(db,u.id,"group.retention_updated",group,{"retention_days":x.retention_days}); db.commit(); return out(group)
+@app.delete("/groups/{gid}")
+async def delete_group(gid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    group=db.get(Group,gid)
+    for attachment in db.query(Attachment).filter_by(group_id=gid).all():
+        (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+    decision_ids=[row.id for row in db.query(Decision).filter_by(group_id=gid).all()]
+    poll_ids=[row.id for row in db.query(Poll).filter_by(group_id=gid).all()]
+    if decision_ids:
+        db.query(Approval).filter(Approval.decision_id.in_(decision_ids)).delete(synchronize_session=False)
+        db.query(DecisionHistory).filter(DecisionHistory.decision_id.in_(decision_ids)).delete(synchronize_session=False)
+    if poll_ids:
+        option_ids=[row.id for row in db.query(PollOption).filter(PollOption.poll_id.in_(poll_ids)).all()]
+        if option_ids: db.query(PollVote).filter(PollVote.option_id.in_(option_ids)).delete(synchronize_session=False)
+        db.query(PollOption).filter(PollOption.poll_id.in_(poll_ids)).delete(synchronize_session=False)
+        db.query(Poll).filter(Poll.id.in_(poll_ids)).delete(synchronize_session=False)
+    db.query(ActionItem).filter_by(group_id=gid).delete(synchronize_session=False)
+    db.query(Decision).filter_by(group_id=gid).delete(synchronize_session=False)
+    db.query(Memory).filter_by(group_id=gid).delete(synchronize_session=False)
+    db.query(RegistrationInvite).filter_by(group_id=gid).delete(synchronize_session=False)
+    db.delete(group); db.commit(); cancel_generations_for_group(gid)
+    for ws,_ in list(hub.clients.get(gid,set())):
+        try: await ws.close(code=1008,reason="Room deleted")
+        except Exception: pass
+    hub.clients.pop(gid,None)
+    return {"ok":True}
 @app.post("/groups/{gid}/members")
 def invite(gid:str,x:InviteIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
     if m.role!="owner": raise HTTPException(403,"Owner role required")
-    target=db.query(User).filter_by(email=x.email.lower()).first()
-    if not target: raise HTTPException(404,"User must register first")
-    existing=db.query(Membership).filter_by(group_id=gid,user_id=target.id).first()
-    if existing: existing.active=True
-    else: db.add(Membership(group_id=gid,user_id=target.id))
-    db.commit(); return {"ok":True}
+    enforce_user_rate_limit(db,u.id,"invite",20,"Too many invitations; try again later")
+    token=secrets.token_urlsafe(32)
+    row=RegistrationInvite(token_hash=hashlib.sha256(token.encode()).hexdigest(),email=x.email.lower(),group_id=gid,created_by=u.id,expires_at=datetime.now(timezone.utc)+timedelta(days=7))
+    db.add(row); db.commit()
+    return {"ok":True,"pending":True,"invite_token":token,"expires_at":row.expires_at}
+@app.post("/groups/invites/accept")
+def accept_invite(x:InviteAccept,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    with quota_lock(db,"registration"):
+        invitation=db.query(RegistrationInvite).filter_by(token_hash=hashlib.sha256(x.invite_token.encode()).hexdigest(),used_at=None).first()
+        expires=invitation.expires_at.replace(tzinfo=timezone.utc) if invitation and invitation.expires_at.tzinfo is None else (invitation.expires_at if invitation else None)
+        if not invitation or invitation.email.casefold()!=u.email.casefold() or expires<datetime.now(timezone.utc): raise HTTPException(403,"Invitation is invalid or expired")
+        membership=db.query(Membership).filter_by(group_id=invitation.group_id,user_id=u.id).first()
+        if membership: membership.active=True
+        else: db.add(Membership(group_id=invitation.group_id,user_id=u.id))
+        recompute_room_decisions(db,invitation.group_id,u.id)
+        invitation.used_at=datetime.now(timezone.utc); db.commit()
+        return {"ok":True,"group_id":invitation.group_id}
+@app.get("/groups/{gid}/invites")
+def list_invites(gid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    return [{"id":row.id,"email":row.email,"expires_at":row.expires_at,"used_at":row.used_at} for row in db.query(RegistrationInvite).filter_by(group_id=gid).order_by(RegistrationInvite.created_at.desc()).all()]
+@app.delete("/groups/{gid}/invites/{invite_id}")
+def revoke_invite(gid:str,invite_id:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    invitation=db.query(RegistrationInvite).filter_by(id=invite_id,group_id=gid).first()
+    if not invitation: raise HTTPException(404,"Invitation not found")
+    db.delete(invitation); audit(db,u.id,"invitation.revoked",invitation); db.commit(); return {"ok":True}
 @app.delete("/groups/{gid}/members/{user_id}")
 async def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
     if m.role!="owner": raise HTTPException(403,"Owner role required")
     target=require_member(db,user_id,gid)
     if target.role=="owner": raise HTTPException(422,"The room owner cannot be removed")
-    target.active=False; audit(db,u.id,"member.removed",target); db.commit()
+    target.active=False; recompute_room_decisions(db,gid,u.id); audit(db,u.id,"member.removed",target); db.commit(); cancel_generations_for_user(user_id,gid)
     await hub.disconnect_user(gid,user_id)
     return {"ok":True}
 @app.get("/groups/{gid}/context")
@@ -344,19 +517,19 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     decisions=[]
     for decision in db.query(Decision).filter_by(group_id=gid).order_by(Decision.created_at.desc()).all():
         item=out(decision)
-        item["confirmed_count"]=db.query(Approval).filter_by(decision_id=decision.id,approved=True).count()
+        _,item["confirmed_count"],_=active_decision_counts(db,decision)
         item["people_count"]=len(members)
         decisions.append(item)
     agent_payload=[]
     for agent in agents:
         link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=agent.id,active=True).first()
-        item=agent_out(agent)
+        item=agent_room_out(agent,u.id)
         if link:
             item.update({"can_read_group_memory":link.can_read_group_memory,"proactive_enabled":bool(link.proactive_enabled),"proactive_on_agent_messages":bool(link.proactive_on_agent_messages),"proactive_cooldown_seconds":300 if link.proactive_cooldown_seconds is None else link.proactive_cooldown_seconds,"proactive_daily_limit":10 if link.proactive_daily_limit is None else link.proactive_daily_limit})
         agent_payload.append(item)
     pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
     if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
-    return {"owner_id":group.created_by,"my_role":membership.role,"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
+    return {"owner_id":group.created_by,"my_role":membership.role,"retention_days":group.retention_days,"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -400,7 +573,7 @@ def mark_notifications_read(u:User=Depends(current_user),db:Session=Depends(get_
 
 @app.post("/attachments",status_code=201)
 async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(None),thread_id:str|None=Form(None),u:User=Depends(current_user),db:Session=Depends(get_db)):
-    enforce_user_rate_limit(u.id, "upload", 20, "Too many uploads; please try again later")
+    enforce_user_rate_limit(db,u.id, "upload", 20, "Too many uploads; please try again later")
     if bool(group_id)==bool(thread_id): raise HTTPException(422,"Choose a group or direct thread")
     if group_id: require_member(db,u.id,group_id)
     else:
@@ -416,19 +589,25 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
     root=Path(settings.uploads_dir); root.mkdir(parents=True,exist_ok=True); destination=root/stored
     size=0
     try:
-        with destination.open("wb") as handle:
+        with destination.open("xb") as handle:
             while chunk:=await file.read(1024*1024):
                 size+=len(chunk)
                 if size>settings.max_upload_bytes:
                     raise HTTPException(413,"Attachment is too large")
                 handle.write(chunk)
+        scan_attachment(destination)
     except Exception:
         destination.unlink(missing_ok=True); raise
-    existing_bytes = db.query(func.coalesce(func.sum(Attachment.size), 0)).filter(Attachment.uploaded_by == u.id).scalar() or 0
-    if existing_bytes + size > MAX_USER_UPLOAD_BYTES:
-        destination.unlink(missing_ok=True)
-        raise HTTPException(413, "Your attachment storage quota is full")
-    a=Attachment(original_name=original,stored_name=stored,content_type=content_type,size=size,uploaded_by=u.id,group_id=group_id,thread_id=thread_id); db.add(a); db.commit(); return attachment_out(a)
+    try:
+        with quota_lock(db,f"upload-storage:{u.id}"):
+            existing_bytes = db.query(func.coalesce(func.sum(Attachment.size), 0)).filter(Attachment.uploaded_by == u.id).scalar() or 0
+            if existing_bytes + size > MAX_USER_UPLOAD_BYTES:
+                raise HTTPException(413, "Your attachment storage quota is full")
+            a=Attachment(original_name=original,stored_name=stored,content_type=content_type,size=size,uploaded_by=u.id,group_id=group_id,thread_id=thread_id)
+            db.add(a); db.commit()
+    except Exception:
+        destination.unlink(missing_ok=True); raise
+    return attachment_out(a)
 
 @app.get("/attachments/{aid}")
 def download_attachment(aid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -461,6 +640,7 @@ def direct_threads(u:User=Depends(current_user),db:Session=Depends(get_db)):
 
 @app.post("/direct-threads",status_code=201)
 def create_direct_thread(x:DirectThreadIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    enforce_user_rate_limit(db,u.id,"direct-thread",20,"Too many private conversations; try again later")
     if x.user_id==u.id: raise HTTPException(422,"Cannot message yourself")
     target=db.get(User,x.user_id)
     if not target: raise HTTPException(404,"User not found")
@@ -477,6 +657,7 @@ def direct_messages(tid:str,u:User=Depends(current_user),db:Session=Depends(get_
 
 @app.post("/direct-threads/{tid}/messages",status_code=201)
 def send_direct_message(tid:str,x:DirectMessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    enforce_user_rate_limit(db,u.id,"direct-message",60,"Too many private messages; try again later")
     thread=db.get(DirectThread,tid)
     if not thread: raise HTTPException(404,"Direct thread not found")
     thread_member(thread,u.id)
@@ -484,7 +665,15 @@ def send_direct_message(tid:str,x:DirectMessageIn,u:User=Depends(current_user),d
         old=db.query(DirectMessage).filter_by(thread_id=tid,sender_id=u.id,client_request_id=x.client_request_id).first()
         if old: return message_out(db,old)
     attachable(db,x.attachment_id,u.id,thread_id=tid)
-    m=DirectMessage(thread_id=tid,sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m); db.commit(); return message_out(db,m)
+    m=DirectMessage(thread_id=tid,sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id); db.add(m)
+    try: db.commit()
+    except IntegrityError:
+        db.rollback()
+        if not x.client_request_id: raise
+        existing=db.query(DirectMessage).filter_by(thread_id=tid,sender_id=u.id,client_request_id=x.client_request_id).first()
+        if not existing: raise
+        m=existing
+    return message_out(db,m)
 
 @app.post("/groups/{gid}/polls",status_code=201)
 def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -504,16 +693,17 @@ def create_poll(gid,x:PollIn,u:User=Depends(current_user),db:Session=Depends(get
 @app.post("/groups/{gid}/translate")
 async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
-    enforce_user_rate_limit(u.id, "translate", 10, "Too many translation requests; please try again later")
-    enforce_ai_quota(db, u.id)
+    enforce_user_rate_limit(db,u.id, "translate", 10, "Too many translation requests; please try again later")
     query=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock")
     agent=db.get(Agent,x.agent_id) if x.agent_id else query.order_by(Agent.provider).first()
     if not agent or not db.query(GroupAgent).filter_by(group_id=gid,agent_id=agent.id,active=True).first(): raise HTTPException(503,"Attach an Ollama or cloud AI helper before translating")
     if agent.provider=="mock": raise HTTPException(503,"Mock helpers cannot translate; attach Ollama or a cloud AI helper")
+    input_bound=512+sum(len(value.encode("utf-8")) for value in (x.text,x.target_language,agent.name,agent.role_description,agent.system_instructions))
+    enforce_ai_quota(db, u.id, gid, reserved_tokens=512,input_token_upper_bound=input_bound)
     prompt=f"Translate the following message into {x.target_language}. Return only the translation, with no explanation:\n\n{x.text}"
     key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
     try:
-        result=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
+        result=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
     except ProviderError as exc: raise HTTPException(502,str(exc)) from exc
     audit(db,u.id,"ai.requested",agent,{"kind":"translation","target_language":x.target_language})
     audit(db,u.id,"message.translated",agent,{"target_language":x.target_language}); db.commit(); return {"translation":result.strip(),"target_language":x.target_language,"agent_id":agent.id}
@@ -559,12 +749,15 @@ def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depen
     else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
     db.commit(); return {"ok":True}
 @app.delete("/groups/{gid}/agents/{aid}")
-def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+async def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
     if m.role!="owner":raise HTTPException(403,"Owner role required")
     link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
     if not link:raise HTTPException(404,"Attached agent not found")
-    link.active=False; db.commit(); return {"ok":True}
+    link.active=False; db.commit()
+    task=running.get(f"{gid}:{aid}")
+    if task and hasattr(task,"cancel"): task.cancel()
+    return {"ok":True}
 
 @app.get("/groups/{gid}/messages")
 def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -619,7 +812,14 @@ async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Se
 async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Deletable message not found")
-    db.delete(m); db.commit(); await hub.emit(gid,{"type":"message.deleted","id":mid}); return {"ok":True}
+    attachment_id=m.attachment_id
+    db.delete(m); db.flush()
+    if attachment_id and not db.query(Message).filter_by(attachment_id=attachment_id).first() and not db.query(DirectMessage).filter_by(attachment_id=attachment_id).first():
+        attachment=db.get(Attachment,attachment_id)
+        if attachment:
+            (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+            db.delete(attachment)
+    db.commit(); await hub.emit(gid,{"type":"message.deleted","id":mid}); return {"ok":True}
 @app.post("/groups/{gid}/messages/{mid}/reactions")
 async def toggle_reaction(gid,mid,x:ReactionIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
@@ -668,31 +868,31 @@ async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(ge
     require_member(db,u.id,gid)
     agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock").order_by(Agent.name).first()
     if not agent: raise HTTPException(503,"Add an Ollama or cloud helper before requesting a summary")
-    enforce_ai_quota(db,u.id)
+    enforce_ai_quota(db,u.id,gid,reserved_tokens=384,input_token_upper_bound=estimated_room_context_token_upper_bound(db,gid,agent.id,u.id,40))
     audit(db,u.id,"ai.requested",agent,{"kind":"room_summary"}); db.commit()
     with SessionLocal() as scoped:
         messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(40).all()[::-1]
-        memories=GroupState(scoped).visible_to_agent(agent.id,gid)
+        memories=GroupState(scoped).visible_to_agent(agent.id,gid,u.id)
         key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
     prompt="Summarize this family/friends room in the user's language. Keep it short: decisions, open questions, and next steps. Do not invent facts.\n"+"\n".join(f"{z.sender_type}: {z.content}" for z in messages)
-    text=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
+    text=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
     return {"summary":text,"agent_id":agent.id}
 @app.post("/groups/{gid}/quiet-summary")
 async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
     agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).order_by(Agent.name).first()
     if not agent: raise HTTPException(503,"Add an AI helper before reducing room noise")
-    enforce_ai_quota(db,u.id)
+    enforce_ai_quota(db,u.id,gid,reserved_tokens=256,input_token_upper_bound=estimated_room_context_token_upper_bound(db,gid,agent.id,u.id,25))
     audit(db,u.id,"ai.requested",agent,{"kind":"quiet_summary"}); db.commit()
     with SessionLocal() as scoped:
         messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(25).all()[::-1]
-        memories=GroupState(scoped).visible_to_agent(agent.id,gid)
+        memories=GroupState(scoped).visible_to_agent(agent.id,gid,u.id)
         key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
     prompt=("Reduce noise in this friends/family chat. Summarize only useful themes, decisions, "
             "open questions, and next steps from the recent messages below. Use at most 4 short bullets. "
             "Do not invent facts, do not repeat every message, and say 'Nothing urgent' if there is no actionable topic.\n"+
             "\n".join(f"{z.sender_type}: {z.content[:500]}" for z in messages))
-    text=await get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=256)
+    text=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=256)
     return {"summary":text,"agent_id":agent.id,"message_count":len(messages)}
 @app.get("/groups/{gid}/suggestions")
 def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -723,7 +923,13 @@ def create_share_link(gid,mid,x:ShareLinkIn,u:User=Depends(current_user),db:Sess
     require_member(db,u.id,gid); message=db.get(Message,mid)
     if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
     token=secrets.token_urlsafe(32); link=ShareLink(message_id=mid,created_by=u.id,token_hash=hashlib.sha256(token.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=x.expires_hours)); db.add(link); db.flush(); audit(db,u.id,"message.share_created",link,{"message_id":mid}); db.commit()
-    return {"url":f"/shared/messages/{token}","expires_at":link.expires_at}
+    return {"id":link.id,"url":f"/shared/messages/{token}","expires_at":link.expires_at}
+@app.get("/groups/{gid}/share-links")
+def list_share_links(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    rows=db.query(ShareLink).join(Message,Message.id==ShareLink.message_id).filter(Message.group_id==gid)
+    if membership.role!="owner": rows=rows.filter(ShareLink.created_by==u.id)
+    return [{"id":row.id,"message_id":row.message_id,"expires_at":row.expires_at,"revoked":row.revoked,"created_at":row.created_at} for row in rows.order_by(ShareLink.created_at.desc()).limit(100).all()]
 @app.delete("/groups/{gid}/share-links/{sid}")
 def revoke_share_link(gid,sid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid); link=db.get(ShareLink,sid); message=db.get(Message,link.message_id) if link else None
@@ -741,7 +947,7 @@ def read_shared_message(token:str,db:Session=Depends(get_db)):
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
-    enforce_user_rate_limit(u.id, "message", 60, "Too many messages; please try again later")
+    enforce_user_rate_limit(db,u.id, "message", 60, "Too many messages; please try again later")
     if x.client_request_id:
         old=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()
         if old:return message_out(db,old)
@@ -749,7 +955,15 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     if x.reply_to_id:
         parent=db.get(Message,x.reply_to_id)
         if not parent or parent.group_id!=gid: raise HTTPException(422,"Reply target must belong to this group")
-    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id,reply_to_id=x.reply_to_id); db.add(m); db.flush(); create_message_notifications(db,m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
+    m=Message(group_id=gid,sender_type="human",sender_id=u.id,content=x.content,attachment_id=x.attachment_id,client_request_id=x.client_request_id,reply_to_id=x.reply_to_id); db.add(m)
+    try: db.flush()
+    except IntegrityError:
+        db.rollback()
+        if not x.client_request_id: raise
+        existing=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()
+        if not existing: raise
+        return message_out(db,existing)
+    create_message_notifications(db,m); db.commit(); await hub.emit(gid,{"type":"message","data":message_out(db,m)})
     names=re.findall(r"@([\w-]+)",x.content)
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     mentioned={n.lower() for n in names}
@@ -760,7 +974,8 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
         if proactive:
             selected=[proactive[2]]
     if selected:
-        enforce_ai_quota(db, u.id, len(selected))
+        input_token_upper_bound=sum(estimated_room_context_token_upper_bound(db,gid,a.id,u.id) for a in selected)
+        enforce_ai_quota(db, u.id, gid, len(selected),sum(min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if proactive else a.max_output_tokens for a in selected),input_token_upper_bound)
         if proactive:
             _, link, agent = proactive
             link.last_proactive_at=datetime.now(timezone.utc)
@@ -770,7 +985,9 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
         db.commit()
     for a in selected:
         key=f"{gid}:{a.id}"
-        if key not in running: running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id,"proactive" if proactive else "mention"))
+        if key not in running:
+            running_requesters[key]=u.id
+            running[key]=asyncio.create_task(run_agent(gid,a.id,m.id,u.id,"proactive" if proactive else "mention"))
     return message_out(db,m)
 async def run_agent(gid,aid,mid,requester,trigger="mention"):
     key=f"{gid}:{aid}"
@@ -778,15 +995,28 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
     try:
         with SessionLocal() as db:
             a=db.get(Agent,aid); src=db.get(Message,mid); require_member(db,requester,gid)
-            memories=GroupState(db).visible_to_agent(aid,gid)
+            link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
+            requester_row=db.get(User,requester)
+            if not a or not src or not link or not requester_row: raise HTTPException(403,"Generation authorization expired")
+            requester_token_version=requester_row.token_version
+            memories=GroupState(db).visible_to_agent(aid,gid,requester)
             msgs=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(20).all()[::-1]
             api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
             prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
             if trigger != "mention":
                 prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Reply when the latest message asks a question, requests help, proposes a plan, expresses uncertainty, or when you can add a concrete and useful contribution. Keep social replies brief and natural. Do not greet, repeat, or respond only to acknowledge. If a reply would not help, return exactly NO_REPLY."})
-            text=await get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}).generate(agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
-            if trigger != "mention" and text.strip().upper()=="NO_REPLY":
-                await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
+        text=await bounded_generate(get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
+        if trigger != "mention" and text.strip().upper()=="NO_REPLY":
+            await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
+            return
+        # The model call can take minutes. Re-check every mutable permission
+        # boundary before publishing anything generated with the old grant.
+        with SessionLocal() as db:
+            current=db.get(User,requester)
+            membership=db.query(Membership).filter_by(group_id=gid,user_id=requester,active=True).first()
+            link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
+            if not current or current.token_version!=requester_token_version or not membership or not link:
+                await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
                 return
             assembled=""
             for word in text.split(" "):
@@ -801,21 +1031,22 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
                 if relay:
                     _, link, _ = relay
                     link.last_proactive_at=datetime.now(timezone.utc)
-                    enforce_ai_quota(db,requester,1)
+                    enforce_ai_quota(db,requester,gid,1,min(relay[2].max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS),estimated_room_context_token_upper_bound(db,gid,relay[2].id,requester))
                     audit(db,requester,"ai.requested",relay[2],{"kind":"agent_relay","source_agent_id":aid})
                     audit(db,requester,"ai.proactive.requested",link,{"group_id":gid,"agent_id":relay[2].id,"kind":"agent_relay","source_agent_id":aid})
                     db.commit()
                     relay_key=f"{gid}:{relay[2].id}"
                     if relay_key not in running:
+                        running_requesters[relay_key]=requester
                         running[relay_key]=asyncio.create_task(run_agent(gid,relay[2].id,reply.id,requester,"agent_relay"))
     except asyncio.CancelledError:
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     except Exception as e:
         safe=str(e) if isinstance(e,ProviderError) else "Agent generation failed"
         await hub.emit(gid,{"type":"agent.error","agent_id":aid,"error":safe})
-    finally: running.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
+    finally: running.pop(key,None); running_requesters.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
 @app.delete("/groups/{gid}/generations/{aid}")
-def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+async def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); task=running.get(f"{gid}:{aid}")
     if task and hasattr(task,"cancel"):task.cancel()
     return {"ok":True}
@@ -840,6 +1071,9 @@ async def ws(ws:WebSocket,gid:str):
         if origin not in allowed:
             await ws.close(code=1008,reason="WebSocket origin denied")
             return
+        with SessionLocal() as limit_db:
+            require_limit(limit_db,f"websocket:{ws.client.host if ws.client else 'unknown'}",30,60,"Too many WebSocket connections")
+            limit_db.commit()
         await ws.accept()
         # Authenticate in the first frame instead of putting a bearer token
         # in the URL, where reverse proxies and access logs can retain it.
@@ -854,10 +1088,24 @@ async def ws(ws:WebSocket,gid:str):
             u=db.get(User,p["sub"])
             if not u or u.token_version!=p.get("tv"): raise HTTPException(401)
             require_member(db,u.id,gid)
+        if sum(1 for clients in hub.clients.values() for _,user_id in clients if user_id==u.id)>=5:
+            await ws.close(code=1008,reason="Too many active connections")
+            return
         await hub.connect(gid,ws,u.id)
         await ws.send_json({"type":"authenticated"})
+        loop=asyncio.get_running_loop(); next_revalidation=loop.time()+60
         while True:
-            value=await ws.receive_text()
+            try:
+                value=await asyncio.wait_for(ws.receive_text(),timeout=max(.1,next_revalidation-loop.time()))
+            except asyncio.TimeoutError:
+                value=None
+            if loop.time()>=next_revalidation:
+                refreshed=decode_token(token)
+                with SessionLocal() as db:
+                    current=db.get(User,refreshed["sub"])
+                    if not current or current.token_version!=refreshed.get("tv"): raise HTTPException(401)
+                    require_member(db,current.id,gid)
+                next_revalidation=loop.time()+60
             if value=="ping": await ws.send_json({"type":"pong"})
     except (WebSocketDisconnect,HTTPException,json.JSONDecodeError,asyncio.TimeoutError):
         hub.cleanup(gid,ws)
@@ -865,6 +1113,7 @@ async def ws(ws:WebSocket,gid:str):
 
 @app.post("/memories",status_code=201)
 def add_memory(x:MemoryIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    enforce_user_rate_limit(db,u.id,"memory-write",30,"Too many memory changes; try again later")
     if x.visibility not in {"personal","group","agent_private"}: raise HTTPException(422,"Invalid visibility")
     if x.visibility=="group": require_member(db,u.id,x.group_id)
     if x.visibility=="agent_private":
@@ -916,7 +1165,7 @@ def approve(did,x:ApprovalIn,u:User=Depends(current_user),db:Session=Depends(get
         # A concurrent identical request won the unique key race. Re-read and
         # apply the requested value; this makes approvals idempotent.
         db.rollback(); d=db.get(Decision,did); a=db.query(Approval).filter_by(decision_id=did,user_id=u.id).one(); a.approved=x.approved; db.flush()
-    humans=db.query(Membership).filter_by(group_id=d.group_id,active=True).count(); approvals=db.query(Approval).filter_by(decision_id=did,approved=True).count()
+    humans,approvals,_=active_decision_counts(db,d)
     d.state="APPROVED" if (d.approval_policy=="all_humans" and approvals>=humans) or (d.approval_policy=="majority" and approvals>humans/2) else "DISCUSSING"; d.version+=1; db.add(DecisionHistory(decision_id=d.id,version=d.version,state=d.state,actor_id=u.id,detail={"approved":x.approved})); audit(db,u.id,"decision.vote",d); db.commit(); return out(d)
 @app.post("/decisions/{did}/supersede",status_code=201)
 def supersede(did,x:SupersedeIn,u:User=Depends(current_user),db:Session=Depends(get_db)):

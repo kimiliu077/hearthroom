@@ -8,6 +8,13 @@ CommonRoom is a modular monolith. The browser calls a FastAPI REST API for durab
 
 A human message is committed before broadcast. Messages may reference an earlier message in the same room, while reactions, family events, notification preferences, feedback, and expiring single-message share links remain separate bounded records. `@mentions` resolve only active agents attached to that group. Room owners can additionally enable a bounded proactive mode per attached agent; the server enforces a durable cooldown, daily audit-backed budget, one-helper selection, and a 512-token proactive cap. For each invocation the server revalidates the requesting membership, retrieves no more than current authorized memory, invokes the adapter, persists the answer, and broadcasts it. Agent output can trigger at most one explicitly opt-in relay, never a recursive chain.
 
+Authentication and product rate limits use database buckets. PostgreSQL advisory
+transaction locks serialize each quota key across workers; SQLite uses a single
+reentrant writer lock for local development. AI accounting reserves requests and
+maximum output tokens per user and room before a provider call. The production
+deployment intentionally runs one API replica because WebSocket fan-out and live
+generation cancellation remain process-local.
+
 ## Authorization model
 
 - Personal memory: owner only; never included merely because the owner belongs to a group.

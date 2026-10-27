@@ -56,6 +56,10 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
 - **A compact context surface** — people, agent access, memory, plans, quick votes, and next steps live beside the conversation.
+- **Private-by-default onboarding** — production is invitation-only after the first owner account; links are email-bound, hashed, expire after seven days, are single-use, and can be revoked by the room owner.
+- **Durable abuse and cost controls** — authentication, messaging, uploads, invitations, WebSockets, AI requests, and room token budgets are enforced in PostgreSQL, including across API workers.
+- **Data lifecycle controls** — room owners can choose 30/90/365-day message retention, users can export or delete their account, and room owners can delete a room.
+- **Production upload and backup safety** — uploads are forced-download and malware-scanned before acceptance; database dumps are restore-tested, upload archives are integrity-checked, and both are signed and encrypted before plaintext is removed.
 
 <p align="center">
   <img src="docs/assets/commonroom-decisions.png" alt="CommonRoom decisions panel showing a proposed decision and approval action" width="100%">
@@ -77,7 +81,7 @@ The demo creates a ready-to-use room with Planner and Critic, an intentional sha
 
 Voice recording requires a secure browser context (HTTPS or localhost) and microphone permission. When supported, transcription uses the browser's speech-recognition implementation; otherwise the audio note is still sent without a transcript. Offline queued messages are stored in the current browser profile and should not be used on shared devices.
 
-Attachments are limited by `MAX_UPLOAD_BYTES` (10 MB by default) and are stored in the persistent `uploads_data` volume in Compose deployments.
+Attachments are limited by `MAX_UPLOAD_BYTES` (10 MB by default) and are stored in the persistent `uploads_data` volume in Compose deployments. Production refuses to start unless malware scanning is enabled.
 
 ## Quick start
 
@@ -173,7 +177,7 @@ OLLAMA_E2E=1 npm run test:e2e
 
 The API is the authorization boundary. Membership, agent access, memory visibility, decision approval, and provider context are enforced server-side. See [docs/security.md](docs/security.md) for the threat model and known limitations.
 
-This is an MVP, not a production security certification. Current limitations include process-local WebSocket/run state, polling recovery, no password recovery/email verification, no Redis fan-out, in-process abuse limits, and provider requests that are not yet cancellable at the HTTP layer. Production uploads should also pass through an antivirus quarantine service.
+This is an MVP, not a production security certification. Current limitations include process-local WebSocket/run state, polling recovery, no password recovery/email verification, no Redis fan-out, and provider HTTP calls that may continue briefly after the local task is cancelled. Abuse limits are persisted in PostgreSQL and production uploads fail closed through ClamAV, but neither replaces external traffic protection or file sandboxing.
 
 ## Project docs
 

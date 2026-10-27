@@ -14,8 +14,12 @@ def upgrade():
     bind = op.get_bind()
     message_columns = {c["name"] for c in sa.inspect(bind).get_columns("messages")}
     if "reply_to_id" not in message_columns:
-        op.add_column("messages", sa.Column("reply_to_id", sa.String(), sa.ForeignKey("messages.id", ondelete="SET NULL"), nullable=True))
-        op.create_index("ix_messages_reply_to_id", "messages", ["reply_to_id"])
+        # Batch mode keeps fresh SQLite development/test databases compatible
+        # while remaining a normal ALTER TABLE operation on PostgreSQL.
+        with op.batch_alter_table("messages") as batch:
+            batch.add_column(sa.Column("reply_to_id", sa.String(), nullable=True))
+            batch.create_foreign_key("fk_messages_reply_to_id_messages", "messages", ["reply_to_id"], ["id"], ondelete="SET NULL")
+            batch.create_index("ix_messages_reply_to_id", ["reply_to_id"])
     tables = sa.inspect(bind).get_table_names()
     if "family_events" not in tables:
         op.create_table("family_events", sa.Column("id",sa.String(),primary_key=True),sa.Column("group_id",sa.String(),sa.ForeignKey("groups.id",ondelete="CASCADE"),nullable=False),sa.Column("title",sa.String(),nullable=False),sa.Column("starts_at",sa.DateTime(timezone=True),nullable=False),sa.Column("location",sa.String(),nullable=True),sa.Column("reminder_minutes",sa.Integer(),nullable=False,server_default="60"),sa.Column("created_by",sa.String(),sa.ForeignKey("users.id"),nullable=False),sa.Column("created_at",sa.DateTime(timezone=True),nullable=False))
@@ -34,4 +38,8 @@ def downgrade():
     bind=op.get_bind(); tables=sa.inspect(bind).get_table_names()
     for table in ("share_links","agent_feedback","notification_preferences","family_events"):
         if table in tables: op.drop_table(table)
-    if "reply_to_id" in {c["name"] for c in sa.inspect(bind).get_columns("messages")}: op.drop_column("messages","reply_to_id")
+    if "reply_to_id" in {c["name"] for c in sa.inspect(bind).get_columns("messages")}:
+        with op.batch_alter_table("messages") as batch:
+            batch.drop_index("ix_messages_reply_to_id")
+            batch.drop_constraint("fk_messages_reply_to_id_messages",type_="foreignkey")
+            batch.drop_column("reply_to_id")

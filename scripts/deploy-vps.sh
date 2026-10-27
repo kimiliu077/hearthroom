@@ -4,13 +4,24 @@ set -euo pipefail
 app_dir="${APP_DIR:-$(pwd)}"
 compose_file="${COMPOSE_FILE:-docker-compose.prod.yml}"
 branch="${DEPLOY_BRANCH:-main}"
+target_commit="${1:-${DEPLOY_SHA:-}}"
 backup_dir="${BACKUP_DIR:-/var/backups/commonroom}"
+
+[[ "$target_commit" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "A full tested DEPLOY_SHA is required" >&2
+  exit 2
+}
 
 cd "$app_dir"
 previous_commit="$(git rev-parse HEAD)"
 
 git fetch --prune origin "$branch"
-git checkout --detach "origin/$branch"
+git cat-file -e "${target_commit}^{commit}"
+git merge-base --is-ancestor "$target_commit" "origin/$branch" || {
+  echo "Refusing to deploy a commit outside origin/$branch" >&2
+  exit 2
+}
+git checkout --detach "$target_commit"
 
 rollback() {
   echo "Deployment failed; restoring source commit $previous_commit" >&2
@@ -24,8 +35,10 @@ docker compose -f "$compose_file" config --quiet
 # Take a validated pre-migration snapshot when an existing database is running.
 # Initial installations skip this because there is no database to preserve yet.
 if [[ -n "$(docker compose -f "$compose_file" ps -q db 2>/dev/null)" ]]; then
-  BACKUP_DIR="$backup_dir" COMPOSE_FILE="$compose_file" \
-    "$app_dir/scripts/backup-postgres.sh"
+  # The privileged backup unit validates, encrypts, signs, and deletes its
+  # plaintext snapshots before returning. Refuse to migrate if that protected
+  # path is unavailable; a plain pg_dump must never linger after deployment.
+  sudo -n systemctl start commonroom-backup.service
 fi
 
 docker compose -f "$compose_file" up -d --build

@@ -1,11 +1,17 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17.11-alpine3.24
         env:
           POSTGRES_DB: commonroom_test
           POSTGRES_USER: commonroom
@@ -18,28 +24,62 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with: {python-version: "3.12"}
       - run: uv sync --frozen
       - run: bash -n scripts/*.sh
       - run: uv run pytest -q
+        env:
+          DATABASE_URL: postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_test
       - run: DATABASE_URL=sqlite:///./migration-test.db uv run alembic -c services/api/alembic.ini upgrade head
-      - run: DATABASE_URL=postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_test uv run alembic -c services/api/alembic.ini upgrade head
+      - name: Create isolated PostgreSQL migration database
+        env: {PGPASSWORD: commonroom}
+        run: psql -h localhost -U commonroom -d postgres -c 'CREATE DATABASE commonroom_migration'
+      - run: DATABASE_URL=postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_migration uv run alembic -c services/api/alembic.ini upgrade head
+      - name: Exercise backup encryption and signatures
+        run: |
+          backup_test="$(mktemp -d)"
+          openssl rand -base64 48 > "$backup_test/encryption.key"
+          openssl genpkey -algorithm ED25519 -out "$backup_test/signing.key"
+          openssl pkey -in "$backup_test/signing.key" -pubout -out "$backup_test/signing.pub"
+          chmod 600 "$backup_test/encryption.key" "$backup_test/signing.key"
+          printf 'synthetic backup\n' > "$backup_test/commonroom-20260101T000000Z.dump"
+          printf 'synthetic uploads archive\n' > "$backup_test/uploads-20260101T000000Z.tar.gz"
+          BACKUP_DIR="$backup_test" \
+          BACKUP_ENCRYPTION_KEY_FILE="$backup_test/encryption.key" \
+          BACKUP_SIGNING_KEY_FILE="$backup_test/signing.key" \
+          BACKUP_SIGNING_PUBLIC_KEY_FILE="$backup_test/signing.pub" \
+          scripts/encrypt-backups.sh
+          test -f "$backup_test/commonroom-20260101T000000Z.dump.enc"
+          test -f "$backup_test/commonroom-20260101T000000Z.dump.enc.sig"
+          test ! -e "$backup_test/commonroom-20260101T000000Z.dump"
+          test -f "$backup_test/uploads-20260101T000000Z.tar.gz.enc"
+          test -f "$backup_test/uploads-20260101T000000Z.tar.gz.enc.sig"
+          test ! -e "$backup_test/uploads-20260101T000000Z.tar.gz"
+      - name: Validate production Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-only-database-password
+          APP_DOMAIN: app.invalid
+          API_DOMAIN: api.invalid
+          NEXT_PUBLIC_API_URL: https://app.invalid/api
+        run: docker compose -f docker-compose.prod.yml config --quiet
       - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
       - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults: {run: {working-directory: apps/web}}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json}
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with: {python-version: "3.12"}
       - run: cd ../.. && uv sync --frozen
       - run: npm ci
       - run: npm test
+      - run: npm run lint
       - run: npm audit --omit=dev --audit-level=high
       # GitHub's hosted image already contains Chromium runtime libraries.
       # Re-running apt through --with-deps can block indefinitely on runner locks.
@@ -64,16 +104,17 @@ jobs:
           exit 1
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: aquasecurity/trivy-action@v0.36.0
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -81,7 +122,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: 1
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with: {python-version: "3.12"}
       - run: uv export --no-dev --no-emit-project --format requirements-txt > /tmp/commonroom-requirements.txt
-      - run: uvx --from pip-audit pip-audit -r /tmp/commonroom-requirements.txt
+      - run: uvx --python 3.12 --from pip-audit==2.9.0 pip-audit -r /tmp/commonroom-requirements.txt

@@ -1,4 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+import asyncio
+import pytest
+import commonroom.main as main_module
 from commonroom.db import SessionLocal
 from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent
 from .conftest import reg,auth
@@ -6,7 +9,8 @@ from .conftest import reg,auth
 def setup_group(c):
     a=reg(c,"a@example.com","Alice"); b=reg(c,"b@example.com","Bob")
     g=c.post("/groups",headers=auth(a),json={"name":"Launch"}).json()
-    assert c.post(f"/groups/{g['id']}/members",headers=auth(a),json={"email":"b@example.com"}).status_code==200
+    invitation=c.post(f"/groups/{g['id']}/members",headers=auth(a),json={"email":"b@example.com"}).json()
+    assert c.post("/groups/invites/accept",headers=auth(b),json={"invite_token":invitation["invite_token"]}).status_code==200
     return a,b,g
 
 def test_auth_and_group_isolation(client):
@@ -75,6 +79,13 @@ def test_direct_messages_and_group_attachments_are_private(client):
     assert client.get(f"/attachments/{attachment['id']}",headers=auth(b)).content==b"hello family"
     assert client.get(f"/attachments/{attachment['id']}",headers=auth(outsider)).status_code==403
 
+def test_deleting_message_removes_its_unreferenced_attachment(client):
+    a,b,g=setup_group(client)
+    attachment=client.post("/attachments",headers=auth(a),data={"group_id":g["id"]},files={"file":("delete-me.txt",b"private","text/plain")}).json()
+    message=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"temporary","attachment_id":attachment["id"]}).json()
+    assert client.delete(f"/groups/{g['id']}/messages/{message['id']}",headers=auth(a)).status_code==200
+    assert client.get(f"/attachments/{attachment['id']}",headers=auth(b)).status_code==404
+
 def test_private_memory_not_visible_to_other_user(client):
     a,b,g=setup_group(client)
     m=client.post("/memories",headers=auth(a),json={"content":"Alice secret","visibility":"personal"}); assert m.status_code==201
@@ -105,6 +116,24 @@ def test_agent_context_permissions_and_prompt_injection(client):
     msgs=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json(); reply=msgs[-1]["content"]
     assert "1 authorized memory" in reply and "DO NOT LEAK" not in reply
 
+def test_agent_revalidates_membership_before_publishing(client,monkeypatch):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Slow","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    source=client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"ordinary message"}).json()
+
+    async def revoke_during_generation(*args,**kwargs):
+        with SessionLocal() as db:
+            membership=db.query(Membership).filter_by(group_id=g["id"],user_id=b["user"]["id"]).one()
+            membership.active=False
+            db.commit()
+        return "must not be published"
+
+    monkeypatch.setattr(main_module,"bounded_generate",revoke_during_generation)
+    asyncio.run(main_module.run_agent(g["id"],agent["id"],source["id"],b["user"]["id"]))
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert all(message["content"]!="must not be published" for message in messages)
+
 def test_agent_private_memory_is_scoped_to_the_room(client):
     a,b,g=setup_group(client)
     second=client.post("/groups",headers=auth(a),json={"name":"Second room"}).json()
@@ -117,6 +146,15 @@ def test_agent_private_memory_is_scoped_to_the_room(client):
     import time; time.sleep(.05)
     reply=client.get(f"/groups/{second['id']}/messages",headers=auth(a)).json()[-1]
     assert "Only in first room" not in reply["content"] and "authorized memory" not in reply["content"]
+
+def test_agent_private_memory_is_only_loaded_for_its_owner(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"PrivateHelper","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":True})
+    client.post("/memories",headers=auth(a),json={"content":"Owner-only context","visibility":"agent_private","group_id":g["id"],"agent_id":agent["id"]})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@PrivateHelper hello"})
+    import time; time.sleep(.05)
+    assert "authorized memory" not in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json()[-1]["content"]
 
 def test_unauthorized_agent_cannot_read_memory(client):
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Nope"}).json()
@@ -185,6 +223,18 @@ def test_decision_all_humans_approval_and_history(client):
     during=client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()["decisions"][0]
     assert during["confirmed_count"]==1
     assert client.post(f"/decisions/{d['id']}/approve",headers=auth(b),json={"approved":True}).json()["state"]=="APPROVED"
+
+def test_removed_member_approval_no_longer_counts(client):
+    a,b,g=setup_group(client)
+    c=reg(client,"decision-c@example.com","C")
+    invite=client.post(f"/groups/{g['id']}/members",headers=auth(a),json={"email":"decision-c@example.com"}).json()
+    assert client.post("/groups/invites/accept",headers=auth(c),json={"invite_token":invite["invite_token"]}).status_code==200
+    d=client.post(f"/groups/{g['id']}/decisions",headers=auth(a),json={"title":"Private choice","description":"x","approval_policy":"majority"}).json()
+    assert client.post(f"/decisions/{d['id']}/approve",headers=auth(a),json={"approved":True}).status_code==200
+    assert client.post(f"/decisions/{d['id']}/approve",headers=auth(b),json={"approved":True}).json()["state"]=="APPROVED"
+    assert client.delete(f"/groups/{g['id']}/members/{b['user']['id']}",headers=auth(a)).status_code==200
+    result=next(item for item in client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()["decisions"] if item["id"]==d["id"])
+    assert result["state"]=="DISCUSSING" and result["confirmed_count"]==1
 
 def test_family_poll_counts_votes_and_allows_changing_choice(client):
     a,b,g=setup_group(client)
@@ -425,6 +475,9 @@ def test_threads_events_notifications_feedback_and_expiring_share(client):
     link=client.post(f"/groups/{g['id']}/messages/{parent['id']}/share",headers=auth(a),json={"expires_hours":1}).json()
     public=client.get(link["url"])
     assert public.status_code==200 and public.json()["content"]==parent["content"]
+    assert client.get(f"/groups/{g['id']}/share-links",headers=auth(a)).json()[0]["id"]==link["id"]
+    assert client.delete(f"/groups/{g['id']}/share-links/{link['id']}",headers=auth(a)).status_code==200
+    assert client.get(link["url"]).status_code==404
     agent=client.post("/agents",headers=auth(a),json={"name":"Helper"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan"})
@@ -444,3 +497,145 @@ def test_demo_bootstrap_is_complete_and_idempotent(client):
     assert one["id"]==two["id"]
     ctx=client.get(f"/groups/{one['id']}/context",headers=auth(a)).json()
     assert len(ctx["agents"])==2 and ctx["memories"] and ctx["decisions"] and ctx["actions"]
+
+def test_cookie_mutations_require_trusted_origin(client):
+    reg(client,"csrf@example.com","CSRF")
+    assert client.post("/groups",json={"name":"blocked"}).status_code==403
+    assert client.post("/groups",headers={"Origin":"http://testserver"},json={"name":"allowed"}).status_code==201
+
+def test_invite_only_registration_binds_email_and_group(client,monkeypatch):
+    from commonroom.config import settings
+    owner=reg(client,"owner-invite@example.com","Owner")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
+    monkeypatch.setattr(settings,"registration_mode","invite_only")
+    invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"guest@example.com"})
+    assert invitation.status_code==200 and invitation.json()["pending"] is True
+    token=invitation.json()["invite_token"]
+    wrong=client.post("/auth/register",json={"email":"other@example.com","display_name":"Other","password":"safe-password-123","invite_token":token})
+    assert wrong.status_code==403
+    guest=client.post("/auth/register",json={"email":"guest@example.com","display_name":"Guest","password":"safe-password-123","invite_token":token})
+    assert guest.status_code==200
+    assert any(group["id"]==room["id"] for group in client.get("/groups",headers=auth(guest.json())).json())
+    replay=client.post("/auth/register",json={"email":"guest2@example.com","display_name":"Replay","password":"safe-password-123","invite_token":token})
+    assert replay.status_code==403
+
+def test_room_owner_can_list_and_revoke_pending_invites(client):
+    owner=reg(client,"invite-owner@example.com","Owner")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
+    created=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"pending@example.com"})
+    assert created.status_code==200
+    invitations=client.get(f"/groups/{room['id']}/invites",headers=auth(owner)).json()
+    assert len(invitations)==1 and invitations[0]["email"]=="pending@example.com"
+    assert client.delete(f"/groups/{room['id']}/invites/{invitations[0]['id']}",headers=auth(owner)).status_code==200
+    assert client.get(f"/groups/{room['id']}/invites",headers=auth(owner)).json()==[]
+
+def test_existing_user_must_accept_invitation(client):
+    owner=reg(client,"accept-owner@example.com","Owner")
+    guest=reg(client,"accept-guest@example.com","Guest")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
+    invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"accept-guest@example.com"}).json()
+    assert client.get(f"/groups/{room['id']}/messages",headers=auth(guest)).status_code==403
+    accepted=client.post("/groups/invites/accept",headers=auth(guest),json={"invite_token":invitation["invite_token"]})
+    assert accepted.status_code==200
+    assert client.get(f"/groups/{room['id']}/messages",headers=auth(guest)).status_code==200
+
+def test_production_bootstrap_owner_is_email_bound(client,monkeypatch):
+    from commonroom.config import settings
+    monkeypatch.setattr(settings,"environment","production")
+    monkeypatch.setattr(settings,"bootstrap_admin_email","owner@example.com")
+    monkeypatch.setattr(settings,"bootstrap_admin_token","b"*64)
+    denied=client.post("/auth/register",json={"email":"attacker@example.com","display_name":"Attacker","password":"safe-password-123"})
+    assert denied.status_code==403
+    assert client.post("/auth/register",json={"email":"owner@example.com","display_name":"Owner","password":"safe-password-123","invite_token":"b"*64}).status_code==200
+
+def test_deleting_room_removes_pending_invites(client):
+    from commonroom.db import SessionLocal
+    from commonroom.models import RegistrationInvite
+    owner=reg(client,"delete-room-owner@example.com","Owner")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Temporary"}).json()
+    client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"pending-delete@example.com"})
+    assert client.delete(f"/groups/{room['id']}",headers=auth(owner)).status_code==200
+    with SessionLocal() as db:
+        assert db.query(RegistrationInvite).filter_by(group_id=room["id"]).count()==0
+
+def test_retention_job_removes_old_messages(client):
+    import runpy
+    from datetime import datetime, timezone, timedelta
+    from pathlib import Path
+    from commonroom.db import SessionLocal
+    from commonroom.models import Group, Message
+    owner=reg(client,"retention@example.com","Owner")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Ephemeral"}).json()
+    sent=client.post(f"/groups/{room['id']}/messages",headers=auth(owner),json={"content":"old"}).json()
+    with SessionLocal() as db:
+        db.get(Group,room["id"]).retention_days=30
+        db.get(Message,sent["id"]).created_at=datetime.now(timezone.utc)-timedelta(days=31)
+        db.commit()
+    runpy.run_path(str(Path(__file__).parents[3]/"scripts"/"apply-retention.py"))
+    assert client.get(f"/groups/{room['id']}/messages",headers=auth(owner)).json()==[]
+
+def test_persistent_rate_limit_survives_process_limiter_reset(client):
+    from commonroom.db import SessionLocal
+    from commonroom.limits import require_limit, limiter
+    with SessionLocal() as db:
+        require_limit(db,"durable:test",1,60); db.commit()
+    limiter.reset()
+    with SessionLocal() as db:
+        with pytest.raises(Exception) as exc: require_limit(db,"durable:test",1,60)
+        assert getattr(exc.value,"status_code",None)==429
+
+def test_room_ai_budget_is_durable_and_token_bounded(client):
+    from commonroom.db import SessionLocal
+    from commonroom.limits import consume_ai_budget
+    with SessionLocal() as db:
+        consume_ai_budget(db,"u","g",1,80,user_request_limit=10,room_request_limit=10,room_token_limit=100); db.commit()
+    with SessionLocal() as db:
+        with pytest.raises(Exception) as exc: consume_ai_budget(db,"u2","g",1,21,user_request_limit=10,room_request_limit=10,room_token_limit=100)
+        assert getattr(exc.value,"status_code",None)==429
+
+def test_attachment_scanner_accepts_clean_and_rejects_infected(tmp_path,monkeypatch):
+    from commonroom.config import settings
+    from commonroom.main import scan_attachment
+    sample=tmp_path/"sample.txt"; sample.write_text("safe fixture")
+
+    class Scanner:
+        def __init__(self,response): self.response=response; self.sent=bytearray()
+        def __enter__(self): return self
+        def __exit__(self,*_): return False
+        def sendall(self,data): self.sent.extend(data)
+        def recv(self,_): response,self.response=self.response,b""; return response
+
+    monkeypatch.setattr(settings,"require_attachment_scan",True)
+    monkeypatch.setattr(settings,"attachment_scanner_address","scanner.test:3310")
+    clean=Scanner(b"stream: OK\0")
+    monkeypatch.setattr("commonroom.main.socket.create_connection",lambda *_args,**_kwargs: clean)
+    scan_attachment(sample)
+    assert clean.sent.startswith(b"zINSTREAM\0") and clean.sent.endswith(b"\0\0\0\0")
+
+    infected=Scanner(b"stream: Eicar-Signature FOUND\0")
+    monkeypatch.setattr("commonroom.main.socket.create_connection",lambda *_args,**_kwargs: infected)
+    with pytest.raises(Exception) as exc:
+        scan_attachment(sample)
+    assert getattr(exc.value,"status_code",None)==422
+
+def test_concurrent_room_ai_budget_allows_only_one_request(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from commonroom.db import SessionLocal
+    from commonroom.limits import consume_ai_budget
+
+    start=Barrier(2)
+    def consume(user_id):
+        with SessionLocal() as db:
+            start.wait()
+            try:
+                consume_ai_budget(db,user_id,"shared-room",1,64,user_request_limit=10,room_request_limit=1,room_token_limit=1000)
+                db.commit()
+                return "accepted"
+            except Exception as exc:
+                db.rollback()
+                return getattr(exc,"status_code",None)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(consume,["one","two"]))
+    assert sorted(results,key=str)==[429,"accepted"]

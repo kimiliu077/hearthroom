@@ -76,6 +76,11 @@ test("read receipt changes only after the recipient opens the message", async ({
     await sender.getByRole("button", { name: "Invite people" }).click();
     await sender.getByPlaceholder("Their email").fill(recipientEmail);
     await sender.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl=await sender.locator('text=/\\?invite=/').first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await recipient.goto(inviteUrl!);
+    await expect(recipient.locator("header").getByText("Receipt Room")).toBeVisible();
+    await sender.getByRole("button", { name: "×" }).click();
 
     await sender.getByPlaceholder(/Share a thought/).fill("Please read this update");
     await sender.getByRole("button", { name: "Send" }).click();

@@ -1,0 +1,40 @@
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+from commonroom.config import settings
+from commonroom.db import SessionLocal
+from commonroom.models import (
+    AIUsageBucket,
+    Attachment,
+    DirectMessage,
+    Group,
+    Message,
+    RateLimitBucket,
+    RegistrationInvite,
+)
+
+with SessionLocal() as db:
+    removed=0
+    for group in db.query(Group).filter(Group.retention_days.is_not(None)).all():
+        cutoff=datetime.now(timezone.utc)-timedelta(days=group.retention_days)
+        messages=db.query(Message).filter(Message.group_id==group.id,Message.created_at<cutoff).all()
+        attachment_ids={message.attachment_id for message in messages if message.attachment_id}
+        for message in messages: db.delete(message); removed+=1
+        db.flush()
+        for attachment_id in attachment_ids:
+            attachment=db.get(Attachment,attachment_id)
+            if attachment and not db.query(Message).filter_by(attachment_id=attachment_id).first():
+                (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+                db.delete(attachment)
+    now=datetime.now(timezone.utc)
+    db.query(RateLimitBucket).filter(RateLimitBucket.expires_at<now).delete(synchronize_session=False)
+    db.query(RegistrationInvite).filter(RegistrationInvite.expires_at<now).delete(synchronize_session=False)
+    usage_cutoff=(now-timedelta(days=90)).date().isoformat()
+    db.query(AIUsageBucket).filter(AIUsageBucket.day<usage_cutoff).delete(synchronize_session=False)
+    orphan_cutoff=now-timedelta(days=1)
+    for attachment in db.query(Attachment).filter(Attachment.created_at<orphan_cutoff).all():
+        if not db.query(Message).filter_by(attachment_id=attachment.id).first() and not db.query(DirectMessage).filter_by(attachment_id=attachment.id).first():
+            (Path(settings.uploads_dir)/attachment.stored_name).unlink(missing_ok=True)
+            db.delete(attachment)
+    db.commit()
+print(f"Applied room retention policies; removed {removed} messages")

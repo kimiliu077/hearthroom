@@ -8,7 +8,8 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 app_dir="${APP_DIR:-$(cd "$script_dir/.." && pwd -P)}"
-ops_user="${OPS_USER:-${SUDO_USER:-ubuntu}}"
+ops_user="${OPS_USER:-commonroom-backup}"
+deploy_user="${DEPLOY_USER:-${SUDO_USER:-}}"
 
 [[ "$app_dir" =~ ^/[A-Za-z0-9._/-]+$ ]] || {
   echo "APP_DIR contains unsupported characters" >&2
@@ -18,15 +19,20 @@ ops_user="${OPS_USER:-${SUDO_USER:-ubuntu}}"
   echo "OPS_USER is invalid" >&2
   exit 2
 }
-id "$ops_user" >/dev/null
-ops_group="$(id -gn "$ops_user")"
-
-for command_name in docker curl flock getent systemctl systemd-analyze; do
+for command_name in docker curl flock getent openssl systemctl systemd-analyze useradd visudo; do
   command -v "$command_name" >/dev/null || {
     echo "Missing required command: $command_name" >&2
     exit 1
   }
 done
+if ! id "$ops_user" >/dev/null 2>&1; then
+  useradd --system --no-create-home --shell /usr/sbin/nologin "$ops_user"
+fi
+[[ "$(getent passwd "$ops_user" | cut -d: -f7)" =~ (nologin|false)$ ]] || {
+  echo "OPS_USER must be a non-login service account" >&2
+  exit 2
+}
+ops_group="$(id -gn "$ops_user")"
 getent group docker >/dev/null || {
   echo "The docker group does not exist" >&2
   exit 1
@@ -42,6 +48,37 @@ install -d -o "$ops_user" -g "$ops_group" -m 0700 \
   /var/backups/commonroom /var/lib/commonroom-ops
 
 ops_env=/etc/commonroom-ops.env
+backup_key=/etc/commonroom-backup.key
+backup_signing_key=/etc/commonroom-backup-signing.key
+backup_signing_public_key=/etc/commonroom-backup-signing.pub
+if [[ ! -e "$backup_key" ]]; then
+  umask 077
+  openssl rand -base64 48 > "$backup_key"
+  chown "$ops_user:$ops_group" "$backup_key"
+  chmod 0600 "$backup_key"
+fi
+if [[ ! -e "$backup_signing_key" ]]; then
+  umask 077
+  openssl genpkey -algorithm ED25519 -out "$backup_signing_key"
+fi
+if [[ ! -e "$backup_signing_public_key" ]]; then
+  umask 077
+  openssl pkey -in "$backup_signing_key" -pubout -out "$backup_signing_public_key"
+fi
+chown "$ops_user:$ops_group" "$backup_key" "$backup_signing_key" "$backup_signing_public_key"
+chmod 0600 "$backup_key" "$backup_signing_key"
+chmod 0644 "$backup_signing_public_key"
+if [[ -n "$deploy_user" && "$deploy_user" != "root" ]]; then
+  [[ "$deploy_user" =~ ^[a-z_][a-z0-9_-]*[$]?$ ]] && id "$deploy_user" >/dev/null || {
+    echo "DEPLOY_USER is invalid" >&2
+    exit 2
+  }
+  systemctl_path="$(command -v systemctl)"
+  sudoers_file=/etc/sudoers.d/commonroom-deploy-backup
+  printf '%s ALL=(root) NOPASSWD: %s start commonroom-backup.service\n' "$deploy_user" "$systemctl_path" > "$sudoers_file"
+  chmod 0440 "$sudoers_file"
+  visudo -cf "$sudoers_file" >/dev/null
+fi
 if [[ ! -e "$ops_env" ]]; then
   install -m 0600 /dev/null "$ops_env"
   {
@@ -50,6 +87,9 @@ if [[ ! -e "$ops_env" ]]; then
     printf 'BACKUP_RETENTION_DAYS=14\n'
     printf 'MAX_BACKUP_AGE_MINUTES=1800\n'
     printf 'MIN_FREE_DISK_PERCENT=10\n'
+    printf 'BACKUP_ENCRYPTION_KEY_FILE=/etc/commonroom-backup.key\n'
+    printf 'BACKUP_SIGNING_KEY_FILE=/etc/commonroom-backup-signing.key\n'
+    printf 'BACKUP_SIGNING_PUBLIC_KEY_FILE=/etc/commonroom-backup-signing.pub\n'
     printf '# ALERT_WEBHOOK_URL=https://replace-with-your-private-webhook\n'
   } > "$ops_env"
 fi

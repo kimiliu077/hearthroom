@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     hosted_model_api_key: str | None = None
     uploads_dir: str = "./uploads"
     max_upload_bytes: int = 10_000_000
+    registration_mode: str = "open"
+    bootstrap_admin_email: str = ""
+    bootstrap_admin_token: str = ""
+    require_attachment_scan: bool = False
+    attachment_scanner_address: str = ""
+    max_daily_ai_requests_per_room: int = 100
+    max_daily_ai_tokens_per_room: int = 100_000
+    max_concurrent_ai_runs: int = 1
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
@@ -37,6 +45,12 @@ class Settings(BaseSettings):
             raise ValueError("CREDENTIAL_KEY must be set separately from JWT_SECRET in production")
         if self.demo_mode:
             raise ValueError("DEMO_MODE must be false in production")
+        if self.registration_mode not in {"invite_only", "closed"}:
+            raise ValueError("REGISTRATION_MODE must be invite_only or closed in production")
+        if not self.require_attachment_scan or not self.attachment_scanner_address:
+            raise ValueError("Production uploads require an attachment scanner")
+        if self.max_concurrent_ai_runs < 1 or self.max_concurrent_ai_runs > 4:
+            raise ValueError("MAX_CONCURRENT_AI_RUNS must be between 1 and 4")
         return self
 
 settings = Settings()

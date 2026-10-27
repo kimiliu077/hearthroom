@@ -14,9 +14,14 @@ class GroupState:
             q=q.filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="personal")&(Memory.owner_id==user_id)))
         else: q=q.filter(Memory.visibility=="personal",Memory.owner_id==user_id)
         return self._unexpired(q).all()
-    def visible_to_agent(self,agent_id:str,group_id:str):
+    def visible_to_agent(self,agent_id:str,group_id:str,requester_id:str):
         grant=self.db.query(GroupAgent).filter_by(agent_id=agent_id,group_id=group_id,active=True,can_read_group_memory=True).first()
         if not grant: raise HTTPException(403,"Agent memory access denied")
-        q=self.db.query(Memory).filter(Memory.revoked==False,Memory.validity=="current").filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="agent_private")&(Memory.agent_id==agent_id)&(Memory.group_id==group_id)))
-        return self._unexpired(q).all()
+        q=self.db.query(Memory).filter(Memory.revoked==False,Memory.validity=="current").filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="agent_private")&(Memory.agent_id==agent_id)&(Memory.group_id==group_id)&(Memory.owner_id==requester_id)))
+        rows=self._unexpired(q).order_by(Memory.updated_at.desc()).limit(20).all()
+        bounded=[]; characters=0
+        for row in rows:
+            if characters+len(row.content)>20000: continue
+            bounded.append(row); characters+=len(row.content)
+        return bounded
     def _unexpired(self,q): return q.filter((Memory.expires_at==None)|(Memory.expires_at>datetime.now(timezone.utc)))

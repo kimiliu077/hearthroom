@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:22.23.4-alpine3.24 AS build
 WORKDIR /app
 COPY apps/web/package*.json ./
 RUN npm ci
@@ -6,7 +6,7 @@ COPY apps/web .
 ARG NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
-FROM node:22-alpine
+FROM node:22.23.4-alpine3.24
 WORKDIR /app
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \

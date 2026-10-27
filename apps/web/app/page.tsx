@@ -85,6 +85,7 @@ export default function Home() {
   const [panel, setPanel] = useState<Panel>("people");
   const [showContext, setShowContext] = useState(true);
   const [registering, setRegistering] = useState(true);
+  const [inviteToken, setInviteToken] = useState("");
   const [search, setSearch] = useState("");
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
@@ -114,20 +115,32 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const flush = async () => {
-      if (!token || !navigator.onLine) return;
-      let pending: Obj[]=[]; try { pending=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); } catch { pending=[]; }
+      if (!token || !me?.id || !navigator.onLine) return;
+      let pending: Obj[]=[]; try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-100) : []; } catch { pending=[]; }
       const remaining: Obj[]=[];
-      for (const item of pending) { try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); } }
+      const now=Date.now();
+      for (const item of pending) {
+        if (!item.owner_id || now-Number(item.created_at || 0)>7*24*60*60*1000) continue;
+        if (item.owner_id!==me.id) { remaining.push(item); continue; }
+        try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); }
+      }
       if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
       if (pending.length !== remaining.length) void refresh();
     };
     window.addEventListener("online",flush); void flush(); return () => window.removeEventListener("online",flush);
-  }, [token, gid]);
+  }, [token, gid, me?.id]);
   useEffect(() => {
     // Migrate old browser sessions away from script-readable credentials.
     // The API's HttpOnly cookie is the only browser session credential.
     localStorage.removeItem("cr_user");
     localStorage.removeItem("cr_access_token");
+    const url=new URL(window.location.href);
+    const invitation=url.searchParams.get("invite") || "";
+    if (invitation) {
+      setInviteToken(invitation);
+      url.searchParams.delete("invite");
+      window.history.replaceState({},"",`${url.pathname}${url.search}${url.hash}`);
+    }
     const savedLanguage = localStorage.getItem("cr_language") as Language | null;
     fetch(`${API}/auth/me`, { credentials: "include" })
       .then((r) => r.ok ? r.json() : null)
@@ -146,6 +159,12 @@ export default function Home() {
         if (!gid && x.length) setGid(x[0].id);
       })
       .catch(fail);
+  useEffect(() => {
+    if (!token || !me?.id || !inviteToken) return;
+    void call("/groups/invites/accept",token,{method:"POST",body:JSON.stringify({invite_token:inviteToken})})
+      .then((result) => { setInviteToken(""); void loadGroups(); if (result.group_id) setGid(result.group_id); })
+      .catch(fail);
+  }, [token,me?.id,inviteToken]);
   const loadNotifications = async () => {
     if (!token) return;
     try { setNotifications(await call("/notifications", token)); } catch (e) { fail(e); }
@@ -290,7 +309,7 @@ export default function Home() {
         void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
       const mentionedMe = typeof v.data?.content === "string" && me?.display_name && v.data.content.toLowerCase().includes(`@${me.display_name.toLowerCase()}`);
       if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && !isQuietTime(notificationPrefs.current) && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
-        new Notification("New room message", { body: v.data.content.slice(0, 120), tag: `commonroom-${gid}` });
+        new Notification("CommonRoom", { body: "You have a new room message.", tag: `commonroom-${gid}` });
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
       if (v.type === "message.deleted")
@@ -366,7 +385,7 @@ export default function Home() {
       const fireAt=new Date(event.starts_at).getTime() - Number(event.reminder_minutes || 0) * 60_000;
       const delay=fireAt-Date.now();
       if (delay <= 0 || delay > 2_147_000_000) return null;
-      return window.setTimeout(() => new Notification(event.title, { body: event.location || "Upcoming room event", tag: `commonroom-event-${event.id}` }), delay);
+      return window.setTimeout(() => new Notification("CommonRoom", { body: "You have an upcoming room event.", tag: `commonroom-event-${event.id}` }), delay);
     }).filter(Boolean) as number[];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [gid, ctx.events]);
@@ -382,13 +401,15 @@ export default function Home() {
         body: JSON.stringify({
           email: f.get("email"),
           password: f.get("password"),
-          ...(registering ? { display_name: f.get("name") } : {}),
+          ...(registering ? { display_name: f.get("name"), invite_token: inviteToken || null } : {}),
         }),
       });
+      if (!registering && inviteToken) await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
       localStorage.removeItem("cr_user");
       localStorage.removeItem("cr_access_token");
       setToken("cookie");
       setMe(v.user);
+      setInviteToken("");
     } catch (e) {
       fail(e);
     }
@@ -450,8 +471,8 @@ export default function Home() {
     } catch (e) {
       if (!navigator.onLine && !editing) {
         let pending: Obj[] = [];
-        try { pending = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); } catch { pending = []; }
-        pending.push({ gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
+        try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
+        pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
         setText("");
         setReply(null);
@@ -553,6 +574,13 @@ export default function Home() {
   }
   function signOut() {
     void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
+    if (me?.id) {
+      try {
+        const queued=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]");
+        const remaining=Array.isArray(queued) ? queued.filter((item:Obj) => item.owner_id && item.owner_id!==me.id) : [];
+        if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
+      } catch { localStorage.removeItem("cr_offline_messages"); }
+    }
     setToken("");
     setMe(null);
     setGroups([]);
@@ -692,12 +720,12 @@ export default function Home() {
                   placeholder={t("message.search")}
                   className="room-search w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
                 />
-                <button
+                {ctx.my_role === "owner" && <button
                   onClick={() => setDialog("invite")}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
                   {t("room.invite")}
-                </button>
+                </button>}
                 <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   {language === "zh" ? "重点" : "Highlights"}
                 </button>
@@ -717,6 +745,7 @@ export default function Home() {
                     <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🗓 {language === "zh" ? "本周周报" : "Week digest"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void call(`/groups/${gid}/share-links`,token).then(async (links:Obj[]) => { const active=links.filter((link) => !link.revoked); if (!active.length) { setError(language === "zh" ? "没有可撤销的分享链接。" : "There are no active share links."); return; } if (confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) await Promise.all(active.map((link) => call(`/groups/${gid}/share-links/${link.id}`,token,{method:"DELETE"}))); }).catch(fail); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔒 {language === "zh" ? "撤销分享链接" : "Revoke share links"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
                   </div>}
@@ -1324,6 +1353,27 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
   };
   return (
     <>
+      {isOwner && <>
+        <PanelTitle title={language === "zh" ? "数据保留" : "Data retention"} />
+        <label className="mb-4 block text-xs text-[var(--muted)]">
+          {language === "zh" ? "自动删除早于所选期限的消息" : "Automatically delete messages older than"}
+          <select
+            className="field mt-2"
+            value={ctx.retention_days ?? ""}
+            onChange={(e) => {
+              const retention_days=e.target.value ? Number(e.target.value) : null;
+              void call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
+                .then(() => { updateCtx((current:Obj) => ({...current,retention_days})); })
+                .catch(fail);
+            }}
+          >
+            <option value="">{language === "zh" ? "永久保留" : "Keep forever"}</option>
+            <option value="30">30 {language === "zh" ? "天" : "days"}</option>
+            <option value="90">90 {language === "zh" ? "天" : "days"}</option>
+            <option value="365">1 {language === "zh" ? "年" : "year"}</option>
+          </select>
+        </label>
+      </>}
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
@@ -1774,6 +1824,10 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
 }
 function InviteDialog({ token, gid, close, done, fail }: any) {
   const { language } = useI18n();
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
+  const loadInvites = () => call(`/groups/${gid}/invites`,token).then(setPendingInvites).catch(fail);
+  useEffect(() => { void loadInvites(); }, [gid,token]);
   return (
     <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
       <form
@@ -1781,10 +1835,15 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           try {
-            await call(`/groups/${gid}/members`, token, {
+            const result=await call(`/groups/${gid}/members`, token, {
               method: "POST",
               body: JSON.stringify({ email: f.get("email") }),
             });
+            if (result.pending && result.invite_token) {
+              setInviteUrl(`${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`);
+              void loadInvites();
+              return;
+            }
             done();
             close();
           } catch (e) {
@@ -1793,7 +1852,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         }}
       >
         <p className="text-sm text-[#8d99ad]">
-          {language === "zh" ? "目前对方需要先注册账号。可分享的邀请链接会在后续加入。" : "For now, the person must register first. Shareable invite links are coming next."}
+          {language === "zh" ? "已注册用户会直接加入；新用户会生成一个 7 天有效的专属邀请链接。" : "Registered people join immediately; new people get a private link valid for 7 days."}
         </p>
         <input
           name="email"
@@ -1803,7 +1862,9 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
           required
         />
         <button className="small-primary">{language === "zh" ? "邀请" : "Invite"}</button>
+        {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p><button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
       </form>
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.email}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }

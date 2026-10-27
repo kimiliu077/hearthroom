@@ -5,7 +5,6 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +17,7 @@ jobs:
   deploy:
     # Keep deployment disabled until the VPS and all production secrets exist.
     # This prevents successful CI runs from attempting SSH with empty values.
-    if: vars.PRODUCTION_DEPLOY == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: vars.PRODUCTION_DEPLOY == 'true' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -38,8 +37,9 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/commonroom' }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
         run: >-
           ssh -i ~/.ssh/commonroom_deploy -p "$VPS_PORT"
           -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
           "$VPS_USER@$VPS_HOST"
-          "cd '$DEPLOY_PATH' && bash scripts/deploy-vps.sh"
+          "cd '$DEPLOY_PATH' && bash scripts/deploy-vps.sh '$DEPLOY_SHA'"

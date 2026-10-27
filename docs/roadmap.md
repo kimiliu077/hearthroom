@@ -10,7 +10,7 @@ Authentication, group membership/invitations, persistent realtime chat with thre
 2. Provider-native streaming and cancellable HTTP requests with visible, durable usage budgets.
 3. PostgreSQL FTS ranking, conflict-resolution UX, credential rotation, and multi-instance WebSocket fan-out.
 
-Technical debt includes richer validation, pagination, refresh-token/cookie sessions, transactional outbox delivery, rate limits backed by shared storage, and formal accessibility testing.
+Technical debt includes pagination, refresh-token rotation, transactional outbox delivery, shared WebSocket fan-out/cancellation, and formal accessibility testing.
 
 ## Deployment-gated security and reliability queue
 
@@ -39,13 +39,14 @@ provider credentials for these checks.
   untrusted users.
 - [ ] Move provider-key encryption to a KMS-backed key lifecycle with rotation and
   a tested re-encryption procedure.
-- [ ] Quarantine and scan public uploads for malware before making them available;
-  keep the current size/type/download-header protections.
-- [ ] Replace process-local rate limits, run locks, and WebSocket fan-out with shared
-  gateway/Redis/Postgres primitives before running multiple API replicas.
+- [x] Scan public uploads with a fail-closed internal ClamAV service before making
+  them available; retain size/type/quota/forced-download protections.
+- [x] Move abuse and AI-budget counters to PostgreSQL-backed buckets with advisory
+  locking. WebSocket fan-out and generation cancellation remain single-replica.
 - [x] Bound direct-message, memory, Agent-field/instruction, decision, action-item,
   WebSocket, and edge request inputs.
-- [ ] Add durable room-level provider usage budgets and request cancellation.
+- [x] Add durable room-level provider request/token budgets and bounded concurrent
+  generation. Provider-native cancellation and exact billing remain future work.
 - [ ] Pin production images, including Ollama, to reviewed versions or digests and
   add dependency/image SBOM and vulnerability review to release checks.
 - [x] Document provider retention/consent, account deletion semantics, backup/restore,

@@ -12,7 +12,11 @@ GitHub Actions automatically deploys `main` only after CI succeeds. Its SSH key 
 
 ## 1. Create the server
 
-Use an Ubuntu 24.04 LTS VM. For a small Alpha, start with at least 2 vCPU, 4 GB RAM, and 40 GB disk. If the same machine runs Ollama, more memory improves local generation latency.
+Use an Ubuntu 24.04 LTS VM. The checked-in Always Free profile targets 2 OCPU,
+12 GB RAM, and the provider's free boot-volume allowance. Its container memory
+caps total about 10.6 GB: 5 GB Ollama, 3.5 GB ClamAV, and the remainder for the
+application, database, proxy, and OS. Do not reduce ClamAV below 3 GB; signature
+loading and daily reloads are memory-intensive.
 
 Oracle Cloud Always Free Ampere A1 instances are a possible low-cost starting point. The free allocation is region-dependent and can be temporarily out of capacity; create the instance in the account's home region.
 
@@ -69,9 +73,16 @@ openssl rand -hex 32
 
 The production stack forces `ENVIRONMENT=production` and `DEMO_MODE=false`.
 The API uses HttpOnly session cookies, disables interactive API documentation,
-and applies per-user AI/upload limits. These limits are process-local; if you
-run multiple API replicas, add shared rate limiting at the reverse proxy or
-Redis layer. Keep `CORS_ORIGINS` set to the exact HTTPS app origin, never `*`.
+and applies PostgreSQL-backed abuse and AI budgets. Keep one API replica because
+live WebSockets and generation cancellation remain process-local. Keep
+`CORS_ORIGINS` set to the exact HTTPS app origin, never `*`.
+
+Set `BOOTSTRAP_ADMIN_EMAIL` to the intended first owner's email and generate a
+private `BOOTSTRAP_ADMIN_TOKEN` before a fresh database is exposed. Open the app
+as `/?invite=<token>` for the first registration. The API refuses first-account
+registration when either value is absent and requires both possession of the
+high-entropy token and the matching address. They are no longer used after the
+first account exists.
 
 ## 4. Start the production stack
 
@@ -101,6 +112,10 @@ curl https://api.example.com/health
 ```
 
 Open `https://app.example.com` and register the first user.
+That first account bootstraps the owner. With `REGISTRATION_MODE=invite_only`,
+all later accounts need an email-bound invitation created by a room owner.
+Existing users sign in through the invitation URL and explicitly accept it;
+inviting an address never silently adds an existing account to a room.
 
 ## 5. Add Ollama
 
@@ -127,17 +142,22 @@ Install the production timers after the stack is healthy:
 
 ```bash
 cd /opt/commonroom
-sudo APP_DIR=/opt/commonroom OPS_USER=ubuntu ./scripts/install-vps-ops.sh
+sudo APP_DIR=/opt/commonroom DEPLOY_USER=ubuntu ./scripts/install-vps-ops.sh
 ```
 
-The installer creates two hardened systemd timers:
+The installer creates a non-login `commonroom-backup` service account, private
+backup encryption/signing keys that are not owned by the SSH deployment user,
+and a narrowly scoped sudo rule that only lets `DEPLOY_USER` start the protected
+pre-deployment backup unit. It also installs two hardened systemd timers:
 
 - `commonroom-backup.timer` runs daily at 03:15 UTC (with a randomized delay),
   writes private PostgreSQL and upload archives to `/var/backups/commonroom`,
-  removes files older than the configured retention window, and restores every
-  new database dump into an isolated temporary database before declaring it valid.
+  restores every new database dump into an isolated temporary database, encrypts
+  both archives, removes plaintext, prunes old ciphertext, and applies room data
+  retention only after the new backup is verified.
 - `commonroom-monitor.timer` runs every five minutes and checks all Compose
-  services, the public HTTPS health endpoint, backup age, and free disk space.
+  services, the public HTTPS health endpoint, both database and upload backup
+  age/signatures, and free disk space.
 
 Inspect their state and logs with:
 
@@ -166,9 +186,9 @@ The repository includes two workflows:
   checks, frontend tests, browser E2E tests, npm production dependency auditing,
   secret scanning, filesystem vulnerability scanning, Python dependency auditing,
   and the frontend production build.
-- `Deploy production` runs after a successful `CI` workflow on `main`, or can be
-  started manually with `workflow_dispatch`. It connects to the VPS using SSH,
-  fetches `main`, runs `docker compose up -d --build`, waits for the API health
+- `Deploy production` runs only after a successful `CI` workflow on `main`. It
+  connects to the VPS using SSH,
+  fetches `main`, checks out the exact commit SHA that passed CI, runs `docker compose up -d --build`, waits for the API health
   check, and restores the previous source commit if deployment fails.
 
 Create a protected GitHub Environment named `production` and add these secrets:
@@ -202,34 +222,43 @@ Deletion requires the current password and removes private messages, memories,
 attachments, agents, and credentials; shared records retain only the minimum
 anonymized audit/history references needed for database integrity.
 
-Back up PostgreSQL before upgrades or migrations. Deployments now do this
-automatically when an existing database container is running. To run it manually
-from the repository root:
+Back up PostgreSQL before upgrades or migrations. Deployments now start the
+protected backup unit and refuse to migrate if it cannot finish. To run the same
+database + uploads backup manually:
 
 ```bash
-chmod +x scripts/backup-postgres.sh
-./scripts/backup-postgres.sh
+sudo systemctl start commonroom-backup.service
+sudo systemctl status commonroom-backup.service
 ```
 
-Backups are written to `/var/backups/commonroom` and older dump files are removed after 14
-days by default. The script writes to a temporary file, validates the custom
-PostgreSQL dump, and only then publishes the final filename. Override the
-location or retention window when needed:
+Backups are written to `/var/backups/commonroom`, restore-tested, encrypted as
+`.enc`, signed, and removed after 14 days by default. Plaintext exists only
+inside the protected unit and is deleted before the unit reports success. Do
+not invoke the individual dump scripts from the deployment account.
+
+To restore, first decrypt a copy without deleting the encrypted source. The key
+must be copied and protected separately from off-site ciphertext:
 
 ```bash
-BACKUP_DIR=/var/backups/commonroom BACKUP_RETENTION_DAYS=30 ./scripts/backup-postgres.sh
-BACKUP_DIR=/var/backups/commonroom ./scripts/backup-uploads.sh
-BACKUP_DIR=/var/backups/commonroom ./scripts/verify-postgres-backup.sh
+openssl pkeyutl -verify -rawin -pubin \
+  -inkey /etc/commonroom-backup-signing.pub \
+  -in /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc \
+  -sigfile /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc.sig
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+  -pass file:/etc/commonroom-backup.key \
+  -in /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc \
+  -out /tmp/commonroom-restore.dump
 ```
 
-To restore a dump into the running database, stop the API first and then run:
+Then stop the API and restore:
 
 ```bash
 docker compose -f docker-compose.prod.yml stop api
-cat ./backups/commonroom-YYYYMMDDTHHMMSSZ.dump | \
+cat /tmp/commonroom-restore.dump | \
   docker compose -f docker-compose.prod.yml exec -T db sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists'
 docker compose -f docker-compose.prod.yml start api
+rm -f /tmp/commonroom-restore.dump
 ```
 
 The local monitor and external GitHub check provide MVP health coverage, not a
@@ -237,9 +266,26 @@ high-availability guarantee. Multi-node WebSocket fan-out, centralized metrics,
 and an independent paging provider are still required before treating this as a
 high-availability deployment.
 
-The local backup directory is not disaster recovery: copy successful dumps to
+The local backup directory is not disaster recovery: copy verified encrypted archives and their signatures to
 Oracle Object Storage or another independent host. Keep at least one backup
 outside the VPS before treating the deployment as production-ready.
+
+Run the host/network audit after firewall or SSH changes and after each deploy:
+
+```bash
+sudo ./scripts/audit-vps-security.sh
+```
+
+Restrict SSH to your current stable public IP/CIDR before removing the broad rule;
+keep the current SSH session open and verify a second login first. The audit fails
+when port 22 is open to all IPv4/IPv6 addresses or when an internal Compose port is
+published.
+
+For zero-bill operation, the source configuration is only one guardrail. In OCI,
+confirm the chosen shape and boot volume are Always Free eligible, keep the tenancy
+within its free OCPU/RAM/storage totals, create a budget alert at a low threshold,
+and verify Cost Analysis remains `$0.00`. Container limits cannot prevent charges
+from separately created cloud resources.
 
 ## 8. Incident response
 
