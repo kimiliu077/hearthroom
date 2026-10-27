@@ -63,7 +63,9 @@ jobs:
           APP_DOMAIN: app.invalid
           API_DOMAIN: api.invalid
           NEXT_PUBLIC_API_URL: https://app.invalid/api
-        run: docker compose -f docker-compose.prod.yml config --quiet
+        run: |
+          cp .env.production.example .env
+          docker compose -f docker-compose.prod.yml config --quiet
       - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
       - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
   frontend:
