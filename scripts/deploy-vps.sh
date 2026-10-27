@@ -32,6 +32,10 @@ trap rollback ERR
 
 docker compose -f "$compose_file" config --quiet
 
+# Resolve architecture and registry failures before creating a backup or
+# touching the currently healthy stack. The app images are built locally.
+docker compose -f "$compose_file" pull --quiet db ollama clamd caddy
+
 # Take a validated pre-migration snapshot when an existing database is running.
 # Initial installations skip this because there is no database to preserve yet.
 if [[ -n "$(docker compose -f "$compose_file" ps -q db 2>/dev/null)" ]]; then

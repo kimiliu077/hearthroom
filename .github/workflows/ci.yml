@@ -66,6 +66,8 @@ jobs:
         run: |
           cp .env.production.example .env
           docker compose -f docker-compose.prod.yml config --quiet
+      - name: Verify ARM64 malware scanner image
+        run: docker buildx imagetools inspect clamav/clamav-debian:1.4.6 | grep -q 'linux/arm64'
       - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
       - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
   frontend:

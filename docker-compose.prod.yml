@@ -94,7 +94,9 @@ services:
     logging: {options: {max-size: "10m", max-file: "3"}}
 
   clamd:
-    image: clamav/clamav:1.4
+    # The Debian image is ClamAV's official multi-architecture build; the
+    # Alpine image does not publish an ARM64 manifest for this release line.
+    image: clamav/clamav-debian:1.4.6
     restart: unless-stopped
     volumes: ["clamav_data:/var/lib/clamav"]
     healthcheck:
