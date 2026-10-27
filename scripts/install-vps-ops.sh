@@ -87,6 +87,7 @@ if [[ ! -e "$ops_env" ]]; then
   install -m 0600 /dev/null "$ops_env"
   {
     printf 'PUBLIC_HEALTH_URL=https://%s/api/health\n' "$app_domain"
+    printf 'COMPOSE_PROJECT_NAME=commonroom\n'
     printf 'BACKUP_DIR=/var/backups/commonroom\n'
     printf 'BACKUP_RETENTION_DAYS=14\n'
     printf 'MAX_BACKUP_AGE_MINUTES=1800\n'

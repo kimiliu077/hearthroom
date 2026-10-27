@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-compose_file="${COMPOSE_FILE:-docker-compose.prod.yml}"
 backup_dir="${BACKUP_DIR:-/var/backups/commonroom}"
 backup_file="${1:-}"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib/docker-service.sh
+source "$script_dir/lib/docker-service.sh"
+db_container="$(require_compose_container db)"
 
 if [[ -z "$backup_file" ]]; then
   backup_file="$(find "$backup_dir" -maxdepth 1 -type f \
@@ -21,19 +24,19 @@ fi
 
 restore_db="commonroom_restore_$(date -u +%Y%m%d%H%M%S)_$$"
 cleanup() {
-  docker compose -f "$compose_file" exec -T db sh -c \
+  docker exec -i "$db_container" sh -c \
     'dropdb -U "$POSTGRES_USER" --if-exists --force "$1"' sh "$restore_db" \
     >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker compose -f "$compose_file" exec -T db sh -c \
+docker exec -i "$db_container" sh -c \
   'createdb -U "$POSTGRES_USER" -T template0 "$1"' sh "$restore_db"
-docker compose -f "$compose_file" exec -T db sh -c \
+docker exec -i "$db_container" sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$1" --exit-on-error --no-owner --no-privileges' \
   sh "$restore_db" < "$backup_file"
 
-table_count="$(docker compose -f "$compose_file" exec -T db sh -c \
+table_count="$(docker exec -i "$db_container" sh -c \
   'psql -U "$POSTGRES_USER" -d "$1" -Atqc \
     "select count(*) from information_schema.tables where table_schema = '\''public'\''"' \
   sh "$restore_db")"
@@ -42,7 +45,7 @@ table_count="$(docker compose -f "$compose_file" exec -T db sh -c \
   exit 1
 }
 
-docker compose -f "$compose_file" exec -T db sh -c \
+docker exec -i "$db_container" sh -c \
   'psql -U "$POSTGRES_USER" -d "$1" -Atqc "select version_num from alembic_version"' \
   sh "$restore_db" >/dev/null
 

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-compose_file="${COMPOSE_FILE:-docker-compose.prod.yml}"
 backup_dir="${BACKUP_DIR:-/var/backups/commonroom}"
 max_backup_age_minutes="${MAX_BACKUP_AGE_MINUTES:-1800}"
 min_free_disk_percent="${MIN_FREE_DISK_PERCENT:-10}"
@@ -9,6 +8,9 @@ state_file="${MONITOR_STATE_FILE:-/var/lib/commonroom-ops/monitor.state}"
 public_health_url="${PUBLIC_HEALTH_URL:-}"
 alert_webhook_url="${ALERT_WEBHOOK_URL:-}"
 backup_signing_public_key="${BACKUP_SIGNING_PUBLIC_KEY_FILE:-/etc/commonroom-backup-signing.pub}"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib/docker-service.sh
+source "$script_dir/lib/docker-service.sh"
 
 [[ "$max_backup_age_minutes" =~ ^[0-9]+$ ]] || {
   echo "MAX_BACKUP_AGE_MINUTES must be a non-negative integer" >&2
@@ -23,7 +25,7 @@ mkdir -p "$(dirname "$state_file")"
 failures=()
 
 for service in db api web ollama clamd caddy; do
-  container_id="$(docker compose -f "$compose_file" ps -q "$service" 2>/dev/null)"
+  container_id="$(find_compose_container "$service" || true)"
   if [[ -z "$container_id" ]]; then
     failures+=("$service container is not running")
     continue

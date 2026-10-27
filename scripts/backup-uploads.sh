@@ -2,10 +2,12 @@
 set -euo pipefail
 umask 077
 
-compose_file="${COMPOSE_FILE:-docker-compose.prod.yml}"
 backup_dir="${BACKUP_DIR:-/var/backups/commonroom}"
 retention_days="${BACKUP_RETENTION_DAYS:-14}"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib/docker-service.sh
+source "$script_dir/lib/docker-service.sh"
 
 [[ "$retention_days" =~ ^[0-9]+$ ]] || {
   echo "BACKUP_RETENTION_DAYS must be a non-negative integer" >&2
@@ -25,16 +27,12 @@ flock -n 9 || {
   exit 1
 }
 
-api_container="$(docker compose -f "$compose_file" ps -q api)"
-[[ -n "$api_container" ]] || {
-  echo "API container is not running" >&2
-  exit 1
-}
+api_container="$(require_compose_container api)"
 
 tmp_file="$(mktemp "${backup_dir}/.uploads-${timestamp}.XXXXXX.tar.gz")"
 trap 'rm -f "$tmp_file"' EXIT
 
-docker compose -f "$compose_file" exec -T api \
+docker exec -i "$api_container" \
   tar -C /app/uploads -czf - . > "$tmp_file"
 tar -tzf "$tmp_file" >/dev/null
 
