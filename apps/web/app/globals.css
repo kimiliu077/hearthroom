@@ -41,6 +41,13 @@ body {
   height: 100%;
   overflow: hidden;
 }
+.document-page {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+}
+.legal-copy strong { color: var(--text); }
+.legal-copy a { color: var(--accent); text-decoration: underline; }
 body {
   margin: 0;
   background: var(--bg);

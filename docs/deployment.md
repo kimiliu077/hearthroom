@@ -168,10 +168,12 @@ sudo journalctl -u commonroom-backup.service -u commonroom-monitor.service
 ```
 
 The installer creates `/etc/commonroom-ops.env` with mode `0600`. To receive
-state-change and recovery alerts, set `ALERT_WEBHOOK_URL` there to a private
-Slack- or Discord-compatible webhook, then run `sudo systemctl start
-commonroom-monitor.service`. Never put the webhook in Git or `.env` served to
-application containers.
+state-change and recovery alerts, configure one or more of
+`ALERT_DISCORD_WEBHOOK_URL`, `ALERT_TELEGRAM_BOT_TOKEN` plus
+`ALERT_TELEGRAM_CHAT_ID`, or the `ALERT_SMTP_*`/`ALERT_EMAIL_*` settings shown
+in the generated file. `ALERT_WEBHOOK_URL` remains available for a generic HTTPS
+webhook. Then run `sudo systemctl start commonroom-monitor.service`. Never put
+these credentials in Git or the application `.env`.
 
 An hourly GitHub Actions `Production health` workflow independently checks the
 public app and API, so a complete VPS outage is visible as a failed workflow.
@@ -221,6 +223,16 @@ download an export of their account data or permanently delete their account.
 Deletion requires the current password and removes private messages, memories,
 attachments, agents, and credentials; shared records retain only the minimum
 anonymized audit/history references needed for database integrity.
+
+Set `ADMIN_EMAILS` in the VPS `.env` to a comma-separated list of trusted
+operator account addresses. Those accounts receive an Admin link after their
+next sign-in. The console is still protected server-side if the link is hidden.
+
+Password-reset email can be enabled independently by filling `SMTP_HOST`,
+`SMTP_FROM`, and optional SMTP credentials. After delivery has been tested, set
+`EMAIL_VERIFICATION_REQUIRED=true` and redeploy. Production startup refuses an
+enforced-verification configuration with missing SMTP settings. Keep it false
+until a real message has arrived through the intended provider.
 
 Back up PostgreSQL before upgrades or migrations. Deployments now start the
 protected backup unit and refuse to migrate if it cannot finish. To run the same

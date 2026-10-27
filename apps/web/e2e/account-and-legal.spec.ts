@@ -1,0 +1,39 @@
+import { expect, test } from "@playwright/test";
+
+test("registration requires terms and public legal pages are readable", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder("Display name").fill("Legal Tester");
+  await page.getByPlaceholder("Email").fill(`legal-${Date.now()}@example.com`);
+  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByText("Make plans together")).not.toBeVisible();
+  await page.getByRole("link", { name: "Privacy Policy" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+  await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+  await page.goto("/data-deletion");
+  await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+});
+
+test("forgot password response does not disclose account existence", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Already registered? Sign in").click();
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await page.locator('input[name="email"]').fill(`missing-${Date.now()}@example.com`);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("status")).toHaveText("If an account exists, a reset link has been sent.");
+});
+
+test("admin page is denied to a normal signed-in user", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder("Display name").fill("Normal User");
+  await page.getByPlaceholder("Email").fill(`normal-${Date.now()}@example.com`);
+  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByText("Administrator access is required.", { exact: true })).toBeVisible();
+});

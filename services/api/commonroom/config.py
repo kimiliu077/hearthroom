@@ -18,6 +18,16 @@ class Settings(BaseSettings):
     registration_mode: str = "open"
     bootstrap_admin_email: str = ""
     bootstrap_admin_token: str = ""
+    admin_emails: str = ""
+    public_app_url: str = "http://localhost:3000"
+    email_verification_required: bool = False
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    smtp_use_ssl: bool = False
     require_attachment_scan: bool = False
     attachment_scanner_address: str = ""
     max_daily_ai_requests_per_room: int = 100
@@ -49,6 +59,10 @@ class Settings(BaseSettings):
             raise ValueError("REGISTRATION_MODE must be invite_only or closed in production")
         if not self.require_attachment_scan or not self.attachment_scanner_address:
             raise ValueError("Production uploads require an attachment scanner")
+        if self.email_verification_required and (not self.smtp_host or not self.smtp_from):
+            raise ValueError("SMTP_HOST and SMTP_FROM are required when email verification is enforced")
+        if not self.public_app_url.startswith("https://"):
+            raise ValueError("PUBLIC_APP_URL must use HTTPS in production")
         if self.max_concurrent_ai_runs < 1 or self.max_concurrent_ai_runs > 4:
             raise ValueError("MAX_CONCURRENT_AI_RUNS must be between 1 and 4")
         return self

@@ -2,7 +2,7 @@
 
 ## Completed
 
-Authentication, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, automatic production deployment, HTTPS, and a synthetic benchmark.
+Authentication, email verification/password recovery, Terms/Privacy/Data Deletion pages, allowlisted operations console, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, automatic production deployment, HTTPS, multi-channel operations alerts, and a synthetic benchmark.
 
 ## Next priorities
 
@@ -35,8 +35,8 @@ provider credentials for these checks.
 
 ### Fix after validation
 
-- [ ] Add password recovery, email verification, and optional MFA before inviting
-  untrusted users.
+- [x] Add password recovery and email verification with hashed single-use tokens;
+  SMTP activation is deployment configuration. Optional MFA remains future work.
 - [ ] Move provider-key encryption to a KMS-backed key lifecycle with rotation and
   a tested re-encryption procedure.
 - [x] Scan public uploads with a fail-closed internal ClamAV service before making

@@ -1,8 +1,8 @@
-import asyncio, re, os, json, hashlib, secrets, socket, struct
+import asyncio, re, os, json, hashlib, hmac, secrets, socket, struct
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.encoders import jsonable_encoder
@@ -15,6 +15,7 @@ from .models import *
 from .schemas import *
 from .security import *
 from .limits import client_key, require_limit, consume_ai_budget, quota_lock
+from .mailer import send_account_email, smtp_configured
 from packages.groupstate import GroupState
 from packages.agent_adapters import get_adapter, ProviderError
 
@@ -38,18 +39,22 @@ app.add_middleware(
 async def abuse_protection(request: Request, call_next):
     # Authentication endpoints are the only unauthenticated state-changing
     # endpoints. The per-user limits below protect authenticated expensive work.
-    if request.url.path in {"/auth/login", "/auth/register"} and request.method == "POST":
+    auth_paths={"/auth/login", "/auth/register", "/auth/verification/request", "/auth/password/forgot", "/auth/password/reset"}
+    if request.url.path in auth_paths and request.method == "POST":
         try:
             with SessionLocal() as db:
                 is_registration=request.url.path.endswith("/register")
                 require_limit(db, f"auth:{request.url.path}:{client_key(request)}", 20 if is_registration else 10, 60, "Too many authentication attempts")
                 db.commit()
         except HTTPException as exc:
+            with SessionLocal() as event_db:
+                security_event(event_db,request,"auth.rate_limited","blocked",detail={"path":request.url.path})
+                event_db.commit()
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin=request.headers.get("origin")
         allowed={value.strip() for value in settings.cors_origins.split(",") if value.strip()}
-        cookie_authenticated=bool(request.cookies.get("cr_session") and not request.headers.get("authorization") and request.url.path not in {"/auth/login","/auth/register"})
+        cookie_authenticated=bool(request.cookies.get("cr_session") and not request.headers.get("authorization") and request.url.path not in auth_paths)
         if (origin and origin not in allowed) or (cookie_authenticated and not origin):
             return JSONResponse({"detail":"Cross-origin request denied"},status_code=403)
     return await call_next(request)
@@ -106,13 +111,42 @@ async def bounded_generate(adapter, **kwargs):
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
     return d
-def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"created_at":u.created_at}
+def admin_email_set(): return {value.strip().casefold() for value in settings.admin_emails.split(",") if value.strip()}
+def is_admin(u:User)->bool: return u.email.casefold() in admin_email_set()
+def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"email_verified":bool(u.email_verified_at),"is_admin":is_admin(u),"created_at":u.created_at}
 def agent_out(a):
     d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
 def agent_room_out(a,viewer_id):
     if a.owner_id==viewer_id: return agent_out(a)
     return {"id":a.id,"owner_id":a.owner_id,"name":a.name,"provider":a.provider,"model":a.model,"role_description":a.role_description,"invocation_policy":a.invocation_policy}
 def audit(db,actor,action,obj,detail={}): db.add(AuditLog(actor_id=actor,action=action,resource_type=obj.__class__.__name__,resource_id=obj.id,detail=detail))
+def private_hash(value:str)->str: return hmac.new(settings.jwt_secret.encode(),value.casefold().encode(),hashlib.sha256).hexdigest()
+def security_event(db:Session,request:Request,event_type:str,outcome:str,actor_id:str|None=None,subject:str|None=None,detail:dict|None=None):
+    # Uvicorn accepts proxy metadata only from the private Caddy network, so
+    # request.client is already the trusted effective client. Never parse a
+    # user-supplied forwarding header here.
+    remote=request.client.host if request.client else "unknown"
+    user_agent=request.headers.get("user-agent","")[:500]
+    db.add(SecurityEvent(event_type=event_type,outcome=outcome,actor_id=actor_id,subject_hash=private_hash(subject) if subject else None,client_hash=private_hash(f"{remote}|{user_agent}"),detail=detail or {}))
+def require_admin(u:User=Depends(current_user))->User:
+    if not is_admin(u): raise HTTPException(403,"Administrator access required")
+    return u
+def issue_account_token(db:Session,u:User,purpose:str,ttl:timedelta)->str:
+    now=datetime.now(timezone.utc)
+    db.query(AccountToken).filter_by(user_id=u.id,purpose=purpose,used_at=None).update({AccountToken.used_at:now},synchronize_session=False)
+    raw=secrets.token_urlsafe(48)
+    db.add(AccountToken(user_id=u.id,purpose=purpose,token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=now+ttl))
+    return raw
+def consume_account_token(db:Session,raw:str,purpose:str)->tuple[AccountToken,User]:
+    row=db.query(AccountToken).filter_by(token_hash=hashlib.sha256(raw.encode()).hexdigest(),purpose=purpose,used_at=None).first()
+    expiry=row.expires_at.replace(tzinfo=timezone.utc) if row and row.expires_at.tzinfo is None else (row.expires_at if row else None)
+    if not row or not expiry or expiry<datetime.now(timezone.utc): raise HTTPException(400,"This link is invalid or expired")
+    user=db.get(User,row.user_id)
+    if not user: raise HTTPException(400,"This link is invalid or expired")
+    return row,user
+def deliver_account_email(email:str,purpose:str,token:str)->None:
+    try: send_account_email(email,purpose,token)
+    except Exception: pass
 def poll_out(db,poll,user_id):
     options=db.query(PollOption).filter_by(poll_id=poll.id).order_by(PollOption.position).all()
     votes=db.query(PollVote).filter_by(poll_id=poll.id).all()
@@ -287,7 +321,8 @@ def set_session_cookie(response: Response, token: str) -> None:
 @app.get("/health")
 def health(): return {"status":"ok"}
 @app.post("/auth/register")
-def register(x:Register,response:Response,db:Session=Depends(get_db)):
+def register(x:Register,request:Request,response:Response,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    if not x.accept_terms: raise HTTPException(422,"You must accept the Terms of Service and Privacy Policy")
     with quota_lock(db,"registration"):
         invite=None
         user_count=db.query(User).count()
@@ -301,19 +336,59 @@ def register(x:Register,response:Response,db:Session=Depends(get_db)):
             expires=invite.expires_at.replace(tzinfo=timezone.utc) if invite and invite.expires_at.tzinfo is None else (invite.expires_at if invite else None)
             if not invite or invite.email.casefold()!=x.email.casefold() or expires<datetime.now(timezone.utc): raise HTTPException(403,"Invitation is invalid or expired")
         if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Account already exists; sign in to accept this invitation")
-        u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password)); db.add(u); db.flush()
+        now=datetime.now(timezone.utc)
+        u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password),email_verified_at=None if settings.email_verification_required else now,terms_accepted_at=now,terms_version="2026-10-27"); db.add(u); db.flush()
         if invite:
             invite.used_at=datetime.now(timezone.utc)
             existing=db.query(Membership).filter_by(group_id=invite.group_id,user_id=u.id).first()
             if not existing: db.add(Membership(group_id=invite.group_id,user_id=u.id))
             recompute_room_decisions(db,invite.group_id,u.id)
+        verification_token=issue_account_token(db,u,"verify_email",timedelta(hours=24)) if settings.email_verification_required else None
+        security_event(db,request,"auth.registered","success",u.id,u.email,{"verification_required":settings.email_verification_required})
         db.commit()
+    if verification_token:
+        background_tasks.add_task(deliver_account_email,u.email,"verify_email",verification_token)
+        return {"verification_required":True,"email_sent":smtp_configured(),"user":user_out(u)}
     token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
 @app.post("/auth/login")
-def login(x:Login,response:Response,db:Session=Depends(get_db)):
+def login(x:Login,request:Request,response:Response,db:Session=Depends(get_db)):
     u=db.query(User).filter_by(email=x.email.lower()).first()
-    if not u or not verify_password(x.password,u.password_hash): raise HTTPException(401,"Invalid credentials")
+    if not u or not verify_password(x.password,u.password_hash):
+        security_event(db,request,"auth.login","failed",u.id if u else None,str(x.email)); db.commit()
+        raise HTTPException(401,"Invalid credentials")
+    if settings.email_verification_required and not u.email_verified_at:
+        security_event(db,request,"auth.login","unverified",u.id,u.email); db.commit()
+        raise HTTPException(403,"Verify your email before signing in")
+    security_event(db,request,"auth.login","success",u.id,u.email); db.commit()
     token=token_for(u); set_session_cookie(response, token); return {"access_token":token,"user":user_out(u)}
+@app.post("/auth/verification/request")
+def request_verification(x:EmailRequest,request:Request,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    u=db.query(User).filter_by(email=str(x.email).lower()).first()
+    if u and not u.email_verified_at:
+        raw=issue_account_token(db,u,"verify_email",timedelta(hours=24)); security_event(db,request,"auth.verification_requested","accepted",u.id,u.email); db.commit()
+        background_tasks.add_task(deliver_account_email,u.email,"verify_email",raw)
+    return {"ok":True,"message":"If this account needs verification, an email has been sent."}
+@app.post("/auth/verification/confirm")
+def confirm_verification(x:TokenConfirm,request:Request,db:Session=Depends(get_db)):
+    with quota_lock(db,f"account-token:{hashlib.sha256(x.token.encode()).hexdigest()}"):
+        row,u=consume_account_token(db,x.token,"verify_email")
+        row.used_at=datetime.now(timezone.utc); u.email_verified_at=datetime.now(timezone.utc)
+        security_event(db,request,"auth.email_verified","success",u.id,u.email); db.commit()
+    return {"ok":True}
+@app.post("/auth/password/forgot")
+def forgot_password(x:EmailRequest,request:Request,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    u=db.query(User).filter_by(email=str(x.email).lower()).first()
+    if u:
+        raw=issue_account_token(db,u,"reset_password",timedelta(minutes=30)); security_event(db,request,"auth.password_reset_requested","accepted",u.id,u.email); db.commit()
+        background_tasks.add_task(deliver_account_email,u.email,"reset_password",raw)
+    return {"ok":True,"message":"If an account exists, a reset link has been sent."}
+@app.post("/auth/password/reset")
+def reset_password(x:PasswordReset,request:Request,db:Session=Depends(get_db)):
+    with quota_lock(db,f"account-token:{hashlib.sha256(x.token.encode()).hexdigest()}"):
+        row,u=consume_account_token(db,x.token,"reset_password")
+        row.used_at=datetime.now(timezone.utc); u.password_hash=hash_password(x.password); u.token_version+=1
+        security_event(db,request,"auth.password_reset","success",u.id,u.email); db.commit()
+    return {"ok":True}
 @app.get("/auth/me")
 def me(u:User=Depends(current_user)): return user_out(u)
 @app.get("/auth/export")
@@ -391,6 +466,7 @@ async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(curren
     db.query(NotificationPreference).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(GroupReadState).filter_by(user_id=u.id).delete(synchronize_session=False)
     db.query(RegistrationInvite).filter((RegistrationInvite.created_by==u.id)|(RegistrationInvite.email==u.email)).delete(synchronize_session=False)
+    db.query(AccountToken).filter_by(user_id=u.id).delete(synchronize_session=False)
     owned_groups=[membership.group_id for membership in db.query(Membership).filter_by(user_id=u.id,role="owner",active=True).all()]
     for group_id in owned_groups:
         successor=db.query(Membership).filter(Membership.group_id==group_id,Membership.user_id!=u.id,Membership.active==True).first()
@@ -415,6 +491,36 @@ async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(curren
     departing_user_id=u.id
     db.delete(u); db.commit(); cancel_generations_for_user(departing_user_id); await hub.disconnect_user_everywhere(departing_user_id); response.delete_cookie("cr_session")
     return {"ok":True,"message":"Account and owned personal data deleted"}
+
+@app.get("/admin/summary")
+def admin_summary(admin:User=Depends(require_admin),db:Session=Depends(get_db)):
+    since=datetime.now(timezone.utc)-timedelta(hours=24)
+    return {
+        "users":db.query(User).filter(~User.email.like("deleted-%@invalid.local")).count(),
+        "rooms":db.query(Group).count(),
+        "messages":db.query(Message).count()+db.query(DirectMessage).count(),
+        "agent_requests_today":db.query(func.coalesce(func.sum(AIUsageBucket.requests),0)).filter(AIUsageBucket.day==datetime.now(timezone.utc).date().isoformat()).scalar(),
+        "failed_logins_24h":db.query(SecurityEvent).filter(SecurityEvent.event_type=="auth.login",SecurityEvent.outcome=="failed",SecurityEvent.created_at>=since).count(),
+        "rate_limits_24h":db.query(SecurityEvent).filter(SecurityEvent.event_type=="auth.rate_limited",SecurityEvent.created_at>=since).count(),
+        "email_delivery_configured":smtp_configured(),
+        "email_verification_required":settings.email_verification_required,
+    }
+@app.get("/admin/users")
+def admin_users(limit:int=50,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.query(User).filter(~User.email.like("deleted-%@invalid.local")).order_by(User.created_at.desc()).limit(min(max(limit,1),100)).all()
+    return [{**user_out(row),"rooms":db.query(Membership).filter_by(user_id=row.id,active=True).count(),"terms_version":row.terms_version} for row in rows]
+@app.get("/admin/rooms")
+def admin_rooms(limit:int=50,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.query(Group).order_by(Group.created_at.desc()).limit(min(max(limit,1),100)).all()
+    return [{"id":row.id,"name":row.name,"created_at":row.created_at,"retention_days":row.retention_days,"members":db.query(Membership).filter_by(group_id=row.id,active=True).count(),"messages":db.query(Message).filter_by(group_id=row.id).count(),"agents":db.query(GroupAgent).filter_by(group_id=row.id,active=True).count()} for row in rows]
+@app.get("/admin/agent-usage")
+def admin_agent_usage(limit:int=100,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.query(AIUsageBucket).order_by(AIUsageBucket.updated_at.desc()).limit(min(max(limit,1),200)).all()
+    return [{"scope":row.scope_key,"day":row.day,"requests":row.requests,"reserved_tokens":row.reserved_tokens,"updated_at":row.updated_at} for row in rows]
+@app.get("/admin/security-events")
+def admin_security_events(limit:int=100,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.query(SecurityEvent).order_by(SecurityEvent.created_at.desc()).limit(min(max(limit,1),200)).all()
+    return [{"id":row.id,"event_type":row.event_type,"outcome":row.outcome,"actor_id":row.actor_id,"subject":row.subject_hash[:12] if row.subject_hash else None,"client":row.client_hash[:12],"detail":row.detail,"created_at":row.created_at} for row in rows]
 
 @app.get("/groups")
 def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):

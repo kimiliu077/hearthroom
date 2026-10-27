@@ -7,6 +7,10 @@ Private messages, personal/group memory, identity, decisions, provider credentia
 ## Implemented controls
 
 - Argon2 password hashing; expiring HS256 sessions; token-version revocation.
+- Email verification and password reset use purpose-bound, short-lived, single-use random tokens; only SHA-256 token hashes are stored, and password reset revokes every existing session.
+- New accounts record acceptance of the current Terms and Privacy Policy. Public legal pages describe data processing and deletion semantics without claiming end-to-end encryption.
+- Administrator access is an exact email allowlist supplied only through the deployment environment. Admin APIs expose bounded operational views and never serialize password hashes, session versions, provider credentials, raw reset tokens, or raw client IP addresses.
+- Failed logins, verification/reset activity, and authentication throttling create pseudonymous security events using keyed, irreversible subject/client fingerprints.
 - Active membership checks on every group route and WebSocket handshake.
 - Centralized `GroupState` retrieval with group, owner, agent-grant, expiry, validity, and revocation filtering.
 - Fernet authenticated encryption of provider keys using a deployment secret.
@@ -87,8 +91,7 @@ The WebSocket hub and active generation/cancellation map are process-local; keep
 one API replica until fan-out and cancellation move to shared infrastructure.
 Browser sessions use HttpOnly, Secure cookies in production with SameSite
 protection, while bearer headers remain supported for API clients. Provider data
-already transmitted cannot be recalled. MFA, password recovery, email
-verification, KMS-backed key rotation, exact provider-cost metering, and an
+already transmitted cannot be recalled. MFA, KMS-backed key rotation, exact provider-cost metering, and an
 independent penetration test remain future hardening. The deployment user needs
 Docker access and is therefore highly privileged on the single host even though
 backup keys are owned by a separate non-login service account; protect and rotate

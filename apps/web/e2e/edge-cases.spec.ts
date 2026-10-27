@@ -6,6 +6,7 @@ async function register(page: any) {
   await page.getByPlaceholder("Display name").fill("Edge Case User");
   await page.getByPlaceholder("Email").fill(email);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
   return { email, password: "safe-password-123" };

@@ -81,6 +81,7 @@ export default function Home() {
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
   const [showContext, setShowContext] = useState(true);
@@ -396,14 +397,20 @@ export default function Home() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
+      setError(""); setAuthNotice("");
       const v = await call(registering ? "/auth/register" : "/auth/login", "", {
         method: "POST",
         body: JSON.stringify({
           email: f.get("email"),
           password: f.get("password"),
-          ...(registering ? { display_name: f.get("name"), invite_token: inviteToken || null } : {}),
+          ...(registering ? { display_name: f.get("name"), invite_token: inviteToken || null, accept_terms: f.get("accept_terms") === "on" } : {}),
         }),
       });
+      if (v.verification_required) {
+        setAuthNotice(language === "zh" ? "验证邮件已发送。验证邮箱后即可登录。" : "Check your email to verify your account, then sign in.");
+        setRegistering(false);
+        return;
+      }
       if (!registering && inviteToken) await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
       localStorage.removeItem("cr_user");
       localStorage.removeItem("cr_access_token");
@@ -630,6 +637,7 @@ export default function Home() {
         setRegistering={setRegistering}
         onSubmit={auth}
         error={error}
+        notice={authNotice}
       />
       </LanguageContext.Provider>
     );
@@ -682,6 +690,7 @@ export default function Home() {
         <div className="absolute inset-x-3 bottom-16 flex gap-2 text-[10px] text-[#8d99ad]">
           <button onClick={() => void exportAccount()} className="hover:text-[var(--accent)]">{t("account.export")}</button>
           <button onClick={() => void deleteAccount()} className="hover:text-red-300">{t("account.delete")}</button>
+          {me?.is_admin && <a href="/admin" className="hover:text-[var(--accent)]">Admin</a>}
         </div>
       </aside>
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
@@ -967,7 +976,7 @@ export default function Home() {
   );
 }
 
-function Auth({ registering, setRegistering, onSubmit, error }: any) {
+function Auth({ registering, setRegistering, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -1011,7 +1020,9 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
             {t("auth.password.help")}
           </p>
         )}
+        {registering && <label className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[var(--text-soft)]"><input name="accept_terms" type="checkbox" required className="mt-0.5"/><span>{language === "zh" ? "我同意" : "I agree to the"} <a href="/terms" className="text-[var(--accent-strong)]">{language === "zh" ? "服务条款" : "Terms"}</a> {language === "zh" ? "和" : "and"} <a href="/privacy" className="text-[var(--accent-strong)]">{language === "zh" ? "隐私政策" : "Privacy Policy"}</a>.</span></label>}
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
+        {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
           {registering ? t("auth.create") : t("auth.signin")}
         </button>
@@ -1024,9 +1035,11 @@ function Auth({ registering, setRegistering, onSubmit, error }: any) {
             ? t("auth.switch.signin")
             : t("auth.switch.create")}
         </button>
+        {!registering && <a href="/forgot-password" className="mt-3 block text-center text-sm text-[var(--accent-strong)]">{language === "zh" ? "忘记密码？" : "Forgot password?"}</a>}
         <button type="button" onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="mt-3 w-full text-sm text-[#8d99ad]">
           {t("language.switch")}
         </button>
+        <nav aria-label="Legal" className="mt-5 flex flex-wrap justify-center gap-3 border-t border-[var(--line)] pt-4 text-xs text-[var(--muted)]"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/data-deletion">Data deletion</a></nav>
       </form>
     </main>
   );

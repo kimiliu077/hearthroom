@@ -1,0 +1,6 @@
+"use client";
+import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import "../account-action.css";
+const API=process.env.NEXT_PUBLIC_API_URL||"http://127.0.0.1:8000";
+export default function ResetPassword(){const [token,setToken]=useState("");const [message,setMessage]=useState("");useEffect(()=>{const value=new URLSearchParams(location.hash.slice(1)).get("token")||"";setToken(value);history.replaceState({},"",location.pathname);},[]);const submit=async(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const password=new FormData(e.currentTarget).get("password");const r=await fetch(`${API}/auth/password/reset`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password})});const data=await r.json();setMessage(r.ok?"Password updated. You can sign in now.":data.detail||"This link is invalid or expired.");};return <main className="account-action-shell"><form className="account-action-card" onSubmit={submit}><Link href="/">← CommonRoom</Link><h1>Choose a new password</h1><input className="field" name="password" type="password" minLength={10} autoComplete="new-password" required/>{message&&<p role="status">{message}</p>}<button disabled={!token}>Update password</button></form></main>}

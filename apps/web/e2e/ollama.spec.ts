@@ -8,6 +8,7 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByPlaceholder("Display name").fill("Local Model Tester");
   await page.getByPlaceholder("Email").fill(`ollama-${Date.now()}@example.com`);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();

@@ -21,6 +21,7 @@ test("production supports a real room conversation with Ollama", async ({
     await page.getByPlaceholder("Display name").fill("Production Smoke Test");
     await page.getByPlaceholder("Email").fill(email);
     await page.getByPlaceholder("Password (10+ characters)").fill(password);
+    await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByText("Make plans together")).toBeVisible();
     registered = true;

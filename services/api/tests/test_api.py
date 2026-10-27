@@ -18,6 +18,54 @@ def test_auth_and_group_isolation(client):
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(outsider)).status_code==403
     assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).status_code==200
 
+def test_registration_requires_explicit_terms_acceptance(client):
+    response=client.post("/auth/register",json={"email":"terms@example.com","display_name":"Terms","password":"safe-password-123","accept_terms":False})
+    assert response.status_code==422
+
+def test_email_verification_uses_single_use_hashed_token(client,monkeypatch):
+    from commonroom.config import settings
+    from commonroom.models import AccountToken
+    captured={}
+    monkeypatch.setattr(settings,"email_verification_required",True)
+    monkeypatch.setattr(main_module,"send_account_email",lambda email,purpose,token: captured.update(email=email,purpose=purpose,token=token))
+    response=client.post("/auth/register",json={"email":"verify@example.com","display_name":"Verify","password":"safe-password-123","accept_terms":True})
+    assert response.status_code==200 and response.json()["verification_required"] is True
+    assert client.post("/auth/login",json={"email":"verify@example.com","password":"safe-password-123"}).status_code==403
+    with SessionLocal() as db:
+        row=db.query(AccountToken).one()
+        assert captured["token"] not in row.token_hash and len(row.token_hash)==64
+    confirmed=client.post("/auth/verification/confirm",json={"token":captured["token"]})
+    assert confirmed.status_code==200
+    assert client.post("/auth/verification/confirm",json={"token":captured["token"]}).status_code==400
+    assert client.post("/auth/login",json={"email":"verify@example.com","password":"safe-password-123"}).status_code==200
+
+def test_password_reset_is_generic_single_use_and_revokes_sessions(client,monkeypatch):
+    account=reg(client,"reset@example.com","Reset")
+    captured={}
+    monkeypatch.setattr(main_module,"send_account_email",lambda email,purpose,token: captured.update(token=token,purpose=purpose))
+    unknown=client.post("/auth/password/forgot",json={"email":"missing@example.com"})
+    known=client.post("/auth/password/forgot",json={"email":"reset@example.com"})
+    assert unknown.status_code==known.status_code==200 and unknown.json()["message"]==known.json()["message"]
+    reset=client.post("/auth/password/reset",json={"token":captured["token"],"password":"new-safe-password-456"})
+    assert reset.status_code==200
+    assert client.get("/auth/me",headers=auth(account)).status_code==401
+    assert client.post("/auth/password/reset",json={"token":captured["token"],"password":"another-password-789"}).status_code==400
+    assert client.post("/auth/login",json={"email":"reset@example.com","password":"safe-password-123"}).status_code==401
+    assert client.post("/auth/login",json={"email":"reset@example.com","password":"new-safe-password-456"}).status_code==200
+
+def test_admin_console_is_allowlisted_and_redacts_security_identifiers(client,monkeypatch):
+    from commonroom.config import settings
+    admin=reg(client,"admin@example.com","Admin"); member=reg(client,"member@example.com","Member")
+    monkeypatch.setattr(settings,"admin_emails","admin@example.com")
+    client.post("/auth/login",json={"email":"member@example.com","password":"wrong-password"})
+    assert client.get("/admin/summary",headers=auth(member)).status_code==403
+    summary=client.get("/admin/summary",headers=auth(admin))
+    assert summary.status_code==200 and summary.json()["users"]==2 and summary.json()["failed_logins_24h"]==1
+    users=client.get("/admin/users",headers=auth(admin))
+    assert users.status_code==200 and "password_hash" not in users.text and all(row["is_admin"]==(row["email"]=="admin@example.com") for row in users.json())
+    events=client.get("/admin/security-events",headers=auth(admin)).json()
+    assert events and len(events[0]["client"])==12 and "member@example.com" not in str(events)
+
 def test_unicode_names_and_messages_round_trip(client):
     a=reg(client,"zh@example.com","小明")
     g=client.post("/groups",headers=auth(a),json={"name":"家庭聚会"}).json()
@@ -280,7 +328,7 @@ def test_action_and_agent_memory_cannot_cross_group_boundaries(client):
     assert client.post("/memories",headers=auth(a),json={"content":"private","visibility":"agent_private","group_id":g["id"],"agent_id":other_agent["id"]}).status_code==403
 
 def test_auth_cookie_can_authenticate_without_bearer_header(client):
-    response=client.post("/auth/register",json={"email":"cookie@example.com","display_name":"Cookie","password":"safe-password-123"})
+    response=client.post("/auth/register",json={"email":"cookie@example.com","display_name":"Cookie","password":"safe-password-123","accept_terms":True})
     assert response.status_code==200 and "cr_session=" in response.headers["set-cookie"]
     assert client.get("/auth/me").json()["email"]=="cookie@example.com"
 
@@ -511,12 +559,12 @@ def test_invite_only_registration_binds_email_and_group(client,monkeypatch):
     invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"guest@example.com"})
     assert invitation.status_code==200 and invitation.json()["pending"] is True
     token=invitation.json()["invite_token"]
-    wrong=client.post("/auth/register",json={"email":"other@example.com","display_name":"Other","password":"safe-password-123","invite_token":token})
+    wrong=client.post("/auth/register",json={"email":"other@example.com","display_name":"Other","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert wrong.status_code==403
-    guest=client.post("/auth/register",json={"email":"guest@example.com","display_name":"Guest","password":"safe-password-123","invite_token":token})
+    guest=client.post("/auth/register",json={"email":"guest@example.com","display_name":"Guest","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert guest.status_code==200
     assert any(group["id"]==room["id"] for group in client.get("/groups",headers=auth(guest.json())).json())
-    replay=client.post("/auth/register",json={"email":"guest2@example.com","display_name":"Replay","password":"safe-password-123","invite_token":token})
+    replay=client.post("/auth/register",json={"email":"guest2@example.com","display_name":"Replay","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert replay.status_code==403
 
 def test_room_owner_can_list_and_revoke_pending_invites(client):
@@ -544,9 +592,9 @@ def test_production_bootstrap_owner_is_email_bound(client,monkeypatch):
     monkeypatch.setattr(settings,"environment","production")
     monkeypatch.setattr(settings,"bootstrap_admin_email","owner@example.com")
     monkeypatch.setattr(settings,"bootstrap_admin_token","b"*64)
-    denied=client.post("/auth/register",json={"email":"attacker@example.com","display_name":"Attacker","password":"safe-password-123"})
+    denied=client.post("/auth/register",json={"email":"attacker@example.com","display_name":"Attacker","password":"safe-password-123","accept_terms":True})
     assert denied.status_code==403
-    assert client.post("/auth/register",json={"email":"owner@example.com","display_name":"Owner","password":"safe-password-123","invite_token":"b"*64}).status_code==200
+    assert client.post("/auth/register",json={"email":"owner@example.com","display_name":"Owner","password":"safe-password-123","invite_token":"b"*64,"accept_terms":True}).status_code==200
 
 def test_deleting_room_removes_pending_invites(client):
     from commonroom.db import SessionLocal

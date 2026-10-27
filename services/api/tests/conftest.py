@@ -19,5 +19,5 @@ def client():
     with TestClient(app) as c: yield c
 
 def reg(c,email,name="User"):
-    r=c.post("/auth/register",json={"email":email,"display_name":name,"password":"safe-password-123"}); assert r.status_code==200,r.text; return r.json()
+    r=c.post("/auth/register",json={"email":email,"display_name":name,"password":"safe-password-123","accept_terms":True}); assert r.status_code==200,r.text; return r.json()
 def auth(v): return {"Authorization":f"Bearer {v['access_token']}"}

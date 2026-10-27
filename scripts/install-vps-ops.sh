@@ -19,7 +19,7 @@ deploy_user="${DEPLOY_USER:-${SUDO_USER:-}}"
   echo "OPS_USER is invalid" >&2
   exit 2
 }
-for command_name in docker curl flock getent openssl systemctl systemd-analyze useradd visudo; do
+for command_name in docker curl flock getent openssl python3 systemctl systemd-analyze useradd visudo; do
   command -v "$command_name" >/dev/null || {
     echo "Missing required command: $command_name" >&2
     exit 1
@@ -96,6 +96,15 @@ if [[ ! -e "$ops_env" ]]; then
     printf 'BACKUP_SIGNING_KEY_FILE=/etc/commonroom-backup-signing.key\n'
     printf 'BACKUP_SIGNING_PUBLIC_KEY_FILE=/etc/commonroom-backup-signing.pub\n'
     printf '# ALERT_WEBHOOK_URL=https://replace-with-your-private-webhook\n'
+    printf '# ALERT_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...\n'
+    printf '# ALERT_TELEGRAM_BOT_TOKEN=replace-with-bot-token\n'
+    printf '# ALERT_TELEGRAM_CHAT_ID=replace-with-chat-id\n'
+    printf '# ALERT_SMTP_HOST=smtp.example.com\n'
+    printf '# ALERT_SMTP_PORT=587\n'
+    printf '# ALERT_SMTP_USERNAME=alerts@example.com\n'
+    printf '# ALERT_SMTP_PASSWORD=replace-with-app-password\n'
+    printf '# ALERT_EMAIL_FROM=alerts@example.com\n'
+    printf '# ALERT_EMAIL_TO=owner@example.com\n'
   } > "$ops_env"
 fi
 

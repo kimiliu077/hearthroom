@@ -6,7 +6,6 @@ max_backup_age_minutes="${MAX_BACKUP_AGE_MINUTES:-1800}"
 min_free_disk_percent="${MIN_FREE_DISK_PERCENT:-10}"
 state_file="${MONITOR_STATE_FILE:-/var/lib/commonroom-ops/monitor.state}"
 public_health_url="${PUBLIC_HEALTH_URL:-}"
-alert_webhook_url="${ALERT_WEBHOOK_URL:-}"
 backup_signing_public_key="${BACKUP_SIGNING_PUBLIC_KEY_FILE:-/etc/commonroom-backup-signing.pub}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib/docker-service.sh
@@ -94,15 +93,8 @@ fi
 
 send_alert() {
   local alert_message="$1"
-  [[ -n "$alert_webhook_url" ]] || return 0
-  local payload
-  payload="$(python3 -c \
-    'import json,sys; print(json.dumps({"text":sys.argv[1], "content":sys.argv[1]}))' \
-    "$alert_message")"
-  curl --fail --silent --show-error --max-time 15 \
-    -H 'Content-Type: application/json' --data-binary "$payload" \
-    "$alert_webhook_url" >/dev/null || \
-    echo "Warning: alert webhook delivery failed" >&2
+  python3 "$script_dir/send-ops-alert.py" "$alert_message" || \
+    echo "Warning: all configured alert deliveries failed" >&2
 }
 
 if [[ "$current_state" != "$previous_state" ]]; then

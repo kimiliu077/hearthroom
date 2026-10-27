@@ -5,12 +5,14 @@ from commonroom.config import settings
 from commonroom.db import SessionLocal
 from commonroom.models import (
     AIUsageBucket,
+    AccountToken,
     Attachment,
     DirectMessage,
     Group,
     Message,
     RateLimitBucket,
     RegistrationInvite,
+    SecurityEvent,
 )
 
 with SessionLocal() as db:
@@ -29,6 +31,8 @@ with SessionLocal() as db:
     now=datetime.now(timezone.utc)
     db.query(RateLimitBucket).filter(RateLimitBucket.expires_at<now).delete(synchronize_session=False)
     db.query(RegistrationInvite).filter(RegistrationInvite.expires_at<now).delete(synchronize_session=False)
+    db.query(AccountToken).filter(AccountToken.expires_at<now).delete(synchronize_session=False)
+    db.query(SecurityEvent).filter(SecurityEvent.created_at<now-timedelta(days=180)).delete(synchronize_session=False)
     usage_cutoff=(now-timedelta(days=90)).date().isoformat()
     db.query(AIUsageBucket).filter(AIUsageBucket.day<usage_cutoff).delete(synchronize_session=False)
     orphan_cutoff=now-timedelta(days=1)
