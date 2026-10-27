@@ -46,6 +46,10 @@ app_domain="$(sed -n 's/^APP_DOMAIN=//p' "$app_dir/.env" | tail -n 1)"
 
 install -d -o "$ops_user" -g "$ops_group" -m 0700 \
   /var/backups/commonroom /var/lib/commonroom-ops
+# Existing installations originally wrote backups as the deploy user. Migrate
+# those files so retention and verification continue to work after privilege
+# separation.
+chown -R "$ops_user:$ops_group" /var/backups/commonroom /var/lib/commonroom-ops
 
 ops_env=/etc/commonroom-ops.env
 backup_key=/etc/commonroom-backup.key
