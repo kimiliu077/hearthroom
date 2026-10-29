@@ -5,31 +5,35 @@ test("production supports a real room conversation with Ollama", async ({
 }) => {
   test.skip(
     process.env.PRODUCTION_E2E !== "1",
-    "opt-in test creates and removes a production test account",
+    "opt-in test uses a dedicated production QA account",
   );
   test.setTimeout(180_000);
 
-  const password = "production-smoke-password-123";
-  const email = `production-smoke-${Date.now()}@example.com`;
+  const email = process.env.PRODUCTION_E2E_EMAIL;
+  const password = process.env.PRODUCTION_E2E_PASSWORD;
+  const appURL = process.env.E2E_BASE_URL;
   const apiURL = process.env.E2E_API_URL;
+  expect(email, "PRODUCTION_E2E_EMAIL must identify a dedicated QA account").toBeTruthy();
+  expect(password, "PRODUCTION_E2E_PASSWORD must be set for the QA account").toBeTruthy();
+  expect(appURL, "E2E_BASE_URL must be set for CSRF-safe cleanup").toBeTruthy();
   expect(apiURL, "E2E_API_URL must be set for cleanup").toBeTruthy();
+  const roomName = `Production Smoke ${Date.now()}`;
 
-  let registered = false;
+  let signedIn = false;
   let completed = false;
   try {
     await page.goto("/");
-    await page.getByPlaceholder("Display name").fill("Production Smoke Test");
-    await page.getByPlaceholder("Email").fill(email);
-    await page.getByPlaceholder("Password (10+ characters)").fill(password);
-    await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText("Make plans together")).toBeVisible();
-    registered = true;
+    await page.getByRole("button", { name: "Already registered? Sign in" }).click();
+    await page.getByPlaceholder("Email").fill(email!);
+    await page.getByPlaceholder("Password (10+ characters)").fill(password!);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Rooms" })).toBeVisible();
+    signedIn = true;
 
-    page.once("dialog", (dialog) => dialog.accept("Production Smoke Room"));
-    await page.getByRole("button", { name: "Create empty room" }).click();
+    page.once("dialog", (dialog) => dialog.accept(roomName));
+    await page.getByRole("button", { name: "＋ New room" }).click();
     await expect(
-      page.locator("header").getByText("Production Smoke Room"),
+      page.locator("header").getByText(roomName),
     ).toBeVisible();
 
     await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
@@ -65,20 +69,25 @@ test("production supports a real room conversation with Ollama", async ({
     await expect(agentMessages).toHaveCount(2, { timeout: 120_000 });
 
     await page.reload();
-    await expect(page.locator('article[data-sender-type="agent"]').first()).toContainText("PRODUCTION_OLLAMA_OK");
+    await page.getByRole("button", { name: `# ${roomName}` }).click();
+    await expect(
+      page.locator('article[data-sender-type="agent"]').filter({ hasText: "PRODUCTION_OLLAMA_OK" }).first(),
+    ).toBeVisible();
     completed = true;
   } finally {
-    if (registered && apiURL) {
-      await page.request.post(`${apiURL}/auth/login`, {
-        data: { email, password },
-      });
-      const response = await page.request.delete(`${apiURL}/auth/account`, {
-        data: { password },
-      });
+    if (signedIn && apiURL) {
+      const groupsResponse = await page.request.get(`${apiURL}/groups`);
+      const groups = groupsResponse.ok() ? await groupsResponse.json() : [];
+      const room = groups.find((group: { id: string; name: string }) => group.name === roomName);
+      const response = room
+        ? await page.request.delete(`${apiURL}/groups/${room.id}`, {
+            headers: { Origin: appURL! },
+          })
+        : groupsResponse;
       if (completed) {
         expect(
           response.ok(),
-          `production smoke account cleanup failed (${response.status()})`,
+          `production smoke room cleanup failed (${response.status()})`,
         ).toBeTruthy();
       }
     }
