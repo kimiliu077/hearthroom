@@ -13,20 +13,22 @@ and [preview limitations](https://developers.openai.com/siwc/token-sharing-open-
 
 ## Eligibility and deployment boundary
 
-The preview is intended for open-source, locally hosted applications. OpenAI's
-self-hosted VM guide also supports an open-source app running on a remote VM,
-provided OAuth completes locally through a loopback callback and credentials
-are transferred over a protected channel.
+The preview supports open-source applications and personal projects that run
+locally. OpenAI's self-hosted VM guide also documents running an open-source app
+on a remote VM, provided OAuth completes locally through a loopback callback
+and credentials are transferred over a protected channel. Repository visibility
+alone is not stated as an eligibility test in the official documentation.
 
-CommonRoom follows that VM design. The checked-in feature is disabled by
-default. A private or otherwise ineligible remote-hosted deployment must keep it
-disabled and must not work around the restriction. Verify current eligibility
-against the official preview documentation before enabling it.
+CommonRoom follows that self-hosted VM design. The checked-in feature is
+disabled by default and must be enabled explicitly by the operator. A personal
+local installation or eligible personal self-hosted VM can use the flow below.
+If CommonRoom is offered as a paid or operator-hosted remote service to other
+users, complete OpenAI's current interest/access process before enabling plan
+usage for those users. Do not use the self-hosted path to bypass that process.
 
-### Testing while the repository is private
+### Automated testing without an OpenAI account
 
-Keep `CHATGPT_SUBSCRIPTION_OAUTH_ENABLED=false` on the VPS. You can still test
-the complete CommonRoom integration without using a real account:
+You can test the complete CommonRoom integration without using a real account:
 
 ```bash
 uv run pytest -q services/api/tests/test_chatgpt_subscription.py
