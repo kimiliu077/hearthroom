@@ -53,7 +53,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
-- **Local or hosted inference** — deterministic mock agents for demos, Ollama for private local inference, plus OpenAI, Gemini, Claude, OpenAI-compatible, and operator-hosted adapters.
+- **Private local inference by default** — Qwen 3 through Ollama is the zero-configuration default, with optional OpenAI, Gemini, Claude, and OpenAI-compatible adapters.
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
 - **A compact context surface** — people, agent access, memory, plans, quick votes, and next steps live beside the conversation.
 - **Private-by-default onboarding** — production is invitation-only after the first owner account; links are email-bound, hashed, expire after seven days, are single-use, and can be revoked by the room owner.
@@ -143,7 +143,7 @@ FastAPI API ─── GroupState authorization boundary
        │
 SQLAlchemy / SQLite or PostgreSQL
        │
-Agent adapters: mock · Ollama · OpenAI · Gemini · Claude · compatible · hosted
+Agent adapters: Ollama (Qwen 3 default) · OpenAI · Gemini · Claude · OpenAI-compatible
 ```
 
 - `apps/web` — Next.js client and browser E2E tests

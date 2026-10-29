@@ -1960,16 +1960,14 @@ function DirectDialog({ token, me, target, close, fail }: any) {
 
 function AgentDialog({ token, gid, close, done, fail }: any) {
   const { language } = useI18n();
-  const [provider, setProvider] = useState("mock");
+  const [provider, setProvider] = useState("ollama");
   const [advanced, setAdvanced] = useState(false);
   const defaults: Record<string, string> = {
-    mock: "deterministic",
     ollama: "qwen3:1.7b",
     openai: "gpt-5-mini",
     gemini: "gemini-2.5-flash",
     anthropic: "claude-sonnet-4-5",
     openai_compatible: "default",
-    commonroom_hosted: "default",
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
   return (
@@ -2024,21 +2022,19 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <button type="button" onClick={() => setAdvanced((value) => !value)} className="mt-3 text-left text-sm text-[var(--accent-strong)]">
           {advanced ? "⌄" : "›"} {language === "zh" ? "高级设置" : "Advanced settings"}
         </button>
-        {!advanced && <input type="hidden" name="provider" value="mock" />}
+        {!advanced && <input type="hidden" name="provider" value="ollama" />}
         {advanced && <>
         <label className="mt-2 block text-xs text-[var(--muted)]">{language === "zh" ? "AI 来源" : "AI source"}</label>
         <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-1">
-          <option value="mock">Mock (free demo)</option>
-          <option value="ollama">Ollama (free, on this computer)</option>
+          <option value="ollama">Ollama (private, on this server)</option>
           <option value="openai">OpenAI API</option>
           <option value="gemini">Google Gemini API</option>
           <option value="anthropic">Anthropic Claude API</option>
           <option value="openai_compatible">OpenAI-compatible server</option>
-          <option value="commonroom_hosted">CommonRoom hosted model (when enabled)</option>
         </select>
         <p className="mt-2 text-xs text-[#8d99ad]">
-          {provider === "ollama" || provider === "mock"
-            ? (language === "zh" ? "本地或演示模式会把房间内容保留在这台服务器上。" : "Local/demo mode keeps room context on this server.")
+          {provider === "ollama"
+            ? (language === "zh" ? "本地模型会把房间内容保留在这台服务器上。" : "The local model keeps room context on this server.")
             : (language === "zh" ? "被邀请时，近期房间内容和授权记忆可能会发送给所选服务商。" : "When invited, recent room context and authorized memory may be sent to the selected provider.")}
         </p>
         <input
@@ -2057,16 +2053,14 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           className="field mt-2"
         />
         </>}
-        {!advanced && <input type="hidden" name="model" value={defaults.mock} />}
+        {!advanced && <input type="hidden" name="model" value={defaults.ollama} />}
         <label className="mt-3 flex gap-2 text-sm">
           <input name="memory" type="checkbox" defaultChecked /> {language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}
         </label>
         <p className="text-xs text-amber-300">
-          {provider === "ollama" || provider === "mock"
+          {provider === "ollama"
             ? (language === "zh" ? "不会把房间内容发送给付费云服务。使用 Ollama 时，需要它运行在 CommonRoom 所在的服务器上。" : "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host.")
-            : provider === "commonroom_hosted"
-              ? (language === "zh" ? "此模型由部署者提供和管理，具体可用性和限制由服务器决定。" : "The deployment operator pays for and controls this model service; availability and limits are server-defined.")
-              : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}
+            : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}
         </p>
         <button className="small-primary">{language === "zh" ? "创建并添加" : "Create and add"}</button>
       </form>

@@ -205,7 +205,7 @@ def test_agent_private_memory_is_only_loaded_for_its_owner(client):
     assert "authorized memory" not in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json()[-1]["content"]
 
 def test_unauthorized_agent_cannot_read_memory(client):
-    a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Nope"}).json()
+    a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Nope","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":False})
     client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Nope hi"})
     import time;time.sleep(.05)
@@ -322,9 +322,9 @@ def test_action_and_agent_memory_cannot_cross_group_boundaries(client):
     decision=client.post(f"/groups/{g2['id']}/decisions",headers=auth(c),json={"title":"Private","description":"x"}).json()
     assert client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"bad owner","owner_id":c["user"]["id"]}).status_code==403
     assert client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"bad decision","decision_id":decision["id"]}).status_code==422
-    agent=client.post("/agents",headers=auth(a),json={"name":"Private helper"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Private helper","provider":"mock"}).json()
     assert client.post("/memories",headers=auth(a),json={"content":"private","visibility":"agent_private","group_id":g["id"],"agent_id":agent["id"]}).status_code==422
-    other_agent=client.post("/agents",headers=auth(c),json={"name":"Other helper"}).json()
+    other_agent=client.post("/agents",headers=auth(c),json={"name":"Other helper","provider":"mock"}).json()
     assert client.post("/memories",headers=auth(a),json={"content":"private","visibility":"agent_private","group_id":g["id"],"agent_id":other_agent["id"]}).status_code==403
 
 def test_auth_cookie_can_authenticate_without_bearer_header(client):
@@ -377,25 +377,30 @@ def test_provider_failure_is_safe(client):
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Cloud","provider":"openai","model":"gpt-x"}).json();client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
     r=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Cloud hello"}); assert r.status_code==201
 
-def test_free_and_cloud_provider_options(client):
+def test_free_and_cloud_provider_options(client,monkeypatch):
     a=reg(client,"providers@example.com","Providers")
+    default=client.post("/agents",headers=auth(a),json={"name":"Default"})
+    assert default.status_code==201 and default.json()["provider"]=="ollama" and default.json()["model"]=="qwen3:1.7b"
     for provider,model in (("ollama","qwen3:4b"),("anthropic","claude-test"),("openai_compatible","local-model")):
         response=client.post("/agents",headers=auth(a),json={"name":provider,"provider":provider,"model":model})
         assert response.status_code==201 and response.json()["provider"]==provider
-    hosted=client.post("/agents",headers=auth(a),json={"name":"Hosted","provider":"commonroom_hosted","model":"default"})
-    assert hosted.status_code==503
+    retired=client.post("/agents",headers=auth(a),json={"name":"Hosted","provider":"commonroom_hosted","model":"default"})
+    assert retired.status_code==422
+    monkeypatch.setattr("commonroom.main.settings.environment","production")
+    internal=client.post("/agents",headers=auth(a),json={"name":"Internal","provider":"mock","model":"deterministic"})
+    assert internal.status_code==422
 
 def test_multiple_humans_multiple_agents(client):
     a,b,g=setup_group(client)
     for name in ("Alpha","Beta"):
-        ag=client.post("/agents",headers=auth(a),json={"name":name}).json(); client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":ag["id"]})
+        ag=client.post("/agents",headers=auth(a),json={"name":name,"provider":"mock"}).json(); client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":ag["id"]})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Alpha @Beta compare"})
     import time;time.sleep(.1)
     assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json())==3
 
 def test_proactive_agent_is_off_by_default_and_respects_room_toggle(client):
     a,b,g=setup_group(client)
-    agent=client.post("/agents",headers=auth(a),json={"name":"Helpful"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helpful","provider":"mock"}).json()
     assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]}).status_code==200
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"We should plan dinner"})
     import time; time.sleep(.05)
@@ -411,7 +416,7 @@ def test_proactive_agent_is_off_by_default_and_respects_room_toggle(client):
 
 def test_proactive_agent_cooldown_prevents_duplicate_replies(client):
     a,b,g=setup_group(client)
-    agent=client.post("/agents",headers=auth(a),json={"name":"Calm","max_output_tokens":4096}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Calm","provider":"mock","max_output_tokens":4096}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":3600,"proactive_daily_limit":10})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"First thought"})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Second thought"})
@@ -421,7 +426,7 @@ def test_proactive_agent_cooldown_prevents_duplicate_replies(client):
 
 def test_proactive_noop_is_visible_to_realtime_clients(client,monkeypatch):
     a,b,g=setup_group(client)
-    agent=client.post("/agents",headers=auth(a),json={"name":"Listener"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Listener","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30,"proactive_daily_limit":10})
 
     class QuietAdapter:
@@ -443,7 +448,7 @@ def test_proactive_noop_is_visible_to_realtime_clients(client,monkeypatch):
 
 def test_proactive_daily_budget_is_shared_by_the_room(client):
     a,b,g=setup_group(client)
-    agent=client.post("/agents",headers=auth(a),json={"name":"Budgeted"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Budgeted","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30,"proactive_daily_limit":1})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Can you suggest dinner?"})
     import time; time.sleep(.1)
@@ -458,8 +463,8 @@ def test_proactive_daily_budget_is_shared_by_the_room(client):
 
 def test_agent_relay_is_one_hop_and_opt_in(client):
     a,b,g=setup_group(client)
-    first=client.post("/agents",headers=auth(a),json={"name":"Planner"}).json()
-    second=client.post("/agents",headers=auth(a),json={"name":"Reviewer"}).json()
+    first=client.post("/agents",headers=auth(a),json={"name":"Planner","provider":"mock"}).json()
+    second=client.post("/agents",headers=auth(a),json={"name":"Reviewer","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":first["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30})
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":second["id"],"proactive_enabled":True,"proactive_on_agent_messages":True,"proactive_cooldown_seconds":30})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Help us choose a day"})
@@ -526,7 +531,7 @@ def test_threads_events_notifications_feedback_and_expiring_share(client):
     assert client.get(f"/groups/{g['id']}/share-links",headers=auth(a)).json()[0]["id"]==link["id"]
     assert client.delete(f"/groups/{g['id']}/share-links/{link['id']}",headers=auth(a)).status_code==200
     assert client.get(link["url"]).status_code==404
-    agent=client.post("/agents",headers=auth(a),json={"name":"Helper"}).json()
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan"})
     import time; time.sleep(.1)

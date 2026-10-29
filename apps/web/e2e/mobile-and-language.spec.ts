@@ -41,10 +41,15 @@ test("a room can add a local demo helper from the header", async ({ page }) => {
   await expect(page.locator("header").getByText("Helper Room")).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
+  await page.route("**/agents", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const data = route.request().postDataJSON();
+    await route.continue({ postData: JSON.stringify({ ...data, provider: "mock", model: "deterministic" }) });
+  });
   await page.getByPlaceholder("Name, e.g. Planner").fill("KindHelper");
-  await page.getByPlaceholder("What should this helper help with?").fill("A friendly demo helper");
+  await page.getByPlaceholder("What should this helper help with?").fill("A friendly local helper");
   await page.getByRole("button", { name: "Create and add" }).click();
-  await expect(page.getByText(/A friendly demo helper/)).toBeVisible();
+  await expect(page.getByText(/A friendly local helper/)).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /KindHelper/ }).click();
   await expect(page.getByPlaceholder(/Share a thought/)).toHaveValue("@KindHelper ");

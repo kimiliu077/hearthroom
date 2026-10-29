@@ -125,7 +125,7 @@ The production Compose file includes an Ollama service at `http://ollama:11434` 
 docker compose -f docker-compose.prod.yml exec ollama ollama pull qwen3:1.7b
 ```
 
-For a first deployment without Ollama, use the built-in mock agents. Add Ollama after the web/API/database path is verified.
+Ollama is required for the default zero-configuration Agent experience. Pull `qwen3:1.7b` before inviting users; cloud adapters remain optional.
 
 ## 6. Operations
 

@@ -14,6 +14,11 @@ async function createRoomAndHelper(page: Page) {
   page.once("dialog", (dialog) => dialog.accept("Proactive Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
+  await page.route("**/agents", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const data = route.request().postDataJSON();
+    await route.continue({ postData: JSON.stringify({ ...data, provider: "mock", model: "deterministic" }) });
+  });
   await page.getByPlaceholder("Name, e.g. Planner").fill("Nomi");
   await page.getByPlaceholder("What should this helper help with?").fill("A thoughtful family helper");
   await page.getByRole("button", { name: "Create and add" }).click();

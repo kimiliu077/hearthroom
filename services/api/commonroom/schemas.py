@@ -14,7 +14,7 @@ class GroupRetentionPatch(BaseModel): retention_days:int|None=Field(default=None
 class InviteIn(BaseModel): email:EmailStr
 class InviteAccept(BaseModel): invite_token:str=Field(min_length=20,max_length=256)
 class RolePatch(BaseModel): role:str=Field(pattern="^(member|caregiver)$")
-class AgentIn(BaseModel): name:str=Field(min_length=1,max_length=80); provider:str=Field(default="mock",max_length=40); model:str=Field(default="deterministic",max_length=160); role_description:str=Field(default="Collaborator",max_length=500); system_instructions:str=Field(default="Be helpful and concise.",max_length=12000); max_output_tokens:int=Field(default=512,ge=32,le=4096); temperature:float=Field(default=0.2,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
+class AgentIn(BaseModel): name:str=Field(min_length=1,max_length=80); provider:str=Field(default="ollama",max_length=40); model:str=Field(default="qwen3:1.7b",max_length=160); role_description:str=Field(default="Collaborator",max_length=500); system_instructions:str=Field(default="Be helpful and concise.",max_length=12000); max_output_tokens:int=Field(default=512,ge=32,le=4096); temperature:float=Field(default=0.2,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
 class AgentPatch(BaseModel): name:str|None=Field(default=None,min_length=1,max_length=80); role_description:str|None=Field(default=None,max_length=500); system_instructions:str|None=Field(default=None,max_length=12000); max_output_tokens:int|None=Field(default=None,ge=32,le=4096); temperature:float|None=Field(default=None,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
 class AttachAgent(BaseModel):
     agent_id:ShortId

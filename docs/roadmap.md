@@ -2,7 +2,7 @@
 
 ## Completed
 
-Authentication, email verification/password recovery, Terms/Privacy/Data Deletion pages, allowlisted operations console, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, mock/Ollama/OpenAI/Gemini/Claude/OpenAI-compatible/operator-hosted adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, automatic production deployment, HTTPS, multi-channel operations alerts, and a synthetic benchmark.
+Authentication, email verification/password recovery, Terms/Privacy/Data Deletion pages, allowlisted operations console, group membership/invitations, persistent realtime chat with threads/replies, search/edit/delete with edit history, reactions, pin/save/forward controls, image previews, in-app notifications, family-friendly roles and read receipts, one-click shared memory, family events/reminders, notification preferences, mention autocomplete, bounded Agent summaries/suggestions/feedback, explicit conversation noise reduction, expiring message shares, family daily/weekly digests, browser voice notes with optional transcription and inline speed-controlled playback, offline-friendly PWA shell and local send queue, run stop/retry UI, Ollama/OpenAI/Gemini/Claude/OpenAI-compatible adapters, interactive agent administration, permission-aware GroupState, memory revocation UI, auditable decision workflows, action-item management, family quick votes, one-click demo bootstrap, bounded proactive Agent participation, responsive UI, mobile PWA manifest, migrations, backend/component/browser tests, Compose, CI, automatic production deployment, HTTPS, multi-channel operations alerts, and a synthetic benchmark.
 
 ## Next priorities
 
@@ -23,7 +23,7 @@ provider credentials for these checks.
 - [x] `WEB.WEBSOCKET-CROSS-SITE-COOKIE`: the API now rejects an untrusted Origin,
   bounds the first frame, and has a regression test.
 - [ ] `AI.OWNER-CREDENTIAL-DEPUTY`: validate the production policy for a group member
-  invoking an attached Agent owned by another person. Use a mock provider and confirm
+  invoking an attached Agent owned by another person. Use a test-only provider and confirm
   owner consent language, a durable room spend ceiling, billing attribution, and
   audit visibility before cloud keys are used by invited members.
 - [x] `DATA.DELETE-COUSER-DIRECT-THREAD`: account deletion removes only the departing

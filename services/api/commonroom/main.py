@@ -108,6 +108,12 @@ async def bounded_generate(adapter, **kwargs):
     finally:
         ai_slots.release()
 
+def adapter_config():
+    return {
+        "ollama_base_url": settings.ollama_base_url,
+        "openai_compatible_base_url": settings.openai_compatible_base_url,
+    }
+
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
     return d
@@ -809,7 +815,7 @@ async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=
     prompt=f"Translate the following message into {x.target_language}. Return only the translation, with no explanation:\n\n{x.text}"
     key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
     try:
-        result=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
+        result=await bounded_generate(get_adapter(agent.provider,adapter_config()),agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
     except ProviderError as exc: raise HTTPException(502,str(exc)) from exc
     audit(db,u.id,"ai.requested",agent,{"kind":"translation","target_language":x.target_language})
     audit(db,u.id,"message.translated",agent,{"target_language":x.target_language}); db.commit(); return {"translation":result.strip(),"target_language":x.target_language,"agent_id":agent.id}
@@ -829,8 +835,9 @@ def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(g
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    if x.provider not in {"mock","openai","gemini","anthropic","ollama","openai_compatible","commonroom_hosted"}: raise HTTPException(422,"Unsupported provider")
-    if x.provider=="commonroom_hosted" and not settings.hosted_model_base_url: raise HTTPException(503,"CommonRoom-hosted models are not enabled on this server")
+    public_providers={"openai","gemini","anthropic","ollama","openai_compatible"}
+    test_providers={"mock"} if settings.environment.lower()=="test" else set()
+    if x.provider not in public_providers|test_providers: raise HTTPException(422,"Unsupported provider")
     a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return agent_out(a)
 @app.get("/agents")
 def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return [agent_out(a) for a in db.query(Agent).filter_by(owner_id=u.id).order_by(Agent.name).all()]
@@ -981,7 +988,7 @@ async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(ge
         memories=GroupState(scoped).visible_to_agent(agent.id,gid,u.id)
         key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
     prompt="Summarize this family/friends room in the user's language. Keep it short: decisions, open questions, and next steps. Do not invent facts.\n"+"\n".join(f"{z.sender_type}: {z.content}" for z in messages)
-    text=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
+    text=await bounded_generate(get_adapter(agent.provider,adapter_config()),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
     return {"summary":text,"agent_id":agent.id}
 @app.post("/groups/{gid}/quiet-summary")
 async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -998,7 +1005,7 @@ async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_
             "open questions, and next steps from the recent messages below. Use at most 4 short bullets. "
             "Do not invent facts, do not repeat every message, and say 'Nothing urgent' if there is no actionable topic.\n"+
             "\n".join(f"{z.sender_type}: {z.content[:500]}" for z in messages))
-    text=await bounded_generate(get_adapter(agent.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=256)
+    text=await bounded_generate(get_adapter(agent.provider,adapter_config()),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=256)
     return {"summary":text,"agent_id":agent.id,"message_count":len(messages)}
 @app.get("/groups/{gid}/suggestions")
 def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1111,7 +1118,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
             if trigger != "mention":
                 prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Reply when the latest message asks a question, requests help, proposes a plan, expresses uncertainty, or when you can add a concrete and useful contribution. Keep social replies brief and natural. Do not greet, repeat, or respond only to acknowledge. If a reply would not help, return exactly NO_REPLY."})
-        text=await bounded_generate(get_adapter(a.provider,{"ollama_base_url":settings.ollama_base_url,"openai_compatible_base_url":settings.openai_compatible_base_url,"hosted_model_base_url":settings.hosted_model_base_url,"hosted_model_api_key":settings.hosted_model_api_key}),agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
+        text=await bounded_generate(get_adapter(a.provider,adapter_config()),agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
         if trigger != "mention" and text.strip().upper()=="NO_REPLY":
             await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
             return
@@ -1165,7 +1172,8 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
     if existing:return out(existing)
     g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))
     for name,role in (("Planner","Turns ideas into a simple plan"),("Critic","Checks the plan for missed details and different preferences")):
-        a=Agent(owner_id=u.id,name=name,provider="mock",model="deterministic",role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))
+        provider,model=("mock","deterministic") if settings.environment.lower()=="test" else ("ollama","qwen3:1.7b")
+        a=Agent(owner_id=u.id,name=name,provider=provider,model=model,role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))
     db.add(Memory(content="Plans should respect everyone's preferences. People make the final call.",owner_id=u.id,group_id=g.id,visibility="group"))
     d=Decision(group_id=g.id,title="Plan a small get-together",description="Choose a day, place, and one simple next step together.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Suggest a day that works for everyone",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner help us make a simple plan, then ask @Critic what we may have missed.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
 

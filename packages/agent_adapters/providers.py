@@ -63,14 +63,12 @@ class OllamaAdapter:
         if not text: raise ProviderError("Ollama returned an empty response")
         return text
 class CompatibleAdapter:
-    def __init__(self,base_url="",server_key=None,hosted=False): self.base_url=base_url; self.server_key=server_key; self.hosted=hosted
+    def __init__(self,base_url=""): self.base_url=base_url
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
-        label="HOSTED_MODEL" if self.hosted else "OPENAI_COMPATIBLE"
         base=self.base_url.rstrip("/")
-        key=self.server_key if self.hosted else api_key
-        if not base: raise ProviderError(f"{label}_BASE_URL is not configured on the CommonRoom server")
+        if not base: raise ProviderError("OPENAI_COMPATIBLE_BASE_URL is not configured on the CommonRoom server")
         context="\n".join(f"- {m.content}" for m in memories)
-        headers={"Authorization":f"Bearer {key}"} if key else {}
+        headers={"Authorization":f"Bearer {api_key}"} if api_key else {}
         payload={"model":agent.model,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"max_tokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}
         try:
             async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/chat/completions",headers=headers,json=payload)
@@ -79,4 +77,4 @@ class CompatibleAdapter:
         return r.json()["choices"][0]["message"]["content"]
 def get_adapter(name,config=None):
     config=config or {}
-    return {"mock":MockAdapter(),"openai":OpenAIAdapter(),"gemini":GeminiAdapter(),"anthropic":AnthropicAdapter(),"ollama":OllamaAdapter(config.get("ollama_base_url","http://127.0.0.1:11434")),"openai_compatible":CompatibleAdapter(config.get("openai_compatible_base_url","")),"commonroom_hosted":CompatibleAdapter(config.get("hosted_model_base_url",""),config.get("hosted_model_api_key"),hosted=True)}.get(name) or (_ for _ in ()).throw(ProviderError("Unsupported provider"))
+    return {"mock":MockAdapter(),"openai":OpenAIAdapter(),"gemini":GeminiAdapter(),"anthropic":AnthropicAdapter(),"ollama":OllamaAdapter(config.get("ollama_base_url","http://127.0.0.1:11434")),"openai_compatible":CompatibleAdapter(config.get("openai_compatible_base_url",""))}.get(name) or (_ for _ in ()).throw(ProviderError("Unsupported provider"))
