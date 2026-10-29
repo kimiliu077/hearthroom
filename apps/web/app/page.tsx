@@ -15,7 +15,7 @@ type Language = "en" | "zh";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
 const copy: Record<string, string> = {
   "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
-  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
+  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
@@ -635,6 +635,8 @@ export default function Home() {
       <Auth
         registering={registering}
         setRegistering={setRegistering}
+        inviteToken={inviteToken}
+        setInviteToken={setInviteToken}
         onSubmit={auth}
         error={error}
         notice={authNotice}
@@ -976,7 +978,7 @@ export default function Home() {
   );
 }
 
-function Auth({ registering, setRegistering, onSubmit, error, notice }: any) {
+function Auth({ registering, setRegistering, inviteToken, setInviteToken, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -1015,6 +1017,29 @@ function Auth({ registering, setRegistering, onSubmit, error, notice }: any) {
           className="field mt-3"
           required
         />
+        {registering && (
+          <div className="mt-3">
+            <label htmlFor="invite-token" className="mb-1 block text-xs font-medium text-[var(--text-soft)]">
+              {t("auth.invite")}
+            </label>
+            <input
+              id="invite-token"
+              name="invite_token"
+              value={inviteToken}
+              onChange={(event) => setInviteToken(event.target.value.trim())}
+              placeholder={t("auth.invite")}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={256}
+              className="field"
+              aria-describedby="invitation-help"
+            />
+            <p id="invitation-help" className="mt-1.5 text-xs leading-relaxed text-[var(--muted)]">
+              {inviteToken ? `✓ ${t("auth.invite.loaded")}` : t("auth.invite.help")}
+            </p>
+          </div>
+        )}
         {registering && (
           <p id="password-safety-note" className="mt-2 text-xs leading-relaxed text-[#68756f]">
             {t("auth.password.help")}

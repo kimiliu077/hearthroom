@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+test("registration accepts a manually entered invitation code", async ({ page }) => {
+  await page.goto("/");
+  const invitation = page.getByLabel("Invitation code");
+  await expect(invitation).toBeVisible();
+  await invitation.fill("a".repeat(48));
+  await expect(invitation).toHaveValue("a".repeat(48));
+  await expect(page.getByText("Invitation loaded")).toBeVisible();
+});
+
 test("registration requires terms and public legal pages are readable", async ({ page }) => {
   await page.goto("/");
   await page.getByPlaceholder("Display name").fill("Legal Tester");
