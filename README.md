@@ -29,7 +29,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 | Conversation | Context | Follow-through |
 | --- | --- | --- |
 | Human messages, threads, replies, edits, search, reactions, and real-time updates | Shared memory with explicit visibility, one-click remember, and revocation | Plans, family events, reminders, and linked next steps |
-| Explicit `@mention` invocation plus optional bounded proactive helpers | Mock, Ollama, and hosted/cloud providers | Durable state that survives reloads and reconnects |
+| Explicit `@mention` invocation plus optional bounded proactive helpers | Ollama and optional cloud providers | Durable state that survives reloads and reconnects |
 
 ## What it does
 
@@ -54,6 +54,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Private local inference by default** — Qwen 3 through Ollama is the zero-configuration default, with optional OpenAI, Gemini, Claude, and OpenAI-compatible adapters.
+- **Official ChatGPT Subscription preview integration** — an optional, separately gated `chatgpt_subscription` provider uses Dynamic Client Registration, PKCE, encrypted per-user OAuth credentials, direct streaming Responses API calls, rotation-aware refresh, and no paid API-key fallback. It remains disabled while this repository is private; see [eligibility and setup](docs/chatgpt-subscription.md).
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
 - **A compact context surface** — people, agent access, memory, plans, quick votes, and next steps live beside the conversation.
 - **Private-by-default onboarding** — production is invitation-only after the first owner account; links are email-bound, hashed, expire after seven days, are single-use, and can be revoked by the room owner.
@@ -124,7 +125,7 @@ ollama serve
 
 Choose **Ollama (free, on this computer)** when adding an agent. The default endpoint is `http://127.0.0.1:11434`; set `OLLAMA_BASE_URL` if Ollama runs elsewhere.
 
-Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypted at rest and are never intentionally returned by the API. An explicitly mentioned agent receives only the authorized room context needed for its response.
+Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypted at rest and are never intentionally returned by the API. An explicitly mentioned agent receives only the authorized room context needed for its response. The separate ChatGPT Subscription preview provider does not accept API keys and must remain disabled unless the deployment satisfies OpenAI's current eligibility rules.
 
 ## Deploy to a VPS
 
@@ -143,7 +144,7 @@ FastAPI API ─── GroupState authorization boundary
        │
 SQLAlchemy / SQLite or PostgreSQL
        │
-Agent adapters: Ollama (Qwen 3 default) · OpenAI · Gemini · Claude · OpenAI-compatible
+Agent adapters: Ollama (Qwen 3 default) · OpenAI · optional ChatGPT Subscription OAuth · Gemini · Claude · OpenAI-compatible
 ```
 
 - `apps/web` — Next.js client and browser E2E tests
@@ -186,6 +187,7 @@ This is an MVP, not a production security certification. Current limitations inc
 
 - [Architecture](docs/architecture.md)
 - [Security](docs/security.md)
+- [ChatGPT Subscription OAuth](docs/chatgpt-subscription.md)
 - [Roadmap](docs/roadmap.md)
 - [Competitive analysis](docs/competitive-analysis.md)
 - [Product improvement report (2026-10-25)](docs/product-improvement-report-2026-10-25.md)

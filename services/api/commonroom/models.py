@@ -19,6 +19,19 @@ class RateLimitBucket(Base):
     __tablename__="rate_limit_buckets"; __table_args__=(UniqueConstraint("bucket_key","window_start"),); id:Mapped[str]=mapped_column(String,primary_key=True,default=uid); bucket_key:Mapped[str]=mapped_column(String,index=True); window_start:Mapped[int]=mapped_column(Integer,index=True); count:Mapped[int]=mapped_column(Integer,default=0); expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),index=True)
 class AIUsageBucket(Base):
     __tablename__="ai_usage_buckets"; __table_args__=(UniqueConstraint("scope_key","day"),); id:Mapped[str]=mapped_column(String,primary_key=True,default=uid); scope_key:Mapped[str]=mapped_column(String,index=True); day:Mapped[str]=mapped_column(String,index=True); requests:Mapped[int]=mapped_column(Integer,default=0); reserved_tokens:Mapped[int]=mapped_column(Integer,default=0); updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,onupdate=now)
+class ChatGPTConnection(Base):
+    __tablename__="chatgpt_connections"; __table_args__=(UniqueConstraint("user_id"),)
+    id:Mapped[str]=mapped_column(String,primary_key=True,default=uid)
+    user_id:Mapped[str]=mapped_column(ForeignKey("users.id",ondelete="CASCADE"),unique=True,index=True)
+    client_id:Mapped[str]=mapped_column(String(512)); host_id:Mapped[str]=mapped_column(String(160))
+    encrypted_access_token:Mapped[str|None]=mapped_column(Text,nullable=True); encrypted_refresh_token:Mapped[str|None]=mapped_column(Text,nullable=True); encrypted_id_token:Mapped[str|None]=mapped_column(Text,nullable=True)
+    encrypted_identity_subject:Mapped[str]=mapped_column(Text); identity_subject_hash:Mapped[str]=mapped_column(String(64),index=True); encrypted_account_email:Mapped[str|None]=mapped_column(Text,nullable=True)
+    scopes:Mapped[list]=mapped_column(JSON,default=list); expires_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True); earliest_refresh_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    status:Mapped[str]=mapped_column(String(32),default="connected",index=True); last_error_code:Mapped[str|None]=mapped_column(String(160),nullable=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now); updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,onupdate=now)
+class ChatGPTOAuthImport(Base):
+    __tablename__="chatgpt_oauth_imports"
+    id:Mapped[str]=mapped_column(String,primary_key=True,default=uid); user_id:Mapped[str]=mapped_column(ForeignKey("users.id",ondelete="CASCADE"),index=True); token_hash:Mapped[str]=mapped_column(String(64),unique=True,index=True); encrypted_nonce:Mapped[str]=mapped_column(Text); expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),index=True); used_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True); created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now)
 class Group(Base):
     __tablename__="groups"; id:Mapped[str]=mapped_column(String,primary_key=True,default=uid); name:Mapped[str]=mapped_column(String); created_by:Mapped[str]=mapped_column(ForeignKey("users.id")); retention_days:Mapped[int|None]=mapped_column(Integer,nullable=True); created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now)
 class Membership(Base):

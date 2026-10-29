@@ -1962,14 +1962,46 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   const { language } = useI18n();
   const [provider, setProvider] = useState("ollama");
   const [advanced, setAdvanced] = useState(false);
+  const [chatgpt, setChatgpt] = useState<Obj | null>(null);
+  const [chatgptModels, setChatgptModels] = useState<Obj[]>([]);
+  const [connectInfo, setConnectInfo] = useState<Obj | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const defaults: Record<string, string> = {
     ollama: "qwen3:1.7b",
     openai: "gpt-5-mini",
+    chatgpt_subscription: "",
     gemini: "gemini-2.5-flash",
     anthropic: "claude-sonnet-4-5",
     openai_compatible: "default",
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
+  const loadChatGPT = async () => {
+    try {
+      const status = await call("/model-connections/chatgpt", token);
+      setChatgpt(status);
+      if (status.connected && status.scope_authorized) {
+        const discovered = await call("/model-connections/chatgpt/models", token);
+        setChatgptModels(discovered.models || []);
+      } else setChatgptModels([]);
+    } catch (e) { fail(e); }
+  };
+  // `loadChatGPT` intentionally reads the current dialog token/failure handler.
+  // Re-running on every render would repeat model discovery indefinitely.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (advanced && provider === "chatgpt_subscription") void loadChatGPT(); }, [advanced, provider]);
+  const beginChatGPTConnect = async () => {
+    setConnecting(true);
+    try { setConnectInfo(await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" })); }
+    catch (e) { fail(e); }
+    finally { setConnecting(false); }
+  };
+  const disconnectChatGPT = async () => {
+    try {
+      const result=await call("/model-connections/chatgpt",token,{method:"DELETE"});
+      setConnectInfo(null); await loadChatGPT();
+      if (result && !result.revocation_confirmed) fail(new Error(language === "zh" ? "本地凭证已删除，但远程撤销未确认；请在 ChatGPT 设置中断开应用。" : "Local credentials were deleted, but remote revocation was not confirmed. Disconnect the app in ChatGPT Settings."));
+    } catch (e) { fail(e); }
+  };
   return (
     <Modal title={language === "zh" ? "添加 AI 助手" : "Add a helpful AI"} close={close}>
       <form
@@ -2027,6 +2059,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <label className="mt-2 block text-xs text-[var(--muted)]">{language === "zh" ? "AI 来源" : "AI source"}</label>
         <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-1">
           <option value="ollama">Ollama (private, on this server)</option>
+          <option value="chatgpt_subscription">ChatGPT Subscription (OAuth, no API key)</option>
           <option value="openai">OpenAI API</option>
           <option value="gemini">Google Gemini API</option>
           <option value="anthropic">Anthropic Claude API</option>
@@ -2035,16 +2068,37 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <p className="mt-2 text-xs text-[#8d99ad]">
           {provider === "ollama"
             ? (language === "zh" ? "本地模型会把房间内容保留在这台服务器上。" : "The local model keeps room context on this server.")
+            : provider === "chatgpt_subscription"
+              ? (language === "zh" ? "使用你自己的 ChatGPT 订阅额度，不需要 API 密钥，也绝不会自动改用付费 API。" : "Uses your own ChatGPT plan allowance. No API key is needed, and CommonRoom never falls back to paid API billing.")
             : (language === "zh" ? "被邀请时，近期房间内容和授权记忆可能会发送给所选服务商。" : "When invited, recent room context and authorized memory may be sent to the selected provider.")}
         </p>
-        <input
+        {provider === "chatgpt_subscription" && <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3 text-sm">
+          {!chatgpt?.enabled && <p>{language === "zh" ? "此部署尚未启用 ChatGPT Subscription。" : "ChatGPT Subscription is not enabled on this deployment."}</p>}
+          {chatgpt?.enabled && (!chatgpt.connected || !chatgpt.scope_authorized) && <>
+            <button type="button" disabled={connecting} onClick={() => void beginChatGPTConnect()} className="small-primary mt-0">
+              {connecting ? (language === "zh" ? "正在准备…" : "Preparing…") : (language === "zh" ? "继续使用 ChatGPT" : "Continue with ChatGPT")}
+            </button>
+            <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "出于官方安全限制，授权必须在你的电脑上通过 127.0.0.1 回调完成。" : "The official flow requires authorization to finish on your computer through a 127.0.0.1 callback."}</p>
+          </>}
+          {chatgpt?.connected && <div className="mt-2 flex items-center justify-between gap-2"><span>{chatgpt.scope_authorized ? "✓" : "!"} {chatgpt.scope_authorized ? (language === "zh" ? "已连接" : "Connected") : (language === "zh" ? "已登录，但未授权订阅额度" : "Signed in, but plan usage is not authorized")}{chatgpt.account ? ` · ${chatgpt.account}` : ""}</span><span className="flex gap-3"><button type="button" className="text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "刷新" : "Refresh"}</button><button type="button" className="text-red-500" onClick={() => void disconnectChatGPT()}>{language === "zh" ? "断开" : "Disconnect"}</button></span></div>}
+          {connectInfo && <div className="mt-3">
+            <p className="font-medium">{language === "zh" ? "在 CommonRoom 仓库目录运行：" : "Run this from the CommonRoom repository:"}</p>
+            <code className="mt-2 block overflow-x-auto rounded-lg bg-black/10 p-2 text-xs">{`uv run python scripts/connect-chatgpt.py --server "${API}" --code "${connectInfo.import_code}"`}</code>
+            <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "代码 10 分钟后失效且只能使用一次。登录完成后点击刷新。" : "The code expires in 10 minutes and works once. Click Refresh after sign-in finishes."}</p>
+            <button type="button" className="mt-2 text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "我已完成，刷新连接" : "I finished — refresh connection"}</button>
+          </div>}
+        </div>}
+        {provider === "chatgpt_subscription" ? <select name="model" className="field mt-2" required disabled={!chatgpt?.connected || !chatgptModels.length}>
+          <option value="">{chatgptModels.length ? (language === "zh" ? "选择 ChatGPT 模型" : "Choose a ChatGPT model") : (language === "zh" ? "连接并刷新后加载模型" : "Connect and refresh to load models")}</option>
+          {chatgptModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+        </select> : <input
           key={provider}
           name="model"
           defaultValue={defaults[provider]}
           placeholder={language === "zh" ? "模型名称" : "Model name"}
           className="field mt-2"
           required
-        />
+        />}
         <input
           name="api_key"
           type="password"
@@ -2060,6 +2114,8 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <p className="text-xs text-amber-300">
           {provider === "ollama"
             ? (language === "zh" ? "不会把房间内容发送给付费云服务。使用 Ollama 时，需要它运行在 CommonRoom 所在的服务器上。" : "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host.")
+            : provider === "chatgpt_subscription"
+              ? (language === "zh" ? "近期房间内容和授权记忆会发送给 OpenAI。订阅额度限制由 ChatGPT 决定。" : "Recent room context and authorized memories are sent to OpenAI. ChatGPT controls plan usage limits.")
             : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}
         </p>
         <button className="small-primary">{language === "zh" ? "创建并添加" : "Create and add"}</button>

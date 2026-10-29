@@ -16,6 +16,7 @@ from .schemas import *
 from .security import *
 from .limits import client_key, require_limit, consume_ai_budget, quota_lock
 from .mailer import send_account_email, smtp_configured
+from .chatgpt_subscription import ChatGPTOAuthError, REQUIRED_SCOPE, access_token_for, discover_models, encrypt as encrypt_chatgpt, decrypt as decrypt_chatgpt, revoke_connection, subject_hash, validate_id_token
 from packages.groupstate import GroupState
 from packages.agent_adapters import get_adapter, ProviderError
 
@@ -101,6 +102,11 @@ def cancel_generations_for_group(group_id:str)->None:
     for key,task in list(running.items()):
         if key.startswith(f"{group_id}:") and hasattr(task,"cancel"): task.cancel()
 
+def cancel_generations_for_agents(agent_ids:set[str])->None:
+    if not agent_ids: return
+    for key,task in list(running.items()):
+        if key.rsplit(":",1)[-1] in agent_ids and hasattr(task,"cancel"): task.cancel()
+
 async def bounded_generate(adapter, **kwargs):
     try:
         await asyncio.wait_for(ai_slots.acquire(), timeout=15)
@@ -116,6 +122,22 @@ def adapter_config():
         "ollama_base_url": settings.ollama_base_url,
         "openai_compatible_base_url": settings.openai_compatible_base_url,
     }
+
+async def provider_credential(db:Session,agent:Agent)->str|None:
+    if agent.provider != "chatgpt_subscription":
+        return cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+    connection=db.query(ChatGPTConnection).filter_by(user_id=agent.owner_id).first()
+    if not connection: raise ProviderError("The Agent owner must connect ChatGPT first")
+    require_limit(db,f"chatgpt_subscription:{agent.owner_id}",settings.chatgpt_subscription_daily_requests_per_user,86400,"Daily ChatGPT Subscription request budget reached")
+    expiry=connection.expires_at.replace(tzinfo=timezone.utc) if connection.expires_at and connection.expires_at.tzinfo is None else connection.expires_at
+    locked=False
+    if not expiry or expiry<=datetime.now(timezone.utc)+timedelta(minutes=2):
+        connection=db.query(ChatGPTConnection).filter_by(user_id=agent.owner_id).with_for_update().populate_existing().first(); locked=True
+    try:
+        token=await access_token_for(db,connection)
+        if locked: db.commit()
+        return token
+    except ChatGPTOAuthError as exc: raise ProviderError(str(exc)) from exc
 
 def out(o):
     d={c.name:getattr(o,c.name) for c in o.__table__.columns}
@@ -438,12 +460,20 @@ async def logout_all(response:Response,u:User=Depends(current_user),db:Session=D
 @app.delete("/auth/account")
 async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
     if not verify_password(x.password,u.password_hash): raise HTTPException(403,"Password confirmation failed")
+    owned_agents=[a.id for a in db.query(Agent).filter_by(owner_id=u.id).all()]
+    cancel_generations_for_agents(set(owned_agents))
+    chatgpt_connection=db.query(ChatGPTConnection).filter_by(user_id=u.id).first()
+    chatgpt_revocation_confirmed=None
+    if chatgpt_connection:
+        try:
+            await revoke_connection(chatgpt_connection); chatgpt_revocation_confirmed=True
+        except ChatGPTOAuthError:
+            chatgpt_revocation_confirmed=False  # Local deletion must not be blocked by an unavailable revocation service.
     deleted=f"deleted-{u.id}"
     affected_group_ids=[row.group_id for row in db.query(Membership).filter_by(user_id=u.id,active=True).all()]
     # Preserve shared rooms without leaving a broken foreign key after the
     # original account is removed. This placeholder has no usable credentials.
     db.add(User(id=deleted,email=f"{deleted}@invalid.local",display_name="Deleted user",password_hash=hash_password(os.urandom(32).hex())))
-    owned_agents=[a.id for a in db.query(Agent).filter_by(owner_id=u.id).all()]
     direct_threads=[t.id for t in db.query(DirectThread).filter((DirectThread.user_a_id==u.id)|(DirectThread.user_b_id==u.id)).all()]
     attachment_rows=db.query(Attachment).filter(Attachment.uploaded_by==u.id).all()
     for attachment in attachment_rows:
@@ -499,7 +529,7 @@ async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(curren
     if owned_agents: db.query(Agent).filter(Agent.id.in_(owned_agents)).delete(synchronize_session=False)
     departing_user_id=u.id
     db.delete(u); db.commit(); cancel_generations_for_user(departing_user_id); await hub.disconnect_user_everywhere(departing_user_id); response.delete_cookie("cr_session")
-    return {"ok":True,"message":"Account and owned personal data deleted"}
+    return {"ok":True,"message":"Account and owned personal data deleted","chatgpt_revocation_confirmed":chatgpt_revocation_confirmed}
 
 @app.get("/admin/summary")
 def admin_summary(admin:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -816,12 +846,109 @@ async def translate(gid,x:TranslationIn,u:User=Depends(current_user),db:Session=
     input_bound=512+sum(len(value.encode("utf-8")) for value in (x.text,x.target_language,agent.name,agent.role_description,agent.system_instructions))
     enforce_ai_quota(db, u.id, gid, reserved_tokens=512,input_token_upper_bound=input_bound)
     prompt=f"Translate the following message into {x.target_language}. Return only the translation, with no explanation:\n\n{x.text}"
-    key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+    key=await provider_credential(db,agent)
     try:
         result=await bounded_generate(get_adapter(agent.provider,adapter_config()),agent=agent,messages=[{"role":"user","content":prompt}],memories=[],api_key=key)
     except ProviderError as exc: raise HTTPException(502,str(exc)) from exc
     audit(db,u.id,"ai.requested",agent,{"kind":"translation","target_language":x.target_language})
     audit(db,u.id,"message.translated",agent,{"target_language":x.target_language}); db.commit(); return {"translation":result.strip(),"target_language":x.target_language,"agent_id":agent.id}
+
+def require_chatgpt_oauth_enabled():
+    if not settings.chatgpt_subscription_oauth_enabled:
+        raise HTTPException(503,"ChatGPT Subscription OAuth is disabled on this deployment")
+    if not settings.chatgpt_subscription_host_id.startswith("urn:uuid:"):
+        raise HTTPException(503,"ChatGPT Subscription host identity is not configured")
+
+def chatgpt_connection_out(connection:ChatGPTConnection|None)->dict:
+    if not connection: return {"connected":False,"status":"not_connected","scope_authorized":False}
+    email=decrypt_chatgpt(connection.encrypted_account_email)
+    masked=None
+    if email and "@" in email:
+        local,domain=email.split("@",1); masked=(local[:2]+"***@"+domain) if local else "***@"+domain
+    return {"connected":connection.status=="connected","status":connection.status,"scope_authorized":REQUIRED_SCOPE in (connection.scopes or []),"account":masked,"expires_at":connection.expires_at,"last_error_code":connection.last_error_code}
+
+@app.get("/model-connections/chatgpt")
+def chatgpt_connection_status(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    result=chatgpt_connection_out(db.query(ChatGPTConnection).filter_by(user_id=u.id).first())
+    result.update({"enabled":settings.chatgpt_subscription_oauth_enabled,"deployment_mode":settings.chatgpt_subscription_deployment_mode})
+    return result
+
+@app.post("/model-connections/chatgpt/connect")
+def begin_chatgpt_connection(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_chatgpt_oauth_enabled(); enforce_user_rate_limit(db,u.id,"chatgpt_connect",5,"Too many ChatGPT connection attempts")
+    response.headers["Cache-Control"]="no-store"
+    now=datetime.now(timezone.utc)
+    db.query(ChatGPTOAuthImport).filter_by(user_id=u.id,used_at=None).update({ChatGPTOAuthImport.used_at:now},synchronize_session=False)
+    raw=secrets.token_urlsafe(48)
+    nonce=secrets.token_urlsafe(32)
+    row=ChatGPTOAuthImport(user_id=u.id,token_hash=hashlib.sha256(raw.encode()).hexdigest(),encrypted_nonce=encrypt_chatgpt(nonce),expires_at=now+timedelta(minutes=10))
+    db.add(row); db.flush(); audit(db,u.id,"chatgpt.connection.started",row); db.commit()
+    return {"import_code":raw,"expires_at":row.expires_at,"helper":"scripts/connect-chatgpt.py"}
+
+def oauth_import_row(db:Session,raw:str)->ChatGPTOAuthImport:
+    row=db.query(ChatGPTOAuthImport).filter_by(token_hash=hashlib.sha256(raw.encode()).hexdigest(),used_at=None).first()
+    expiry=row.expires_at.replace(tzinfo=timezone.utc) if row and row.expires_at.tzinfo is None else (row.expires_at if row else None)
+    if not row or not expiry or expiry<datetime.now(timezone.utc): raise HTTPException(403,"ChatGPT connection code is invalid or expired")
+    return row
+
+@app.post("/model-connections/chatgpt/bootstrap")
+def chatgpt_connection_bootstrap(x:ChatGPTBootstrap,request:Request,response:Response,db:Session=Depends(get_db)):
+    require_chatgpt_oauth_enabled(); require_limit(db,f"chatgpt_bootstrap:{client_key(request)}",10,600,"Too many connection bootstrap attempts"); row=oauth_import_row(db,x.import_code)
+    response.headers["Cache-Control"]="no-store"
+    connection=db.query(ChatGPTConnection).filter_by(user_id=row.user_id).first()
+    return {"host_id":settings.chatgpt_subscription_host_id,"client_id":connection.client_id if connection else None,"nonce":decrypt_chatgpt(row.encrypted_nonce)}
+
+@app.post("/model-connections/chatgpt/import")
+async def import_chatgpt_connection(x:ChatGPTCredentialImport,request:Request,response:Response,db:Session=Depends(get_db)):
+    require_chatgpt_oauth_enabled(); require_limit(db,f"chatgpt_import:{client_key(request)}",10,600,"Too many credential import attempts")
+    response.headers["Cache-Control"]="no-store"
+    with quota_lock(db,f"chatgpt-import:{hashlib.sha256(x.import_code.encode()).hexdigest()}"):
+        row=oauth_import_row(db,x.import_code)
+        if not hmac.compare_digest(x.nonce,decrypt_chatgpt(row.encrypted_nonce) or ""): raise HTTPException(403,"OAuth nonce did not match this connection attempt")
+        claims=await validate_id_token(x.id_token,x.client_id,x.nonce)
+        subject=str(claims["sub"]); existing=db.query(ChatGPTConnection).filter_by(user_id=row.user_id).first()
+        if existing:
+            if existing.client_id!=x.client_id: raise HTTPException(403,"OAuth client identity changed; restart connection")
+            if decrypt_chatgpt(existing.encrypted_identity_subject)!=subject: raise HTTPException(403,"This ChatGPT account does not match the existing connection")
+            connection=existing
+        else:
+            connection=ChatGPTConnection(user_id=row.user_id,client_id=x.client_id,host_id=settings.chatgpt_subscription_host_id,encrypted_identity_subject=encrypt_chatgpt(subject),identity_subject_hash=subject_hash(subject)); db.add(connection)
+        connection.encrypted_access_token=encrypt_chatgpt(x.access_token); connection.encrypted_refresh_token=encrypt_chatgpt(x.refresh_token); connection.encrypted_id_token=encrypt_chatgpt(x.id_token)
+        connection.encrypted_account_email=encrypt_chatgpt(str(claims.get("email"))) if claims.get("email") else None
+        connection.scopes=list(dict.fromkeys(x.scopes)); connection.expires_at=datetime.now(timezone.utc)+timedelta(seconds=x.expires_in); connection.earliest_refresh_at=x.earliest_refresh_at
+        connection.status="connected"; connection.last_error_code=None; row.used_at=datetime.now(timezone.utc)
+        db.flush(); audit(db,row.user_id,"chatgpt.connection.imported",connection,{"scope_authorized":REQUIRED_SCOPE in connection.scopes}); db.commit()
+        return chatgpt_connection_out(connection)
+
+@app.get("/model-connections/chatgpt/models")
+async def chatgpt_models(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_chatgpt_oauth_enabled(); connection=db.query(ChatGPTConnection).filter_by(user_id=u.id).first()
+    if not connection: raise HTTPException(409,"Connect ChatGPT first")
+    expiry=connection.expires_at.replace(tzinfo=timezone.utc) if connection.expires_at and connection.expires_at.tzinfo is None else connection.expires_at
+    locked=False
+    if not expiry or expiry<=datetime.now(timezone.utc)+timedelta(minutes=2):
+        connection=db.query(ChatGPTConnection).filter_by(user_id=u.id).with_for_update().populate_existing().first(); locked=True
+    try:
+        token=await access_token_for(db,connection)
+        if locked: db.commit()
+        return {"models":await discover_models(token)}
+    except ChatGPTOAuthError as exc: raise HTTPException(exc.status_code,str(exc)) from exc
+
+@app.delete("/model-connections/chatgpt")
+async def disconnect_chatgpt(u:User=Depends(current_user),db:Session=Depends(get_db)):
+    connection=db.query(ChatGPTConnection).filter_by(user_id=u.id).first()
+    if not connection: return {"disconnected":True,"revocation_confirmed":True}
+    # Stop new and in-flight use before the remote revocation request. Revocation
+    # can be slow or temporarily unavailable, but local authorization must end now.
+    connection.status="disconnecting"; db.commit()
+    agent_ids={row[0] for row in db.query(Agent.id).filter_by(owner_id=u.id,provider="chatgpt_subscription").all()}
+    cancel_generations_for_agents(agent_ids)
+    revocation_confirmed=True
+    try: await revoke_connection(connection)
+    except ChatGPTOAuthError: revocation_confirmed=False
+    connection.encrypted_access_token=None; connection.encrypted_refresh_token=None; connection.encrypted_id_token=None; connection.status="disconnected"; connection.last_error_code=None
+    audit(db,u.id,"chatgpt.connection.disconnected",connection,{"revocation_confirmed":revocation_confirmed}); db.commit()
+    return {"disconnected":True,"revocation_confirmed":revocation_confirmed}
 
 @app.post("/polls/{pid}/vote")
 def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -838,9 +965,14 @@ def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(g
 
 @app.post("/agents",status_code=201)
 def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    public_providers={"openai","gemini","anthropic","ollama","openai_compatible"}
+    public_providers={"openai","chatgpt_subscription","gemini","anthropic","ollama","openai_compatible"}
     test_providers={"mock"} if settings.environment.lower()=="test" else set()
     if x.provider not in public_providers|test_providers: raise HTTPException(422,"Unsupported provider")
+    if x.provider=="chatgpt_subscription":
+        if not settings.chatgpt_subscription_oauth_enabled: raise HTTPException(503,"ChatGPT Subscription is not enabled on this deployment")
+        if x.api_key: raise HTTPException(422,"ChatGPT Subscription does not accept API keys")
+        connection=db.query(ChatGPTConnection).filter_by(user_id=u.id,status="connected").first()
+        if not connection or REQUIRED_SCOPE not in (connection.scopes or []): raise HTTPException(409,"Connect ChatGPT and authorize plan usage before creating this Agent")
     a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return agent_out(a)
 @app.get("/agents")
 def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return [agent_out(a) for a in db.query(Agent).filter_by(owner_id=u.id).order_by(Agent.name).all()]
@@ -848,6 +980,8 @@ def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return
 def update_agent(aid:str,x:AgentPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     a=db.get(Agent,aid)
     if not a or a.owner_id!=u.id: raise HTTPException(404,"Agent not found")
+    if a.provider=="chatgpt_subscription" and x.api_key is not None:
+        raise HTTPException(422,"ChatGPT Subscription does not accept API keys")
     for key in ("name","role_description","system_instructions","temperature"):
         value=getattr(x,key)
         if value is not None:setattr(a,key,value)
@@ -989,7 +1123,7 @@ async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(ge
     with SessionLocal() as scoped:
         messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(40).all()[::-1]
         memories=GroupState(scoped).visible_to_agent(agent.id,gid,u.id)
-        key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+        key=await provider_credential(db,agent)
     prompt="Summarize this family/friends room in the user's language. Keep it short: decisions, open questions, and next steps. Do not invent facts.\n"+"\n".join(f"{z.sender_type}: {z.content}" for z in messages)
     text=await bounded_generate(get_adapter(agent.provider,adapter_config()),agent=agent,messages=[{"role":"user","content":prompt}],memories=memories,api_key=key,max_output_tokens=384)
     return {"summary":text,"agent_id":agent.id}
@@ -1003,7 +1137,7 @@ async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_
     with SessionLocal() as scoped:
         messages=scoped.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(25).all()[::-1]
         memories=GroupState(scoped).visible_to_agent(agent.id,gid,u.id)
-        key=cipher().decrypt(agent.encrypted_api_key.encode()).decode() if agent.encrypted_api_key else None
+        key=await provider_credential(db,agent)
     prompt=("Reduce noise in this friends/family chat. Summarize only useful themes, decisions, "
             "open questions, and next steps from the recent messages below. Use at most 4 short bullets. "
             "Do not invent facts, do not repeat every message, and say 'Nothing urgent' if there is no actionable topic.\n"+
@@ -1117,7 +1251,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             requester_token_version=requester_row.token_version
             memories=GroupState(db).visible_to_agent(aid,gid,requester)
             msgs=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).limit(20).all()[::-1]
-            api_key=cipher().decrypt(a.encrypted_api_key.encode()).decode() if a.encrypted_api_key else None
+            api_key=await provider_credential(db,a)
             prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
             if trigger != "mention":
                 prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Reply when the latest message asks a question, requests help, proposes a plan, expresses uncertainty, or when you can add a concrete and useful contribution. Keep social replies brief and natural. Do not greet, repeat, or respond only to acknowledge. If a reply would not help, return exactly NO_REPLY."})
@@ -1130,14 +1264,18 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
                 current=auth_db.get(User,requester)
                 membership=auth_db.query(Membership).filter_by(group_id=gid,user_id=requester,active=True).first()
                 active_link=auth_db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
-                if not current or current.token_version!=requester_token_version or not membership or not active_link:
+                active_agent=auth_db.get(Agent,aid)
+                owner_connection=True
+                if active_agent and active_agent.provider=="chatgpt_subscription":
+                    owner_connection=auth_db.query(ChatGPTConnection).filter_by(user_id=active_agent.owner_id,status="connected").first()
+                if not current or current.token_version!=requester_token_version or not membership or not active_link or not active_agent or not owner_connection:
                     raise GenerationAuthorizationExpired()
             streamed_live=True
             await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":content})
         generation_kwargs={"agent":a,"messages":prompt,"memories":memories,"api_key":api_key,"max_output_tokens":min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens}
         # Mentioned local agents can stream immediately. Proactive runs stay
         # buffered so NO_REPLY is never shown as user-visible output.
-        if a.provider=="ollama" and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
+        if a.provider in {"ollama","chatgpt_subscription"} and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
         text=await bounded_generate(get_adapter(a.provider,adapter_config()),**generation_kwargs)
         if trigger != "mention" and text.strip().upper()=="NO_REPLY":
             await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
@@ -1148,7 +1286,11 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             current=db.get(User,requester)
             membership=db.query(Membership).filter_by(group_id=gid,user_id=requester,active=True).first()
             link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
-            if not current or current.token_version!=requester_token_version or not membership or not link:
+            active_agent=db.get(Agent,aid)
+            owner_connection=True
+            if active_agent and active_agent.provider=="chatgpt_subscription":
+                owner_connection=db.query(ChatGPTConnection).filter_by(user_id=active_agent.owner_id,status="connected").first()
+            if not current or current.token_version!=requester_token_version or not membership or not link or not active_agent or not owner_connection:
                 await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
                 return
             if not streamed_live:

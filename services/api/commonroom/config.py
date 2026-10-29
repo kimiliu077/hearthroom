@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     max_daily_ai_requests_per_room: int = 100
     max_daily_ai_tokens_per_room: int = 100_000
     max_concurrent_ai_runs: int = 1
+    chatgpt_subscription_oauth_enabled: bool = False
+    chatgpt_subscription_deployment_mode: str = "disabled"
+    chatgpt_subscription_host_id: str = ""
+    chatgpt_subscription_daily_requests_per_user: int = 40
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
@@ -63,6 +67,11 @@ class Settings(BaseSettings):
             raise ValueError("PUBLIC_APP_URL must use HTTPS in production")
         if self.max_concurrent_ai_runs < 1 or self.max_concurrent_ai_runs > 4:
             raise ValueError("MAX_CONCURRENT_AI_RUNS must be between 1 and 4")
+        if self.chatgpt_subscription_oauth_enabled:
+            if self.chatgpt_subscription_deployment_mode != "self_hosted_vm":
+                raise ValueError("ChatGPT Subscription OAuth on production requires the official self_hosted_vm flow")
+            if not self.chatgpt_subscription_host_id.startswith("urn:uuid:"):
+                raise ValueError("CHATGPT_SUBSCRIPTION_HOST_ID must be a persistent urn:uuid value")
         return self
 
 settings = Settings()

@@ -85,6 +85,19 @@ participants have not agreed. Revoking a memory prevents future retrieval but
 cannot recall a prompt already transmitted. Removing an Agent or deleting its
 credential stops future calls; it does not delete provider-side history.
 
+The optional `chatgpt_subscription` adapter has a separate credential table and
+never reads an Agent API-key field. Access, refresh, ID, identity-subject, and
+account-label values are encrypted with the deployment credential key and bound
+to one CommonRoom user. Agent execution resolves only the connection owned by
+that Agent's `owner_id`; a room member who mentions the Agent cannot substitute
+their own or another user's token. OAuth import uses a random, hashed,
+single-use, ten-minute capability over HTTPS, and both the local helper and API
+validate the signed ID token. Refresh-token rotation is committed atomically;
+terminal refresh errors clear usable secrets and require reconnection. The
+provider never falls back to an API key. See
+[ChatGPT Subscription OAuth](chatgpt-subscription.md) for the preview eligibility
+and local-loopback boundary.
+
 ## Remaining risks
 
 The WebSocket hub and active generation/cancellation map are process-local; keep

@@ -15,6 +15,69 @@ class OpenAIAdapter:
             r=await c.post("https://api.openai.com/v1/chat/completions",headers={"Authorization":f"Bearer {api_key}"},json=payload)
         if r.is_error: raise ProviderError(f"OpenAI request failed ({r.status_code})")
         return r.json()["choices"][0]["message"]["content"]
+class ChatGPTSubscriptionAdapter:
+    ERROR_MESSAGES={
+        "subscription_sharing_user_not_eligible":"This ChatGPT account is not eligible for subscription model access.",
+        "subscription_sharing_usage_limit_exceeded":"Your ChatGPT plan usage limit has been reached. Check ChatGPT Settings → Usage.",
+        "subscription_sharing_usage_unavailable":"ChatGPT plan usage is temporarily unavailable.",
+        "subscription_sharing_unsupported_capability":"This request uses a capability that ChatGPT Subscription does not support.",
+        "subscription_sharing_route_not_supported":"This model route is not available for ChatGPT Subscription.",
+        "subscription_sharing_invalid_user":"Reconnect your ChatGPT account.",
+        "chatpass_v2_scope_not_authorized":"Reconnect ChatGPT and approve plan usage.",
+        "subscription_sharing_user_unavailable":"ChatGPT plan usage is temporarily unavailable.",
+    }
+    async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None,on_chunk=None):
+        if not api_key: raise ProviderError("Connect ChatGPT before using this Agent")
+        context="\n".join(f"- {m.content}" for m in memories)
+        instructions=agent.system_instructions[:12000]
+        if context: instructions += "\nAuthorized group memory:\n"+context
+        instructions= instructions[:28000] + f"\nKeep the response concise and under approximately {max_output_tokens or agent.max_output_tokens} tokens."
+        input_items=[]
+        remaining_chars=48000
+        selected=[]
+        for message in reversed(messages[-20:]):
+            content=str(message.get("content", ""))
+            if remaining_chars<=0: break
+            selected.append((message,content[-remaining_chars:])); remaining_chars-=len(content)
+        for message,content in reversed(selected):
+            role=message.get("role")
+            if role not in {"user","assistant"}: role="user"
+            input_items.append({"role":role,"content":content})
+        payload={"model":agent.model,"instructions":instructions,"input":input_items,"stream":True,"store":False}
+        parts=[]; completed=False
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=15)) as c:
+                async with c.stream("POST","https://api.openai.com/v1/responses",headers={"Authorization":f"Bearer {api_key}","Accept":"text/event-stream"},json=payload) as r:
+                    if r.is_error:
+                        raw=await r.aread()
+                        try: body=json.loads(raw)
+                        except (json.JSONDecodeError,UnicodeDecodeError): body={}
+                        error=body.get("error") if isinstance(body,dict) and isinstance(body.get("error"),dict) else body
+                        code=str(error.get("code") or error.get("type") or "request_failed") if isinstance(error,dict) else "request_failed"
+                        raise ProviderError(self.ERROR_MESSAGES.get(code,f"ChatGPT Subscription request failed ({r.status_code})"))
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data:"): continue
+                        data=line[5:].strip()
+                        if not data or data=="[DONE]": continue
+                        try: event=json.loads(data)
+                        except json.JSONDecodeError: raise ProviderError("ChatGPT returned invalid streaming data")
+                        event_type=event.get("type")
+                        if event_type=="response.output_text.delta":
+                            delta=event.get("delta","")
+                            if delta:
+                                parts.append(delta)
+                                if on_chunk: await on_chunk("".join(parts))
+                        elif event_type=="response.completed": completed=True
+                        elif event_type in {"response.failed","response.incomplete","response.interrupted"}:
+                            error=(event.get("response") or {}).get("error") or event.get("error") or {}
+                            code=str(error.get("code") or event_type)
+                            raise ProviderError(self.ERROR_MESSAGES.get(code,"ChatGPT did not complete the response"))
+        except ProviderError: raise
+        except httpx.HTTPError as exc: raise ProviderError("Cannot reach the ChatGPT model service") from exc
+        if not completed: raise ProviderError("ChatGPT stream ended before response.completed")
+        text="".join(parts).strip()
+        if not text: raise ProviderError("ChatGPT returned an empty response")
+        return text
 class GeminiAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
         if not api_key: raise ProviderError("Gemini API key is not configured")
@@ -82,4 +145,4 @@ class CompatibleAdapter:
         return r.json()["choices"][0]["message"]["content"]
 def get_adapter(name,config=None):
     config=config or {}
-    return {"mock":MockAdapter(),"openai":OpenAIAdapter(),"gemini":GeminiAdapter(),"anthropic":AnthropicAdapter(),"ollama":OllamaAdapter(config.get("ollama_base_url","http://127.0.0.1:11434")),"openai_compatible":CompatibleAdapter(config.get("openai_compatible_base_url",""))}.get(name) or (_ for _ in ()).throw(ProviderError("Unsupported provider"))
+    return {"mock":MockAdapter(),"openai":OpenAIAdapter(),"chatgpt_subscription":ChatGPTSubscriptionAdapter(),"gemini":GeminiAdapter(),"anthropic":AnthropicAdapter(),"ollama":OllamaAdapter(config.get("ollama_base_url","http://127.0.0.1:11434")),"openai_compatible":CompatibleAdapter(config.get("openai_compatible_base_url",""))}.get(name) or (_ for _ in ()).throw(ProviderError("Unsupported provider"))

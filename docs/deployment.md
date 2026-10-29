@@ -117,6 +117,11 @@ all later accounts need an email-bound invitation created by a room owner.
 Existing users sign in through the invitation URL and explicitly accept it;
 inviting an address never silently adds an existing account to a room.
 
+The optional ChatGPT Subscription OAuth provider is documented in
+[`docs/chatgpt-subscription.md`](chatgpt-subscription.md). It is disabled by
+default and must remain disabled until the deployment satisfies the current
+official open-source preview eligibility rules.
+
 ## 5. Add Ollama
 
 The production Compose file includes an Ollama service at `http://ollama:11434` with a persistent volume. Pull the model inside that service:
