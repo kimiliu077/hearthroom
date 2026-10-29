@@ -195,4 +195,8 @@ This is an MVP, not a production security certification. Current limitations inc
 
 ## License
 
-The repository is currently private. No license grant is implied until a `LICENSE` file is deliberately added by the owner.
+CommonRoom is licensed under the [Apache License 2.0](LICENSE). The GitHub
+repository may remain private during pre-release testing; repository visibility
+is independent from the license grant. A private repository with a license is
+not, by itself, a publicly available open-source release or proof of eligibility
+for third-party open-source preview programs.

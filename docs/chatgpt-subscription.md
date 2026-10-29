@@ -23,6 +23,25 @@ default. A private or otherwise ineligible remote-hosted deployment must keep it
 disabled and must not work around the restriction. Verify current eligibility
 against the official preview documentation before enabling it.
 
+### Testing while the repository is private
+
+Keep `CHATGPT_SUBSCRIPTION_OAUTH_ENABLED=false` on the VPS. You can still test
+the complete CommonRoom integration without using a real account:
+
+```bash
+uv run pytest -q services/api/tests/test_chatgpt_subscription.py
+cd apps/web
+npm test -- --run
+npm run test:e2e
+```
+
+These tests cover registration parameters, PKCE construction, one-time import,
+ID-token validation boundaries, refresh rotation, account mismatch, model
+discovery, required streaming fields, quota errors, disconnect, and cross-user
+isolation with local test doubles. They do not contact OpenAI or bypass preview
+eligibility. The production UI remains visibly disabled until the operator
+explicitly enables the eligible deployment.
+
 The website cannot receive the OAuth callback itself. The official redirect is
 `http://127.0.0.1:<random-port>/auth/callback`, so the user runs the included
 local helper. The helper performs Dynamic Client Registration, PKCE, state and
