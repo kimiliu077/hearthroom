@@ -34,7 +34,7 @@ class AnthropicAdapter:
         return "".join(part.get("text","") for part in r.json().get("content",[]) if part.get("type")=="text")
 class OllamaAdapter:
     def __init__(self,base_url="http://127.0.0.1:11434"): self.base_url=base_url
-    async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
+    async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None,on_chunk=None):
         base=self.base_url.rstrip("/")
         context="\n".join(f"- {m.content}" for m in memories)
         history=[]
@@ -44,21 +44,26 @@ class OllamaAdapter:
             history.append(item)
         if history and history[-1]["role"]=="user": history[-1]["content"]=re.sub(rf"@{re.escape(agent.name)}\b", "", history[-1]["content"], flags=re.IGNORECASE).strip()
         identity=f"You are {agent.name}, a participant in a group conversation. Your role is: {agent.role_description}. Answer the latest human request directly in the user's language. Never claim to be another participant, never copy another agent's response template, and do not repeat the request."
-        # Ollama 0.40.x can return `unexpected EOF` for non-streaming chat
-        # responses. NDJSON streaming works across older and newer Ollama
-        # versions, so collect the content chunks before returning to callers.
-        payload={"model":agent.model,"stream":True,"think":False,"messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":max_output_tokens or agent.max_output_tokens}}
-        try:
-            async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/api/chat",json=payload)
-        except httpx.HTTPError as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc
-        if r.is_error: raise ProviderError(f"Ollama request failed ({r.status_code})")
+        # Keep the model warm between family-chat turns and consume Ollama's
+        # NDJSON response as it arrives. The callback is optional because
+        # proactive replies must first be checked for the NO_REPLY sentinel.
+        payload={"model":agent.model,"stream":True,"think":False,"keep_alive":"30m","messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":max_output_tokens or agent.max_output_tokens}}
         parts=[]
-        for line in r.text.splitlines():
-            if not line.strip(): continue
-            try: chunk=json.loads(line)
-            except json.JSONDecodeError as exc: raise ProviderError("Ollama returned invalid streaming data") from exc
-            message=chunk.get("message") or {}
-            if message.get("content"): parts.append(message["content"])
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120,connect=10)) as c:
+                async with c.stream("POST",f"{base}/api/chat",json=payload) as r:
+                    if r.is_error:
+                        await r.aread()
+                        raise ProviderError(f"Ollama request failed ({r.status_code})")
+                    async for line in r.aiter_lines():
+                        if not line.strip(): continue
+                        try: chunk=json.loads(line)
+                        except json.JSONDecodeError as exc: raise ProviderError("Ollama returned invalid streaming data") from exc
+                        message=chunk.get("message") or {}
+                        if message.get("content"):
+                            parts.append(message["content"])
+                            if on_chunk: await on_chunk("".join(parts))
+        except httpx.HTTPError as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc
         text="".join(parts).strip()
         if not text: raise ProviderError("Ollama returned an empty response")
         return text

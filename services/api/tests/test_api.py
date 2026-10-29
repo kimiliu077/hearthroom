@@ -182,6 +182,34 @@ def test_agent_revalidates_membership_before_publishing(client,monkeypatch):
     messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
     assert all(message["content"]!="must not be published" for message in messages)
 
+def test_streaming_agent_revalidates_before_each_chunk(client,monkeypatch):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Stream","provider":"ollama","model":"qwen3:1.7b"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    source=client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"ordinary message"}).json()
+    events=[]
+
+    class RevokingStreamAdapter:
+        async def generate(self,**kwargs):
+            with SessionLocal() as db:
+                membership=db.query(Membership).filter_by(group_id=g["id"],user_id=b["user"]["id"]).one()
+                membership.active=False
+                db.commit()
+            await kwargs["on_chunk"]("must not be streamed")
+            return "must not be published"
+
+    async def capture_event(group_id,event):
+        if group_id==g["id"]: events.append(event)
+
+    monkeypatch.setattr(main_module,"get_adapter",lambda *args,**kwargs:RevokingStreamAdapter())
+    monkeypatch.setattr(main_module.hub,"emit",capture_event)
+    asyncio.run(main_module.run_agent(g["id"],agent["id"],source["id"],b["user"]["id"]))
+
+    assert not any(event["type"]=="agent.chunk" for event in events)
+    assert any(event["type"]=="agent.cancelled" and event.get("reason")=="Authorization changed" for event in events)
+    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert all(message["content"]!="must not be published" for message in messages)
+
 def test_agent_private_memory_is_scoped_to_the_room(client):
     a,b,g=setup_group(client)
     second=client.post("/groups",headers=auth(a),json={"name":"Second room"}).json()

@@ -87,7 +87,7 @@ services:
       timeout: 5s
       retries: 5
     mem_limit: 5g
-    cpus: 1.25
+    cpus: 1.5
     pids_limit: 256
     security_opt: ["no-new-privileges:true"]
     networks: [ai]

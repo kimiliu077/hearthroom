@@ -88,6 +88,9 @@ class Hub:
 hub=Hub(); running={}; running_requesters={}
 ai_slots=asyncio.Semaphore(settings.max_concurrent_ai_runs)
 
+class GenerationAuthorizationExpired(Exception):
+    pass
+
 def cancel_generations_for_user(user_id:str,group_id:str|None=None)->None:
     for key,requester_id in list(running_requesters.items()):
         if requester_id==user_id and (group_id is None or key.startswith(f"{group_id}:")):
@@ -210,7 +213,7 @@ def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
 
 MAX_USER_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_DAILY_AI_REQUESTS = 50
-MAX_PROACTIVE_OUTPUT_TOKENS = 512
+MAX_PROACTIVE_OUTPUT_TOKENS = 256
 DANGEROUS_ATTACHMENT_SUFFIXES = {
     ".html", ".htm", ".svg", ".js", ".mjs", ".cjs", ".sh", ".bash", ".zsh",
     ".exe", ".dll", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".ps1", ".jar",
@@ -1118,7 +1121,24 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             prompt=[{"role":"assistant" if z.sender_type=="agent" else "user","content":z.content} for z in msgs]
             if trigger != "mention":
                 prompt.insert(0,{"role":"user","content":"You are participating proactively but sparingly. Reply when the latest message asks a question, requests help, proposes a plan, expresses uncertainty, or when you can add a concrete and useful contribution. Keep social replies brief and natural. Do not greet, repeat, or respond only to acknowledge. If a reply would not help, return exactly NO_REPLY."})
-        text=await bounded_generate(get_adapter(a.provider,adapter_config()),agent=a,messages=prompt,memories=memories,api_key=api_key,max_output_tokens=min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens)
+        streamed_live=False
+        async def publish_authorized_chunk(content):
+            nonlocal streamed_live
+            # A generation can outlive the permission that started it. Check
+            # every streamed fragment before exposing generated content.
+            with SessionLocal() as auth_db:
+                current=auth_db.get(User,requester)
+                membership=auth_db.query(Membership).filter_by(group_id=gid,user_id=requester,active=True).first()
+                active_link=auth_db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
+                if not current or current.token_version!=requester_token_version or not membership or not active_link:
+                    raise GenerationAuthorizationExpired()
+            streamed_live=True
+            await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":content})
+        generation_kwargs={"agent":a,"messages":prompt,"memories":memories,"api_key":api_key,"max_output_tokens":min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens}
+        # Mentioned local agents can stream immediately. Proactive runs stay
+        # buffered so NO_REPLY is never shown as user-visible output.
+        if a.provider=="ollama" and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
+        text=await bounded_generate(get_adapter(a.provider,adapter_config()),**generation_kwargs)
         if trigger != "mention" and text.strip().upper()=="NO_REPLY":
             await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
             return
@@ -1131,11 +1151,12 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             if not current or current.token_version!=requester_token_version or not membership or not link:
                 await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
                 return
-            assembled=""
-            for word in text.split(" "):
-                assembled+=(" " if assembled else "")+word
-                await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":assembled})
-                await asyncio.sleep(.001)
+            if not streamed_live:
+                assembled=""
+                for word in text.split(" "):
+                    assembled+=(" " if assembled else "")+word
+                    await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":assembled})
+                    await asyncio.sleep(.001)
             reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=message_out(db,reply)
         await hub.emit(gid,{"type":"message","data":payload})
         if trigger != "agent_relay":
@@ -1154,6 +1175,8 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
                         running[relay_key]=asyncio.create_task(run_agent(gid,relay[2].id,reply.id,requester,"agent_relay"))
     except asyncio.CancelledError:
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
+    except GenerationAuthorizationExpired:
+        await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
     except Exception as e:
         safe=str(e) if isinstance(e,ProviderError) else "Agent generation failed"
         await hub.emit(gid,{"type":"agent.error","agent_id":aid,"error":safe})
