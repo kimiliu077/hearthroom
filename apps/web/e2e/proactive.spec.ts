@@ -14,7 +14,7 @@ async function createRoomAndHelper(page: Page) {
   page.once("dialog", (dialog) => dialog.accept("Proactive Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
-  await page.route("**/agents", async (route) => {
+  await page.route("**/agents/new", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     const data = route.request().postDataJSON();
     await route.continue({ postData: JSON.stringify({ ...data, provider: "mock", model: "deterministic" }) });

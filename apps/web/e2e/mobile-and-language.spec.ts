@@ -41,7 +41,7 @@ test("a room can add a local demo helper from the header", async ({ page }) => {
   await expect(page.locator("header").getByText("Helper Room")).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
-  await page.route("**/agents", async (route) => {
+  await page.route("**/agents/new", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     const data = route.request().postDataJSON();
     await route.continue({ postData: JSON.stringify({ ...data, provider: "mock", model: "deterministic" }) });
