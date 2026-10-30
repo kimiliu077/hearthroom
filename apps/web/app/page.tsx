@@ -87,6 +87,8 @@ export default function Home() {
   const [showContext, setShowContext] = useState(true);
   const [registering, setRegistering] = useState(true);
   const [inviteToken, setInviteToken] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
   const [search, setSearch] = useState("");
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
@@ -114,6 +116,20 @@ export default function Home() {
   useEffect(() => {
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
   }, []);
+  useEffect(() => {
+    if (!inviteToken || inviteToken.length < 20) { setInviteEmail(""); return; }
+    let cancelled=false;
+    const timer=window.setTimeout(() => {
+      void call("/auth/invitations/inspect","",{method:"POST",body:JSON.stringify({invite_token:inviteToken})})
+        .then((invitation) => {
+          if (cancelled) return;
+          setInviteEmail(invitation.email);
+          setAuthEmail(invitation.email);
+        })
+        .catch(() => { if (!cancelled) setInviteEmail(""); });
+    },250);
+    return () => { cancelled=true; window.clearTimeout(timer); };
+  }, [inviteToken]);
   useEffect(() => {
     const flush = async () => {
       if (!token || !me?.id || !navigator.onLine) return;
@@ -637,6 +653,9 @@ export default function Home() {
         setRegistering={setRegistering}
         inviteToken={inviteToken}
         setInviteToken={setInviteToken}
+        inviteEmail={inviteEmail}
+        authEmail={authEmail}
+        setAuthEmail={setAuthEmail}
         onSubmit={auth}
         error={error}
         notice={authNotice}
@@ -978,7 +997,7 @@ export default function Home() {
   );
 }
 
-function Auth({ registering, setRegistering, inviteToken, setInviteToken, onSubmit, error, notice }: any) {
+function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, authEmail, setAuthEmail, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -1000,6 +1019,9 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, onSubm
         <input
           name="email"
           type="email"
+          value={authEmail}
+          onChange={(event) => setAuthEmail(event.target.value)}
+          readOnly={registering && Boolean(inviteEmail)}
           placeholder={t("auth.email")}
           autoComplete="email"
           autoCapitalize="none"
@@ -1036,7 +1058,9 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, onSubm
               aria-describedby="invitation-help"
             />
             <p id="invitation-help" className="mt-1.5 text-xs leading-relaxed text-[var(--muted)]">
-              {inviteToken ? `✓ ${t("auth.invite.loaded")}` : t("auth.invite.help")}
+              {inviteEmail
+                ? `✓ ${t("auth.invite.loaded")} · ${inviteEmail}`
+                : inviteToken ? `✓ ${t("auth.invite.loaded")}` : t("auth.invite.help")}
             </p>
           </div>
         )}

@@ -592,13 +592,18 @@ def test_invite_only_registration_binds_email_and_group(client,monkeypatch):
     invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"guest@example.com"})
     assert invitation.status_code==200 and invitation.json()["pending"] is True
     token=invitation.json()["invite_token"]
+    inspected=client.post("/auth/invitations/inspect",json={"invite_token":token})
+    assert inspected.status_code==200
+    assert inspected.json()["email"]=="guest@example.com" and inspected.json()["room_name"]=="Private"
     wrong=client.post("/auth/register",json={"email":"other@example.com","display_name":"Other","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert wrong.status_code==403
+    assert "guest@example.com" in wrong.json()["detail"]
     guest=client.post("/auth/register",json={"email":"guest@example.com","display_name":"Guest","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert guest.status_code==200
     assert any(group["id"]==room["id"] for group in client.get("/groups",headers=auth(guest.json())).json())
     replay=client.post("/auth/register",json={"email":"guest2@example.com","display_name":"Replay","password":"safe-password-123","invite_token":token,"accept_terms":True})
     assert replay.status_code==403
+    assert client.post("/auth/invitations/inspect",json={"invite_token":token}).status_code==404
 
 def test_room_owner_can_list_and_revoke_pending_invites(client):
     owner=reg(client,"invite-owner@example.com","Owner")

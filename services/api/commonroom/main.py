@@ -40,7 +40,7 @@ app.add_middleware(
 async def abuse_protection(request: Request, call_next):
     # Authentication endpoints are the only unauthenticated state-changing
     # endpoints. The per-user limits below protect authenticated expensive work.
-    auth_paths={"/auth/login", "/auth/register", "/auth/verification/request", "/auth/password/forgot", "/auth/password/reset"}
+    auth_paths={"/auth/login", "/auth/register", "/auth/invitations/inspect", "/auth/verification/request", "/auth/password/forgot", "/auth/password/reset"}
     if request.url.path in auth_paths and request.method == "POST":
         try:
             with SessionLocal() as db:
@@ -351,6 +351,14 @@ def set_session_cookie(response: Response, token: str) -> None:
 
 @app.get("/health")
 def health(): return {"status":"ok"}
+@app.post("/auth/invitations/inspect")
+def inspect_registration_invitation(x:InviteAccept,db:Session=Depends(get_db)):
+    invitation=db.query(RegistrationInvite).filter_by(token_hash=hashlib.sha256(x.invite_token.encode()).hexdigest(),used_at=None).first()
+    expires=invitation.expires_at.replace(tzinfo=timezone.utc) if invitation and invitation.expires_at.tzinfo is None else (invitation.expires_at if invitation else None)
+    if not invitation or expires<datetime.now(timezone.utc): raise HTTPException(404,"Invitation is invalid or expired")
+    group=db.query(Group).filter_by(id=invitation.group_id).first()
+    if not group: raise HTTPException(404,"Invitation is invalid or expired")
+    return {"email":invitation.email,"room_name":group.name,"expires_at":expires}
 @app.post("/auth/register")
 def register(x:Register,request:Request,response:Response,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
     if not x.accept_terms: raise HTTPException(422,"You must accept the Terms of Service and Privacy Policy")
@@ -365,7 +373,8 @@ def register(x:Register,request:Request,response:Response,background_tasks:Backg
             if settings.registration_mode=="closed" or not x.invite_token: raise HTTPException(403,"Registration requires an invitation")
             invite=db.query(RegistrationInvite).filter_by(token_hash=hashlib.sha256(x.invite_token.encode()).hexdigest(),used_at=None).first()
             expires=invite.expires_at.replace(tzinfo=timezone.utc) if invite and invite.expires_at.tzinfo is None else (invite.expires_at if invite else None)
-            if not invite or invite.email.casefold()!=x.email.casefold() or expires<datetime.now(timezone.utc): raise HTTPException(403,"Invitation is invalid or expired")
+            if not invite or expires<datetime.now(timezone.utc): raise HTTPException(403,"Invitation is invalid or expired")
+            if invite.email.casefold()!=x.email.casefold(): raise HTTPException(403,f"This invitation is reserved for {invite.email}. Use that exact email address.")
         if db.query(User).filter_by(email=x.email.lower()).first(): raise HTTPException(409,"Account already exists; sign in to accept this invitation")
         now=datetime.now(timezone.utc)
         u=User(email=x.email.lower(),display_name=x.display_name,password_hash=hash_password(x.password),email_verified_at=None if settings.email_verification_required else now,terms_accepted_at=now,terms_version="2026-10-27"); db.add(u); db.flush()
