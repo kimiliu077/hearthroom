@@ -11,6 +11,7 @@ class PasswordReset(BaseModel): token:str=Field(min_length=32,max_length=256); p
 class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class GroupRetentionPatch(BaseModel): retention_days:int|None=Field(default=None,ge=30,le=3650)
+class GroupAgentPermissionPatch(BaseModel): members_can_add_agents:bool
 class InviteIn(BaseModel): email:EmailStr
 class InviteAccept(BaseModel): invite_token:str=Field(min_length=20,max_length=256)
 class RolePatch(BaseModel): role:str=Field(pattern="^(member|caregiver)$")
@@ -29,6 +30,12 @@ class ChatGPTCredentialImport(BaseModel):
 class ChatGPTBootstrap(BaseModel): import_code:str=Field(min_length=32,max_length=256)
 class AttachAgent(BaseModel):
     agent_id:ShortId
+    can_read_group_memory:bool=True
+    proactive_enabled:bool=False
+    proactive_on_agent_messages:bool=False
+    proactive_cooldown_seconds:int=Field(default=300,ge=30,le=86400)
+    proactive_daily_limit:int=Field(default=10,ge=0,le=100)
+class CreateAttachedAgent(AgentIn):
     can_read_group_memory:bool=True
     proactive_enabled:bool=False
     proactive_on_agent_messages:bool=False

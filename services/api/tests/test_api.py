@@ -3,7 +3,7 @@ import asyncio
 import pytest
 import commonroom.main as main_module
 from commonroom.db import SessionLocal
-from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent
+from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent, Agent
 from .conftest import reg,auth
 
 def setup_group(c):
@@ -417,6 +417,37 @@ def test_free_and_cloud_provider_options(client,monkeypatch):
     monkeypatch.setattr("commonroom.main.settings.environment","production")
     internal=client.post("/agents",headers=auth(a),json={"name":"Internal","provider":"mock","model":"deterministic"})
     assert internal.status_code==422
+
+def test_create_and_attach_agent_is_atomic_and_permission_gated(client):
+    owner,member,group=setup_group(client)
+    before=client.get("/agents",headers=auth(member)).json()
+    denied=client.post(f"/groups/{group['id']}/agents/new",headers=auth(member),json={"name":"Nope","provider":"mock"})
+    assert denied.status_code==403 and denied.json()["detail"]=="The room owner has not allowed members to add AI helpers"
+    assert client.get("/agents",headers=auth(member)).json()==before
+    created=client.post(f"/groups/{group['id']}/agents/new",headers=auth(owner),json={"name":"FamilyHelper","provider":"mock","can_read_group_memory":False})
+    assert created.status_code==201
+    with SessionLocal() as db:
+        agent=db.query(Agent).filter_by(id=created.json()["id"],owner_id=owner["user"]["id"]).one()
+        link=db.query(GroupAgent).filter_by(group_id=group["id"],agent_id=agent.id).one()
+        assert link.active is True and link.can_read_group_memory is False
+
+def test_owner_can_authorize_members_to_add_and_remove_their_own_agents(client):
+    owner,member,group=setup_group(client)
+    denied=client.patch(f"/groups/{group['id']}/agent-permissions",headers=auth(member),json={"members_can_add_agents":True})
+    assert denied.status_code==403
+    allowed=client.patch(f"/groups/{group['id']}/agent-permissions",headers=auth(owner),json={"members_can_add_agents":True})
+    assert allowed.status_code==200 and allowed.json()["members_can_add_agents"] is True
+    context=client.get(f"/groups/{group['id']}/context",headers=auth(member)).json()
+    assert context["members_can_add_agents"] is True
+    created=client.post(f"/groups/{group['id']}/agents/new",headers=auth(member),json={"name":"MemberHelper","provider":"mock"})
+    assert created.status_code==201 and created.json()["owner_id"]==member["user"]["id"]
+    other=reg(client,"other-agent@example.com","Other")
+    invitation=client.post(f"/groups/{group['id']}/members",headers=auth(owner),json={"email":"other-agent@example.com"}).json()
+    assert client.post("/groups/invites/accept",headers=auth(other),json={"invite_token":invitation["invite_token"]}).status_code==200
+    other_agent=client.post(f"/groups/{group['id']}/agents/new",headers=auth(other),json={"name":"OtherHelper","provider":"mock"}).json()
+    assert client.delete(f"/groups/{group['id']}/agents/{other_agent['id']}",headers=auth(member)).status_code==403
+    assert client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":other_agent["id"],"proactive_enabled":True}).status_code==200
+    assert client.delete(f"/groups/{group['id']}/agents/{created.json()['id']}",headers=auth(member)).status_code==200
 
 def test_multiple_humans_multiple_agents(client):
     a,b,g=setup_group(client)

@@ -747,9 +747,9 @@ export default function Home() {
                       ✦ {a.name}
                     </button>
                   ))}
-                  <button type="button" className="agent-add" onClick={() => setDialog("agent")}>
+                  {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add" onClick={() => setDialog("agent")}>
                     ＋ {language === "zh" ? "添加助手" : "Add helper"}
-                  </button>
+                  </button>}
                 </div>
               </div>
               <div className="room-primary-actions flex items-center gap-2">
@@ -1477,6 +1477,25 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
             <option value="365">1 {language === "zh" ? "年" : "year"}</option>
           </select>
         </label>
+        <PanelTitle title={language === "zh" ? "AI 助手权限" : "AI helper permissions"} />
+        <label className="mb-4 flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={!!ctx.members_can_add_agents}
+            onChange={(e) => {
+              const members_can_add_agents=e.target.checked;
+              const previous=!!ctx.members_can_add_agents;
+              updateCtx((current:Obj) => ({...current,members_can_add_agents}));
+              void call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
+                .catch((error) => {
+                  updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
+                  fail(error);
+                });
+            }}
+          />
+          <span><b>{language === "zh" ? "允许成员添加自己的助手" : "Let members add their own helpers"}</b><small className="mt-1 block text-[var(--muted)]">{language === "zh" ? "成员只能添加和移除自己拥有的助手；模型凭据不会与其他成员共享。" : "Members can only add and remove helpers they own. Model credentials are never shared with other members."}</small></span>
+        </label>
       </>}
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
@@ -1495,7 +1514,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
                 {a.provider} · {a.role_description}
               </small>
             </span>
-            <button
+            {(isOwner || a.owner_id === me?.id) && <button
               onClick={async () => {
                 await call(`/groups/${gid}/agents/${a.id}`, token, {
                   method: "DELETE",
@@ -1505,7 +1524,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               className="text-xs text-red-300"
             >
               {language === "zh" ? "移除" : "Remove"}
-            </button>
+            </button>}
           </div>
           {isOwner && (
             <div className="agent-participation mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-xs">
@@ -2024,6 +2043,8 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   const [chatgptModels, setChatgptModels] = useState<Obj[]>([]);
   const [connectInfo, setConnectInfo] = useState<Obj | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [connectionNotice, setConnectionNotice] = useState("");
   const defaults: Record<string, string> = {
     ollama: "qwen3:1.7b",
     openai: "gpt-5-mini",
@@ -2033,6 +2054,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
     openai_compatible: "default",
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
+  const [model, setModel] = useState(defaults.ollama);
   const loadChatGPT = async () => {
     try {
       const status = await call("/model-connections/chatgpt", token);
@@ -2040,6 +2062,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
       if (status.connected && status.scope_authorized) {
         const discovered = await call("/model-connections/chatgpt/models", token);
         setChatgptModels(discovered.models || []);
+        setModel((current) => current || discovered.models?.[0]?.id || "");
       } else setChatgptModels([]);
     } catch (e) { fail(e); }
   };
@@ -2047,6 +2070,31 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   // Re-running on every render would repeat model discovery indefinitely.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (advanced && provider === "chatgpt_subscription") void loadChatGPT(); }, [advanced, provider]);
+  useEffect(() => {
+    if (!connectInfo || provider !== "chatgpt_subscription" || chatgpt?.connected) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await call("/model-connections/chatgpt", token);
+        if (cancelled) return;
+        if (status.connected && status.scope_authorized) {
+          const discovered = await call("/model-connections/chatgpt/models", token);
+          if (cancelled) return;
+          const models = discovered.models || [];
+          setChatgpt(status);
+          setChatgptModels(models);
+          setModel((current) => current || models[0]?.id || "");
+          setConnectInfo(null);
+          setConnectionNotice(language === "zh" ? "ChatGPT 已连接，可以继续创建助手。" : "ChatGPT connected. You can continue creating your helper.");
+        } else setChatgpt(status);
+      } catch {
+        // A transient poll failure should not discard the form or interrupt OAuth.
+      }
+    };
+    void poll();
+    const interval = window.setInterval(() => void poll(), 2000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [chatgpt?.connected, connectInfo, language, provider, token]);
   const beginChatGPTConnect = async () => {
     setConnecting(true);
     try { setConnectInfo(await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" })); }
@@ -2066,9 +2114,10 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
+          setSubmitting(true);
           try {
             const selectedProvider = String(f.get("provider"));
-            const a = await call("/agents", token, {
+            await call(`/groups/${gid}/agents/new`, token, {
               method: "POST",
               body: JSON.stringify({
                 name: f.get("name"),
@@ -2076,19 +2125,14 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
                 model: f.get("model"),
                 role_description: f.get("role"),
                 api_key: f.get("api_key") || null,
-              }),
-            });
-            await call(`/groups/${gid}/agents`, token, {
-              method: "POST",
-              body: JSON.stringify({
-                agent_id: a.id,
                 can_read_group_memory: f.get("memory") === "on",
               }),
             });
-            done();
             close();
+            void Promise.resolve(done()).catch(fail);
           } catch (e) {
             fail(e);
+            setSubmitting(false);
           }
         }}
       >
@@ -2115,7 +2159,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         {!advanced && <input type="hidden" name="provider" value="ollama" />}
         {advanced && <>
         <label className="mt-2 block text-xs text-[var(--muted)]">{language === "zh" ? "AI 来源" : "AI source"}</label>
-        <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="field mt-1">
+        <select name="provider" value={provider} onChange={(e) => { const next=e.target.value; setProvider(next); setModel(defaults[next]); setConnectionNotice(""); }} className="field mt-1">
           <option value="ollama">Ollama (private, on this server)</option>
           <option value="chatgpt_subscription">ChatGPT Subscription (OAuth, no API key)</option>
           <option value="openai">OpenAI API</option>
@@ -2139,14 +2183,15 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
             <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "出于官方安全限制，授权必须在你的电脑上通过 127.0.0.1 回调完成。" : "The official flow requires authorization to finish on your computer through a 127.0.0.1 callback."}</p>
           </>}
           {chatgpt?.connected && <div className="mt-2 flex items-center justify-between gap-2"><span>{chatgpt.scope_authorized ? "✓" : "!"} {chatgpt.scope_authorized ? (language === "zh" ? "已连接" : "Connected") : (language === "zh" ? "已登录，但未授权订阅额度" : "Signed in, but plan usage is not authorized")}{chatgpt.account ? ` · ${chatgpt.account}` : ""}</span><span className="flex gap-3"><button type="button" className="text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "刷新" : "Refresh"}</button><button type="button" className="text-red-500" onClick={() => void disconnectChatGPT()}>{language === "zh" ? "断开" : "Disconnect"}</button></span></div>}
-          {connectInfo && <div className="mt-3">
+          {connectionNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-[var(--accent-strong)]">✓ {connectionNotice}</p>}
+          {connectInfo && <div className="mt-3" aria-live="polite">
             <p className="font-medium">{language === "zh" ? "在 CommonRoom 仓库目录运行：" : "Run this from the CommonRoom repository:"}</p>
             <code className="mt-2 block overflow-x-auto rounded-lg bg-black/10 p-2 text-xs">{`uv run python scripts/connect-chatgpt.py --server "${API}" --code "${connectInfo.import_code}"`}</code>
-            <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "代码 10 分钟后失效且只能使用一次。登录完成后点击刷新。" : "The code expires in 10 minutes and works once. Click Refresh after sign-in finishes."}</p>
-            <button type="button" className="mt-2 text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "我已完成，刷新连接" : "I finished — refresh connection"}</button>
+            <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "代码 10 分钟后失效且只能使用一次。此页面会自动检测授权结果，请保持打开。" : "The code expires in 10 minutes and works once. Keep this page open; connection status updates automatically."}</p>
+            <span className="mt-2 inline-flex items-center gap-2 text-xs text-[var(--muted)]"><span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />{language === "zh" ? "正在等待 ChatGPT 授权…" : "Waiting for ChatGPT authorization…"}</span>
           </div>}
         </div>}
-        {provider === "chatgpt_subscription" ? <select name="model" className="field mt-2" required disabled={!chatgpt?.connected || !chatgptModels.length}>
+        {provider === "chatgpt_subscription" ? <select name="model" value={model} onChange={(e) => setModel(e.target.value)} className="field mt-2" required disabled={!chatgpt?.connected || !chatgptModels.length}>
           <option value="">{chatgptModels.length ? (language === "zh" ? "选择 ChatGPT 模型" : "Choose a ChatGPT model") : (language === "zh" ? "连接并刷新后加载模型" : "Connect and refresh to load models")}</option>
           {chatgptModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
         </select> : <input
@@ -2176,7 +2221,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
               ? (language === "zh" ? "近期房间内容和授权记忆会发送给 OpenAI。订阅额度限制由 ChatGPT 决定。" : "Recent room context and authorized memories are sent to OpenAI. ChatGPT controls plan usage limits.")
             : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}
         </p>
-        <button className="small-primary">{language === "zh" ? "创建并添加" : "Create and add"}</button>
+        <button disabled={submitting || (provider === "chatgpt_subscription" && (!chatgpt?.connected || !model))} className="small-primary">{submitting ? (language === "zh" ? "正在创建…" : "Creating…") : (language === "zh" ? "创建并添加" : "Create and add")}</button>
       </form>
     </Modal>
   );

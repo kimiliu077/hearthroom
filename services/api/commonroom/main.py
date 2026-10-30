@@ -593,6 +593,12 @@ def update_group_retention(gid:str,x:GroupRetentionPatch,u:User=Depends(current_
     membership=require_member(db,u.id,gid)
     if membership.role!="owner": raise HTTPException(403,"Owner role required")
     group=db.get(Group,gid); group.retention_days=x.retention_days; audit(db,u.id,"group.retention_updated",group,{"retention_days":x.retention_days}); db.commit(); return out(group)
+@app.patch("/groups/{gid}/agent-permissions")
+def update_group_agent_permissions(gid:str,x:GroupAgentPermissionPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    group=db.get(Group,gid); group.members_can_add_agents=x.members_can_add_agents
+    audit(db,u.id,"group.agent_permissions_updated",group,{"members_can_add_agents":x.members_can_add_agents}); db.commit(); return out(group)
 @app.delete("/groups/{gid}")
 async def delete_group(gid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid)
@@ -683,7 +689,7 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         agent_payload.append(item)
     pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
     if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
-    return {"owner_id":group.created_by,"my_role":membership.role,"retention_days":group.retention_days,"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
+    return {"owner_id":group.created_by,"my_role":membership.role,"retention_days":group.retention_days,"members_can_add_agents":bool(group.members_can_add_agents),"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -972,8 +978,9 @@ def vote_poll(pid,x:PollVoteIn,u:User=Depends(current_user),db:Session=Depends(g
     for option in options: db.add(PollVote(poll_id=pid,option_id=option.id,user_id=u.id))
     audit(db,u.id,"poll.voted",poll,{"option_ids":option_ids}); db.commit(); return poll_out(db,poll,u.id)
 
-@app.post("/agents",status_code=201)
-def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+def new_agent(x:AgentIn,u:User,db:Session)->Agent:
+    enforce_user_rate_limit(db,u.id,"agent-create",10,"Too many Agents created; try again later")
+    if db.query(Agent).filter_by(owner_id=u.id).count()>=50: raise HTTPException(422,"Agent limit reached")
     public_providers={"openai","chatgpt_subscription","gemini","anthropic","ollama","openai_compatible"}
     test_providers={"mock"} if settings.environment.lower()=="test" else set()
     if x.provider not in public_providers|test_providers: raise HTTPException(422,"Unsupported provider")
@@ -982,7 +989,11 @@ def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_d
         if x.api_key: raise HTTPException(422,"ChatGPT Subscription does not accept API keys")
         connection=db.query(ChatGPTConnection).filter_by(user_id=u.id,status="connected").first()
         if not connection or REQUIRED_SCOPE not in (connection.scopes or []): raise HTTPException(409,"Connect ChatGPT and authorize plan usage before creating this Agent")
-    a=Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None); db.add(a); db.commit(); return agent_out(a)
+    return Agent(owner_id=u.id,name=x.name,provider=x.provider,model=x.model,role_description=x.role_description,system_instructions=x.system_instructions,max_output_tokens=min(x.max_output_tokens,4096),temperature=x.temperature,encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None)
+
+@app.post("/agents",status_code=201)
+def create_agent(x:AgentIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    a=new_agent(x,u,db); db.add(a); db.commit(); return agent_out(a)
 @app.get("/agents")
 def list_agents(u:User=Depends(current_user),db:Session=Depends(get_db)): return [agent_out(a) for a in db.query(Agent).filter_by(owner_id=u.id).order_by(Agent.name).all()]
 @app.patch("/agents/{aid}")
@@ -1000,20 +1011,34 @@ def update_agent(aid:str,x:AgentPatch,u:User=Depends(current_user),db:Session=De
 @app.post("/groups/{gid}/agents")
 def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid); a=db.get(Agent,x.agent_id)
-    if m.role!="owner" or not a or a.owner_id!=u.id: raise HTTPException(403,"Owner and agent ownership required")
+    if not a: raise HTTPException(404,"Agent not found")
     existing=db.query(GroupAgent).filter_by(group_id=gid,agent_id=a.id).first()
+    if existing:
+        if m.role!="owner": raise HTTPException(403,"Only the room owner can change Agent participation settings")
+    elif m.role!="owner" or a.owner_id!=u.id:
+        raise HTTPException(403,"Room owner and Agent ownership required")
     if existing:
         if x.proactive_enabled and not existing.proactive_enabled: existing.last_proactive_at=None
         existing.active=True; existing.can_read_group_memory=x.can_read_group_memory; existing.proactive_enabled=x.proactive_enabled; existing.proactive_on_agent_messages=x.proactive_on_agent_messages; existing.proactive_cooldown_seconds=x.proactive_cooldown_seconds; existing.proactive_daily_limit=x.proactive_daily_limit
     else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
     db.commit(); return {"ok":True}
+
+@app.post("/groups/{gid}/agents/new",status_code=201)
+def create_and_attach_agent(gid,x:CreateAttachedAgent,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    group=db.get(Group,gid)
+    if membership.role!="owner" and not group.members_can_add_agents: raise HTTPException(403,"The room owner has not allowed members to add AI helpers")
+    a=new_agent(x,u,db); db.add(a); db.flush()
+    db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
+    audit(db,u.id,"agent.created_and_attached",a,{"group_id":gid}); db.commit(); return agent_out(a)
 @app.delete("/groups/{gid}/agents/{aid}")
 async def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
-    if m.role!="owner":raise HTTPException(403,"Owner role required")
     link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
     if not link:raise HTTPException(404,"Attached agent not found")
-    link.active=False; db.commit()
+    agent=db.get(Agent,aid)
+    if m.role!="owner" and (not agent or agent.owner_id!=u.id):raise HTTPException(403,"Only the room owner or this Agent's owner can remove it")
+    link.active=False; audit(db,u.id,"agent.detached",agent,{"group_id":gid}); db.commit()
     task=running.get(f"{gid}:{aid}")
     if task and hasattr(task,"cancel"): task.cancel()
     return {"ok":True}
