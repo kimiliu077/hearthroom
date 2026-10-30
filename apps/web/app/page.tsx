@@ -153,11 +153,17 @@ export default function Home() {
     localStorage.removeItem("cr_access_token");
     const url=new URL(window.location.href);
     const invitation=url.searchParams.get("invite") || "";
+    const authMode=url.searchParams.get("mode") || "";
+    const verified=url.searchParams.get("verified") === "1";
     if (invitation) {
       setInviteToken(invitation);
       url.searchParams.delete("invite");
-      window.history.replaceState({},"",`${url.pathname}${url.search}${url.hash}`);
     }
+    if (authMode === "signin" || verified) setRegistering(false);
+    if (verified) setAuthNotice("Email verified. Sign in to continue.");
+    url.searchParams.delete("mode");
+    url.searchParams.delete("verified");
+    if (invitation || authMode || verified) window.history.replaceState({},"",`${url.pathname}${url.search}${url.hash}`);
     const savedLanguage = localStorage.getItem("cr_language") as Language | null;
     fetch(`${API}/auth/me`, { credentials: "include" })
       .then((r) => r.ok ? r.json() : null)
@@ -424,6 +430,8 @@ export default function Home() {
       });
       if (v.verification_required) {
         setAuthNotice(language === "zh" ? "验证邮件已发送。验证邮箱后即可登录。" : "Check your email to verify your account, then sign in.");
+        setInviteToken("");
+        setInviteEmail("");
         setRegistering(false);
         return;
       }
@@ -433,6 +441,7 @@ export default function Home() {
       setToken("cookie");
       setMe(v.user);
       setInviteToken("");
+      setInviteEmail("");
     } catch (e) {
       fail(e);
     }

@@ -9,6 +9,14 @@ test("registration accepts a manually entered invitation code", async ({ page })
   await expect(page.getByText("Invitation loaded")).toBeVisible();
 });
 
+test("verified accounts return to sign in instead of registration", async ({ page }) => {
+  await page.goto("/?mode=signin&verified=1");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByText("Email verified. Sign in to continue.")).toBeVisible();
+  await expect(page.getByPlaceholder("Display name")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/verified|mode=signin/);
+});
+
 test("registration requires terms and public legal pages are readable", async ({ page }) => {
   await page.goto("/");
   await page.getByPlaceholder("Display name").fill("Legal Tester");
