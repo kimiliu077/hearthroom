@@ -3,6 +3,7 @@ test("new user completes the interactive collaboration demo", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("E2E User");
   await page.getByPlaceholder("Email").fill(`e2e-${Date.now()}@example.com`);
   await page

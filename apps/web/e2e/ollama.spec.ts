@@ -5,6 +5,7 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   test.setTimeout(120_000);
 
   await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Local Model Tester");
   await page.getByPlaceholder("Email").fill(`ollama-${Date.now()}@example.com`);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");

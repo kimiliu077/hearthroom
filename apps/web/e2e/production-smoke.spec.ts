@@ -23,7 +23,6 @@ test("production supports a real room conversation with Ollama", async ({
   let completed = false;
   try {
     await page.goto("/");
-    await page.getByRole("button", { name: "Already registered? Sign in" }).click();
     await page.getByPlaceholder("Email").fill(email!);
     await page.getByPlaceholder("Password (10+ characters)").fill(password!);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();

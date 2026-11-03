@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 async function register(page: any) {
   await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
   const email = "edge-" + Date.now() + "-" + Math.random().toString(36).slice(2) + "@example.com";
   await page.getByPlaceholder("Display name").fill("Edge Case User");
   await page.getByPlaceholder("Email").fill(email);
@@ -15,8 +16,9 @@ async function register(page: any) {
 test("registration errors and login survive a page reload", async ({ page }) => {
   const account = await register(page);
   await page.getByRole("button", { name: "Sign out" }).click();
+  // Sign out does not reset the auth mode: after registering, the form is
+  // still in Create account mode, so switch to Sign in explicitly.
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
-
   await page.getByText("Already registered? Sign in").click();
   await page.getByPlaceholder("Email").fill(account.email);
   await page.getByPlaceholder("Password (10+ characters)").fill("wrong-password");
