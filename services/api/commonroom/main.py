@@ -1,4 +1,4 @@
-import asyncio, re, os, json, hashlib, hmac, secrets, socket, struct
+import asyncio, re, os, json, hashlib, hmac, secrets, socket, struct, logging, time
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
@@ -86,6 +86,19 @@ class Hub:
     async def disconnect_user_everywhere(self,user_id):
         for group_id in list(self.clients):
             await self.disconnect_user(group_id,user_id)
+# Generation diagnostics: server-side only, read with
+# `docker compose -f docker-compose.prod.yml logs -f api` on the VPS.
+# These logs deliberately contain no message content, prompts, or keys:
+# only ids, provider/model, stage, elapsed time, chunk counts, text
+# lengths, and error types/statuses, so a stuck run can be located to
+# one stage (never spawned / provider never returned / reply not saved).
+gen_log = logging.getLogger("commonroom.generation")
+if not gen_log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    gen_log.addHandler(_h)
+gen_log.setLevel(logging.INFO)
+gen_log.propagate = False
 hub=Hub(); running={}; running_requesters={}
 ai_slots=asyncio.Semaphore(settings.max_concurrent_ai_runs)
 
@@ -1269,6 +1282,9 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     agents=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).all()
     mentioned={n.lower() for n in names}
     selected=[a for a in agents if a.name.lower() in mentioned and f"{gid}:{a.id}" not in running][:4]
+    _skipped=[a for a in agents if a.name.lower() in mentioned and f"{gid}:{a.id}" in running]
+    for _a in _skipped:
+        gen_log.info("gen mention skipped already running gid=%s aid=%s provider=%s", gid, _a.id, _a.provider)
     proactive = None
     if not selected:
         proactive = proactive_candidate(db,gid,u.id,set(),agent_messages=False)
@@ -1292,7 +1308,9 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     return message_out(db,m)
 async def run_agent(gid,aid,mid,requester,trigger="mention"):
     key=f"{gid}:{aid}"
+    _t0 = time.monotonic()
     await hub.emit(gid,{"type":"agent.started","agent_id":aid,"trigger":trigger})
+    gen_log.info("gen started gid=%s aid=%s trigger=%s", gid, aid, trigger)
     try:
         with SessionLocal() as db:
             a=db.get(Agent,aid); src=db.get(Message,mid); require_member(db,requester,gid)
@@ -1327,7 +1345,9 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
         # Mentioned local agents can stream immediately. Proactive runs stay
         # buffered so NO_REPLY is never shown as user-visible output.
         if a.provider in {"ollama","chatgpt_subscription","gemini"} and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
+        gen_log.info("gen calling provider gid=%s aid=%s provider=%s model=%s", gid, aid, a.provider, a.model)
         text=await bounded_generate(get_adapter(a.provider,adapter_config()),**generation_kwargs)
+        gen_log.info("gen provider returned gid=%s aid=%s streamed=%s text_len=%d elapsed=%.1fs", gid, aid, streamed_live, len(text or ""), time.monotonic() - _t0)
         if trigger != "mention" and text.strip().upper()=="NO_REPLY":
             await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
             return
@@ -1351,6 +1371,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
                     await hub.emit(gid,{"type":"agent.chunk","agent_id":aid,"content":assembled})
                     await asyncio.sleep(.001)
             reply=Message(group_id=gid,sender_type="agent",sender_id=aid,content=text); db.add(reply); db.commit(); payload=message_out(db,reply)
+            gen_log.info("gen reply saved gid=%s aid=%s elapsed=%.1fs", gid, aid, time.monotonic() - _t0)
         await hub.emit(gid,{"type":"message","data":payload})
         if trigger != "agent_relay":
             with SessionLocal() as db:
@@ -1372,6 +1393,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
     except Exception as e:
         safe=str(e) if isinstance(e,ProviderError) else "Agent generation failed"
+        gen_log.warning("gen failed gid=%s aid=%s error_type=%s error=%s elapsed=%.1fs", gid, aid, type(e).__name__, safe, time.monotonic() - _t0)
         await hub.emit(gid,{"type":"agent.error","agent_id":aid,"error":safe})
     finally: running.pop(key,None); running_requesters.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
 @app.delete("/groups/{gid}/generations/{aid}")
