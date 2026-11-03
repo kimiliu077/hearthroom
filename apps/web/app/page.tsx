@@ -2117,7 +2117,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
     ollama: "qwen3:1.7b",
     openai: "gpt-5-mini",
     chatgpt_subscription: "",
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
     anthropic: "claude-sonnet-4-5",
     openai_compatible: "default",
   };
@@ -2262,10 +2262,9 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           <option value="">{chatgptModels.length ? (language === "zh" ? "选择 ChatGPT 模型" : "Choose a ChatGPT model") : (language === "zh" ? "连接并刷新后加载模型" : "Connect and refresh to load models")}</option>
           {chatgptModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
         </select> : provider === "gemini" ? <select name="model" value={model} onChange={(e) => setModel(e.target.value)} className="field mt-2" required>
-          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-          <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash</option>
         </select> : <input
           key={provider}
           name="model"
