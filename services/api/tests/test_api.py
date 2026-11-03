@@ -836,3 +836,32 @@ def test_gemini_adapter_keeps_history_and_rejects_bad_responses(monkeypatch):
         asyncio.run(GeminiAdapter().generate(agent=bad, messages=messages, memories=[], api_key="test-key"))
     with pytest.raises(ProviderError):
         asyncio.run(GeminiAdapter().generate(agent=agent, messages=[], memories=[], api_key="test-key"))
+
+def test_gemini_adapter_streams_chunks_when_on_chunk_given(monkeypatch):
+    from packages.agent_adapters.providers import GeminiAdapter
+    from types import SimpleNamespace
+    chunks = []
+    class FakeStreamResponse:
+        is_error = False
+        status_code = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *exc): return False
+        async def aread(self): return b""
+        async def aiter_lines(self):
+            yield 'data: {"candidates":[{"content":{"parts":[{"text":"hel"}]}}]}'
+            yield 'data: {"candidates":[{"content":{"parts":[{"text":"lo"}]}}]}'
+    class FakeStreamClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *exc): return False
+        def stream(self, method, url, params=None, json=None):
+            assert "streamGenerateContent" in url
+            return FakeStreamResponse()
+    import packages.agent_adapters.providers as providers_module
+    monkeypatch.setattr(providers_module.httpx, "AsyncClient", FakeStreamClient)
+    agent = SimpleNamespace(name="Helper", model="gemini-2.5-flash", role_description="", system_instructions="Be concise.", temperature=0.0, max_output_tokens=64)
+    async def on_chunk(text):
+        chunks.append(text)
+    result = asyncio.run(GeminiAdapter().generate(agent=agent, messages=[{"role": "user", "content": "@Helper hi"}], memories=[], api_key="test-key", on_chunk=on_chunk))
+    assert result == "hello"
+    assert chunks == ["hel", "hello"]

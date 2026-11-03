@@ -37,9 +37,21 @@ export default function ResetPassword() {
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok) {
-        setDone(true);
-        setToken("");
-        setMessage("Password updated. You can sign in now.");
+        // Do not stay on the reset page: hand the new credentials to the
+        // sign-in page via sessionStorage (same tab only, cleared on
+        // first read there, never in the URL or localStorage) and go there.
+        try {
+          sessionStorage.setItem(
+            "cr_signin_prefill",
+            JSON.stringify({
+              email: data.email || "",
+              password: String(password || ""),
+              message: "Password updated. Sign in to continue.",
+            }),
+          );
+        } catch {}
+        window.location.href = "/?mode=signin";
+        return;
       } else {
         setMessage(data.detail || "This link is invalid or expired.");
       }

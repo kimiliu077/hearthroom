@@ -79,7 +79,7 @@ class ChatGPTSubscriptionAdapter:
         if not text: raise ProviderError("ChatGPT returned an empty response")
         return text
 class GeminiAdapter:
-    async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
+    async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None,on_chunk=None):
         if not api_key: raise ProviderError("Gemini API key is not configured")
         if not messages: raise ProviderError("No messages to respond to")
         # The model name goes into the URL path, so it must not carry
@@ -114,6 +114,38 @@ class GeminiAdapter:
             contents[-1]["parts"][0]["text"]=re.sub(rf"@{re.escape(agent.name)}\b", "", contents[-1]["parts"][0]["text"], flags=re.IGNORECASE).strip()
         url=f"https://generativelanguage.googleapis.com/v1beta/models/{agent.model}:generateContent"
         payload={"systemInstruction": {"parts": [{"text": system_text}]}, "contents": contents, "generationConfig": {"maxOutputTokens": max_output_tokens or agent.max_output_tokens, "temperature": agent.temperature}}
+        if on_chunk is not None:
+            # Streamed mentions: without streaming the UI shows only
+            # "Thinking" until the whole reply arrives, which made Gemini
+            # look slower than streaming providers even when it was not.
+            # streamGenerateContent emits SSE data lines; accumulate and
+            # publish each partial reply the same way Ollama does.
+            stream_url=url.replace(":generateContent", ":streamGenerateContent")
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as c:
+                    async with c.stream("POST", stream_url, params={"key": api_key, "alt": "sse"}, json=payload) as r:
+                        if r.is_error:
+                            await r.aread()
+                            raise ProviderError(f"Gemini request failed ({r.status_code})")
+                        parts_text=[]
+                        async for line in r.aiter_lines():
+                            if not line.startswith("data:"): continue
+                            chunk_text=line[5:].strip()
+                            if not chunk_text: continue
+                            try: data=json.loads(chunk_text)
+                            except ValueError as exc: raise ProviderError("Gemini returned an invalid response") from exc
+                            try:
+                                pieces=(data.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+                                delta="".join(part.get("text", "") for part in pieces)
+                            except (AttributeError, TypeError) as exc: raise ProviderError("Gemini returned an invalid response") from exc
+                            if delta:
+                                parts_text.append(delta)
+                                await on_chunk("".join(parts_text))
+            except ProviderError: raise
+            except httpx.HTTPError as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
+            text="".join(parts_text).strip()
+            if not text: raise ProviderError("Gemini returned an empty response")
+            return text
         try:
             async with httpx.AsyncClient(timeout=60) as c: r=await c.post(url,params={"key":api_key},json=payload)
         except httpx.HTTPError as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
