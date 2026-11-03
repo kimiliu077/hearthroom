@@ -107,13 +107,22 @@ def cancel_generations_for_agents(agent_ids:set[str])->None:
     for key,task in list(running.items()):
         if key.rsplit(":",1)[-1] in agent_ids and hasattr(task,"cancel"): task.cancel()
 
+GENERATION_TIMEOUT_SECONDS = 180
+
 async def bounded_generate(adapter, **kwargs):
     try:
         await asyncio.wait_for(ai_slots.acquire(), timeout=15)
     except asyncio.TimeoutError as exc:
         raise ProviderError("AI server is busy; try again shortly") from exc
     try:
-        return await adapter.generate(**kwargs)
+        # A generation must never hang forever: provider stream timeouts
+        # (120s) and buffered timeouts (60s) do not cover every stall, and
+        # a hung task also blocks later mentions of the same agent, since
+        # the send path skips agents already in `running`. This ceiling
+        # turns any such stall into a visible error and frees the slot.
+        return await asyncio.wait_for(adapter.generate(**kwargs), timeout=GENERATION_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError as exc:
+        raise ProviderError("Generation timed out; try again") from exc
     finally:
         ai_slots.release()
 
@@ -1369,6 +1378,10 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
 async def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); task=running.get(f"{gid}:{aid}")
     if task and hasattr(task,"cancel"):task.cancel()
+    # Always emit, even when no task is running: otherwise an orphaned
+    # frontend run card (task already gone, no event ever sent) can never
+    # be cleared by Stop. A duplicate emit for a live task is harmless.
+    await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     return {"ok":True}
 
 @app.post("/demo/bootstrap",status_code=201)

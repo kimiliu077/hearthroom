@@ -865,3 +865,19 @@ def test_gemini_adapter_streams_chunks_when_on_chunk_given(monkeypatch):
     result = asyncio.run(GeminiAdapter().generate(agent=agent, messages=[{"role": "user", "content": "@Helper hi"}], memories=[], api_key="test-key", on_chunk=on_chunk))
     assert result == "hello"
     assert chunks == ["hel", "hello"]
+
+def test_bounded_generate_times_out_and_releases_slot(monkeypatch):
+    # A generation that never returns must surface as an error within the
+    # ceiling (not hang the run card forever) and must free the AI slot,
+    # so a later mention of the same agent can run again.
+    monkeypatch.setattr(main_module, "GENERATION_TIMEOUT_SECONDS", 0.1)
+    class HangingAdapter:
+        async def generate(self, **kwargs):
+            await asyncio.sleep(5)
+            return "never"
+    class FastAdapter:
+        async def generate(self, **kwargs):
+            return "ok"
+    with pytest.raises(main_module.ProviderError):
+        asyncio.run(main_module.bounded_generate(HangingAdapter()))
+    assert asyncio.run(main_module.bounded_generate(FastAdapter())) == "ok"
