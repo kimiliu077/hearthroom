@@ -39,6 +39,11 @@ test("registration requires terms and public legal pages are readable", async ({
 test("forgot password response does not disclose account existence", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Forgot password?" }).click();
+  // The forgot-password form only shows its message via the React submit
+  // handler. Clicking Send before hydration lets the browser do a native
+  // GET submit (?email=...) and the message never appears, which is what
+  // failed once in CI. Wait for the page to settle first.
+  await page.waitForLoadState("networkidle");
   await page.locator('input[name="email"]').fill(`missing-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByRole("status")).toHaveText("If an account exists, a reset link has been sent.");
