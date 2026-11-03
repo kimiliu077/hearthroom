@@ -81,11 +81,50 @@ class ChatGPTSubscriptionAdapter:
 class GeminiAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
         if not api_key: raise ProviderError("Gemini API key is not configured")
-        text=agent.system_instructions+"\nAuthorized group memory:\n"+"\n".join(m.content for m in memories)+"\n"+messages[-1]["content"]
+        if not messages: raise ProviderError("No messages to respond to")
+        # The model name goes into the URL path, so it must not carry
+        # slashes or other path characters supplied by an agent owner.
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", agent.model or ""): raise ProviderError("Invalid Gemini model")
+        context="\n".join(f"- {m.content}" for m in memories)
+        identity=f"You are {agent.name}, a participant in a group conversation."
+        role=getattr(agent, "role_description", "") or ""
+        if role: identity+=f" Your role is: {role}."
+        system_text=identity+"\n"+agent.system_instructions
+        if context: system_text+="\nAuthorized group memory:\n"+context
+        # Keep the conversation history, not just the last message:
+        # run_agent passes up to 20 recent messages, and the old code
+        # dropped all but the last one, so follow-ups that referred to
+        # earlier turns ("它是什么颜色？") could not be answered.
+        # Gemini needs alternating user/model roles starting with user.
+        contents=[]
+        for message in messages[-20:]:
+            role_in=message.get("role", "user")
+            role_out="model" if role_in == "assistant" else "user"
+            text=str(message.get("content", ""))
+            if role_out == "assistant" or role_out == "model":
+                text="[Previous message from a different AI participant; do not imitate its name or response template.]\n"+text
+            if contents and contents[-1]["role"] == role_out:
+                contents[-1]["parts"][0]["text"]+="\n"+text
+            else:
+                contents.append({"role": role_out, "parts": [{"text": text}]})
+        while contents and contents[0]["role"] != "user":
+            contents.pop(0)
+        if not contents: raise ProviderError("No messages to respond to")
+        if contents[-1]["role"] == "user" and getattr(agent, "name", ""):
+            contents[-1]["parts"][0]["text"]=re.sub(rf"@{re.escape(agent.name)}\b", "", contents[-1]["parts"][0]["text"], flags=re.IGNORECASE).strip()
         url=f"https://generativelanguage.googleapis.com/v1beta/models/{agent.model}:generateContent"
-        async with httpx.AsyncClient(timeout=60) as c: r=await c.post(url,params={"key":api_key},json={"contents":[{"parts":[{"text":text}]}],"generationConfig":{"maxOutputTokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}})
+        payload={"systemInstruction": {"parts": [{"text": system_text}]}, "contents": contents, "generationConfig": {"maxOutputTokens": max_output_tokens or agent.max_output_tokens, "temperature": agent.temperature}}
+        try:
+            async with httpx.AsyncClient(timeout=60) as c: r=await c.post(url,params={"key":api_key},json=payload)
+        except httpx.HTTPError as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
         if r.is_error: raise ProviderError(f"Gemini request failed ({r.status_code})")
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        try:
+            data=r.json()
+            parts=(data.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+            text="".join(part.get("text", "") for part in parts).strip()
+        except (ValueError, AttributeError, TypeError) as exc: raise ProviderError("Gemini returned an invalid response") from exc
+        if not text: raise ProviderError("Gemini returned an empty response")
+        return text
 class AnthropicAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
         if not api_key: raise ProviderError("Anthropic API key is not configured")
