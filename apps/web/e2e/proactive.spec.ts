@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function register(page: Page) {
   await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Proactive Tester");
   await page.getByPlaceholder("Email").fill(`proactive-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
   await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");

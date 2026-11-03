@@ -85,7 +85,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
   const [showContext, setShowContext] = useState(true);
-  const [registering, setRegistering] = useState(true);
+  const [registering, setRegistering] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -158,8 +158,12 @@ export default function Home() {
     if (invitation) {
       setInviteToken(invitation);
       url.searchParams.delete("invite");
-    }
-    if (authMode === "signin" || verified) setRegistering(false);
+      // An invitation link is a registration flow: the invited user
+      // does not have an account yet, so show Create account.
+      setRegistering(true);
+    } else if (authMode === "register") {
+      setRegistering(true);
+    } else if (authMode === "signin" || verified) setRegistering(false);
     if (verified) setAuthNotice("Email verified. Sign in to continue.");
     url.searchParams.delete("mode");
     url.searchParams.delete("verified");
