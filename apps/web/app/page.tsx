@@ -484,7 +484,7 @@ export default function Home() {
           new RegExp(`@${agent.name}\\b`, "i").test(content),
         );
         const startedAt = Date.now();
-        if (invoked.length)
+        if (invoked.length) {
           setRuns((current) => ({
             ...current,
             ...Object.fromEntries(
@@ -501,6 +501,26 @@ export default function Home() {
               ]),
             ),
           }));
+          // The server now caps every generation at 180s, but a dead
+          // WebSocket would still leave this card on Thinking forever.
+          // After the same ceiling, fail it locally so the user can retry.
+          invoked.forEach((agent: Obj) => {
+            window.setTimeout(() => {
+              setRuns((current) => {
+                const r = current[agent.id];
+                if (!r || r.status !== "Generating" || r.startedAt !== startedAt) return current;
+                return {
+                  ...current,
+                  [agent.id]: {
+                    ...r,
+                    status: "Failed",
+                    error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
+                  },
+                };
+              });
+            }, 180_000);
+          });
+        }
         const sent = await call(`/groups/${gid}/messages`, token, {
           method: "POST",
           body: JSON.stringify({
@@ -897,7 +917,17 @@ export default function Home() {
                   onStop={() =>
                     call(`/groups/${gid}/generations/${aid}`, token, {
                       method: "DELETE",
-                    }).catch(fail)
+                    })
+                      .then(() =>
+                        setRuns((current) => ({
+                          ...current,
+                          [aid]: {
+                            status: "Cancelled",
+                            content: current[aid]?.content || "",
+                          },
+                        })),
+                      )
+                      .catch(fail)
                   }
                   onRetry={() =>
                     send(

@@ -1,6 +1,15 @@
 import json
+import logging
 import re
+import time
 import httpx
+gen_log = logging.getLogger("commonroom.generation")
+if not gen_log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    gen_log.addHandler(_h)
+gen_log.setLevel(logging.INFO)
+gen_log.propagate = False
 class ProviderError(Exception): pass
 class MockAdapter:
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
@@ -121,11 +130,14 @@ class GeminiAdapter:
             # streamGenerateContent emits SSE data lines; accumulate and
             # publish each partial reply the same way Ollama does.
             stream_url=url.replace(":generateContent", ":streamGenerateContent")
+            _st0 = time.monotonic()
+            gen_log.info("gemini stream start model=%s", agent.model)
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as c:
                     async with c.stream("POST", stream_url, params={"key": api_key, "alt": "sse"}, json=payload) as r:
                         if r.is_error:
                             await r.aread()
+                            gen_log.warning("gemini stream http error status=%s elapsed=%.1fs", r.status_code, time.monotonic() - _st0)
                             raise ProviderError(f"Gemini request failed ({r.status_code})")
                         parts_text=[]
                         async for line in r.aiter_lines():
@@ -139,21 +151,27 @@ class GeminiAdapter:
                                 delta="".join(part.get("text", "") for part in pieces)
                             except (AttributeError, TypeError) as exc: raise ProviderError("Gemini returned an invalid response") from exc
                             if delta:
+                                if not parts_text:
+                                    gen_log.info("gemini first chunk elapsed=%.1fs", time.monotonic() - _st0)
                                 parts_text.append(delta)
                                 await on_chunk("".join(parts_text))
             except ProviderError: raise
             except httpx.HTTPError as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
+            gen_log.info("gemini stream end chunks=%d total_len=%d elapsed=%.1fs", len(parts_text), sum(len(x) for x in parts_text), time.monotonic() - _st0)
             text="".join(parts_text).strip()
             if not text: raise ProviderError("Gemini returned an empty response")
             return text
         try:
             async with httpx.AsyncClient(timeout=60) as c: r=await c.post(url,params={"key":api_key},json=payload)
         except httpx.HTTPError as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
-        if r.is_error: raise ProviderError(f"Gemini request failed ({r.status_code})")
+        if r.is_error:
+            gen_log.warning("gemini buffered http error status=%s", r.status_code)
+            raise ProviderError(f"Gemini request failed ({r.status_code})")
         try:
             data=r.json()
             parts=(data.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
             text="".join(part.get("text", "") for part in parts).strip()
+            gen_log.info("gemini buffered done text_len=%d", len(text))
         except (ValueError, AttributeError, TypeError) as exc: raise ProviderError("Gemini returned an invalid response") from exc
         if not text: raise ProviderError("Gemini returned an empty response")
         return text
