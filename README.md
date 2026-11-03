@@ -186,7 +186,6 @@ This is an MVP, not a production security certification. Current limitations inc
 ## Project docs
 
 - [Architecture](docs/architecture.md)
-- [Engineering and product handoff](docs/HANDOFF.md)
 - [Security](docs/security.md)
 - [ChatGPT Subscription OAuth](docs/chatgpt-subscription.md)
 - [Roadmap](docs/roadmap.md)
