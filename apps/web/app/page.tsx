@@ -709,7 +709,7 @@ export default function Home() {
             C
           </b>
           <span>{t("app.name")}</span>
-          <button onClick={() => setShowSidebar(false)} className="ml-auto rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹</button>
+          <button onClick={() => setShowSidebar(false)} className="ml-auto rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
         <button
           onClick={() => createGroup()}
@@ -1010,6 +1010,7 @@ export default function Home() {
           }}
           fail={fail}
           onMessage={setDirectTarget}
+          onCollapse={() => setShowContext(false)}
         />
       )}{" "}
       {dialog === "invite" && (
@@ -1308,8 +1309,9 @@ function ContextPanel({
   updateCtx,
   fail,
   onMessage,
+  onCollapse,
 }: any) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
       <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
@@ -1322,6 +1324,7 @@ function ContextPanel({
             {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: "Events" }[x]}
           </button>
         ))}
+        <button onClick={onCollapse} className="rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
       </nav>
       <div className="p-4">
         {active === "people" && (
