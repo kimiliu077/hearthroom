@@ -85,10 +85,12 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
   const [showContext, setShowContext] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [authEmail, setAuthEmail] = useState("");
+  const [prefillPassword, setPrefillPassword] = useState("");
   const [search, setSearch] = useState("");
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
@@ -164,6 +166,19 @@ export default function Home() {
     } else if (authMode === "register") {
       setRegistering(true);
     } else if (authMode === "signin" || verified) setRegistering(false);
+    // After a password reset, the reset page stores the new credentials
+    // in sessionStorage (same tab only, never in the URL or localStorage)
+    // and redirects here. Prefill sign-in once, then clear it immediately.
+    try {
+      const prefillRaw = sessionStorage.getItem("cr_signin_prefill");
+      if (prefillRaw) {
+        sessionStorage.removeItem("cr_signin_prefill");
+        const prefill = JSON.parse(prefillRaw);
+        if (prefill.email) setAuthEmail(prefill.email);
+        if (prefill.password) setPrefillPassword(prefill.password);
+        if (prefill.message) setAuthNotice(prefill.message);
+      }
+    } catch {}
     if (verified) setAuthNotice("Email verified. Sign in to continue.");
     url.searchParams.delete("mode");
     url.searchParams.delete("verified");
@@ -669,6 +684,7 @@ export default function Home() {
         inviteEmail={inviteEmail}
         authEmail={authEmail}
         setAuthEmail={setAuthEmail}
+        prefillPassword={prefillPassword}
         onSubmit={auth}
         error={error}
         notice={authNotice}
@@ -678,14 +694,22 @@ export default function Home() {
   return (
     <LanguageContext.Provider value={i18n}>
     <main
-      className={`layout grid h-dvh max-h-dvh ${showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : "grid-cols-[250px_minmax(360px,1fr)]"} overflow-hidden`}
+      className={`layout grid h-dvh max-h-dvh ${showSidebar && showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : showSidebar ? "grid-cols-[250px_minmax(360px,1fr)]" : showContext ? "grid-cols-[48px_minmax(360px,1fr)_340px]" : "grid-cols-[48px_minmax(360px,1fr)]"} overflow-hidden`}
     >
       <aside className="sidebar relative border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
+        {!showSidebar && (
+          <div className="flex flex-col items-center gap-3">
+            <button onClick={() => setShowSidebar(true)} className="rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "展开侧边栏" : "Expand sidebar"} title={language === "zh" ? "展开侧边栏" : "Expand sidebar"}>›</button>
+            <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">C</b>
+          </div>
+        )}
+        {showSidebar && (<>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
           <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
             C
           </b>
           <span>{t("app.name")}</span>
+          <button onClick={() => setShowSidebar(false)} className="ml-auto rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹</button>
         </div>
         <button
           onClick={() => createGroup()}
@@ -726,6 +750,7 @@ export default function Home() {
           <button onClick={() => void deleteAccount()} className="hover:text-red-300">{t("account.delete")}</button>
           {me?.is_admin && <a href="/admin" className="hover:text-[var(--accent)]">Admin</a>}
         </div>
+        </>)}
       </aside>
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         {!gid ? (
@@ -943,7 +968,10 @@ export default function Home() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  // During IME composition (e.g. picking a Chinese
+                  // character with Enter), the key is for the IME, not
+                  // for sending. isComposing / keyCode 229 cover that.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e as any).keyCode !== 229) {
                     e.preventDefault();
                     void send(undefined, e.currentTarget.value);
                   }
@@ -1010,8 +1038,10 @@ export default function Home() {
   );
 }
 
-function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, authEmail, setAuthEmail, onSubmit, error, notice }: any) {
+function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, authEmail, setAuthEmail, prefillPassword, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (prefillPassword && passwordRef.current) passwordRef.current.value = prefillPassword; }, [prefillPassword]);
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
       <form
@@ -1043,6 +1073,7 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
           required
         />
         <input
+          ref={passwordRef}
           name="password"
           type="password"
           placeholder={t("auth.password")}
@@ -2127,7 +2158,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
                 name: f.get("name"),
                 provider: selectedProvider,
                 model: f.get("model"),
-                role_description: f.get("role"),
+                role_description: f.get("role") || "Collaborator",
                 api_key: f.get("api_key") || null,
                 can_read_group_memory: f.get("memory") === "on",
               }),
@@ -2153,9 +2184,8 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         </p>
         <input
           name="role"
-          placeholder={language === "zh" ? "这个助手可以帮大家做什么？" : "What should this helper help with?"}
+          placeholder={language === "zh" ? "这个助手可以帮大家做什么？（可选）" : "What should this helper help with? (optional)"}
           className="field mt-2"
-          required
         />
         <button type="button" onClick={() => setAdvanced((value) => !value)} className="mt-3 text-left text-sm text-[var(--accent-strong)]">
           {advanced ? "⌄" : "›"} {language === "zh" ? "高级设置" : "Advanced settings"}
@@ -2198,6 +2228,11 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         {provider === "chatgpt_subscription" ? <select name="model" value={model} onChange={(e) => setModel(e.target.value)} className="field mt-2" required disabled={!chatgpt?.connected || !chatgptModels.length}>
           <option value="">{chatgptModels.length ? (language === "zh" ? "选择 ChatGPT 模型" : "Choose a ChatGPT model") : (language === "zh" ? "连接并刷新后加载模型" : "Connect and refresh to load models")}</option>
           {chatgptModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+        </select> : provider === "gemini" ? <select name="model" value={model} onChange={(e) => setModel(e.target.value)} className="field mt-2" required>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite</option>
         </select> : <input
           key={provider}
           name="model"

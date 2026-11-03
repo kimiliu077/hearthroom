@@ -428,7 +428,10 @@ def reset_password(x:PasswordReset,request:Request,db:Session=Depends(get_db)):
         row,u=consume_account_token(db,x.token,"reset_password")
         row.used_at=datetime.now(timezone.utc); u.password_hash=hash_password(x.password); u.token_version+=1
         security_event(db,request,"auth.password_reset","success",u.id,u.email); db.commit()
-    return {"ok":True}
+    # The reset token was emailed to this address, so returning it to the
+    # token holder lets the reset page prefill the sign-in form after
+    # redirecting, instead of leaving the user on the reset page.
+    return {"ok":True,"email":u.email}
 @app.get("/auth/me")
 def me(u:User=Depends(current_user)): return user_out(u)
 @app.get("/auth/export")
@@ -1314,7 +1317,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
         generation_kwargs={"agent":a,"messages":prompt,"memories":memories,"api_key":api_key,"max_output_tokens":min(a.max_output_tokens,MAX_PROACTIVE_OUTPUT_TOKENS) if trigger != "mention" else a.max_output_tokens}
         # Mentioned local agents can stream immediately. Proactive runs stay
         # buffered so NO_REPLY is never shown as user-visible output.
-        if a.provider in {"ollama","chatgpt_subscription"} and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
+        if a.provider in {"ollama","chatgpt_subscription","gemini"} and trigger=="mention": generation_kwargs["on_chunk"]=publish_authorized_chunk
         text=await bounded_generate(get_adapter(a.provider,adapter_config()),**generation_kwargs)
         if trigger != "mention" and text.strip().upper()=="NO_REPLY":
             await hub.emit(gid,{"type":"agent.noop","agent_id":aid,"trigger":trigger,"reason":"No useful contribution"})
