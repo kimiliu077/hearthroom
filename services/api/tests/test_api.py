@@ -786,3 +786,53 @@ def test_blank_messages_are_rejected_and_search_escapes_like_wildcards(client):
     assert [m["content"] for m in found]==[]
     found=client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"hello"}).json()
     assert [m["content"] for m in found]==["hello world"]
+
+def test_gemini_adapter_keeps_history_and_rejects_bad_responses(monkeypatch):
+    from packages.agent_adapters.providers import GeminiAdapter, ProviderError
+    from types import SimpleNamespace
+    captured={}
+    class FakeResponse:
+        def __init__(self, payload, status=200):
+            self._payload=payload; self.is_error=status>=400; self.status_code=status
+        def json(self): return self._payload
+    class FakeClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *exc): return False
+        async def post(self, url, params=None, json=None):
+            captured.update(url=url, payload=json)
+            return FakeResponse({"candidates":[{"content":{"parts":[{"text":"red"}]}}]})
+    import packages.agent_adapters.providers as providers_module
+    monkeypatch.setattr(providers_module.httpx, "AsyncClient", FakeClient)
+    agent=SimpleNamespace(name="Helper", model="gemini-3.5-flash-lite", role_description="Family helper", system_instructions="Be concise.", temperature=0.0, max_output_tokens=64)
+    memories=[SimpleNamespace(content="Nomi is a Samoyed")]
+    messages=[{"role":"user","content":"我昨天给 Nomi 买了个红色项圈"},{"role":"user","content":"@Helper 它是什么颜色？"}]
+    result=asyncio.run(GeminiAdapter().generate(agent=agent, messages=messages, memories=memories, api_key="test-key"))
+    assert result=="red"
+    contents=captured["payload"]["contents"]
+    # Two consecutive user turns must be merged (Gemini requires
+    # alternating roles), not dropped: the old code kept only the last.
+    assert len(contents)==1, contents
+    assert "红色项圈" in contents[0]["parts"][0]["text"]
+    assert "它是什么颜色" in contents[0]["parts"][0]["text"]
+    assert "@Helper" not in contents[0]["parts"][0]["text"]
+    assert "Samoyed" in captured["payload"]["systemInstruction"]["parts"][0]["text"]
+    # Alternating history stays as separate turns.
+    alt=[{"role":"user","content":"我昨天给 Nomi 买了个红色项圈"},{"role":"assistant","content":"好的，记住了"},{"role":"user","content":"@Helper 它是什么颜色？"}]
+    asyncio.run(GeminiAdapter().generate(agent=agent, messages=alt, memories=[], api_key="test-key"))
+    alt_contents=captured["payload"]["contents"]
+    assert [c["role"] for c in alt_contents]==["user","model","user"], alt_contents
+    assert "@Helper" not in alt_contents[-1]["parts"][0]["text"]
+    # Empty candidates must become a ProviderError, not an IndexError.
+    class EmptyClient(FakeClient):
+        async def post(self, url, params=None, json=None):
+            return FakeResponse({"candidates":[]})
+    monkeypatch.setattr(providers_module.httpx, "AsyncClient", EmptyClient)
+    with pytest.raises(ProviderError):
+        asyncio.run(GeminiAdapter().generate(agent=agent, messages=messages, memories=[], api_key="test-key"))
+    # A model name carrying a path separator must be rejected before any request.
+    bad=SimpleNamespace(name="Helper", model="../evil", role_description="", system_instructions="x", temperature=0.0, max_output_tokens=64)
+    with pytest.raises(ProviderError):
+        asyncio.run(GeminiAdapter().generate(agent=bad, messages=messages, memories=[], api_key="test-key"))
+    with pytest.raises(ProviderError):
+        asyncio.run(GeminiAdapter().generate(agent=agent, messages=[], memories=[], api_key="test-key"))
