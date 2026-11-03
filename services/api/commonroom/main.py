@@ -821,6 +821,7 @@ def send_direct_message(tid:str,x:DirectMessageIn,u:User=Depends(current_user),d
     thread=db.get(DirectThread,tid)
     if not thread: raise HTTPException(404,"Direct thread not found")
     thread_member(thread,u.id)
+    if not x.content.strip(): raise HTTPException(422,"Message cannot be empty")
     if x.client_request_id:
         old=db.query(DirectMessage).filter_by(thread_id=tid,sender_id=u.id,client_request_id=x.client_request_id).first()
         if old: return message_out(db,old)
@@ -1046,7 +1047,9 @@ async def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(g
 @app.get("/groups/{gid}/messages")
 def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
-    if q:query=query.filter(Message.content.ilike(f"%{q[:200]}%"))
+    if q:
+        escaped=q[:200].replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
+        query=query.filter(Message.content.ilike(f"%{escaped}%",escape="\\"))
     return messages_out_for_user(db,query.order_by(Message.created_at).limit(500).all(),u.id)
 @app.get("/groups/{gid}/pinned")
 def pinned_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1089,6 +1092,7 @@ async def forward_message(gid,mid,x:ForwardIn,u:User=Depends(current_user),db:Se
 async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); m=db.get(Message,mid)
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Editable message not found")
+    if not x.content.strip(): raise HTTPException(422,"Message cannot be empty")
     if m.content!=x.content:
         db.add(MessageEditHistory(message_id=m.id,editor_id=u.id,content=m.content)); m.content=x.content; m.edited_at=datetime.now(timezone.utc)
     db.commit(); payload=message_out(db,m); await hub.emit(gid,{"type":"message.updated","data":payload}); return payload
@@ -1231,6 +1235,7 @@ def read_shared_message(token:str,db:Session=Depends(get_db)):
 @app.post("/groups/{gid}/messages",status_code=201)
 async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
+    if not x.content.strip(): raise HTTPException(422,"Message cannot be empty")
     enforce_user_rate_limit(db,u.id, "message", 60, "Too many messages; please try again later")
     if x.client_request_id:
         old=db.query(Message).filter_by(group_id=gid,sender_id=u.id,client_request_id=x.client_request_id).first()

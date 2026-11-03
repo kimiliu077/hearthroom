@@ -527,8 +527,15 @@ def test_agent_relay_is_one_hop_and_opt_in(client):
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":first["id"],"proactive_enabled":True,"proactive_cooldown_seconds":30})
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":second["id"],"proactive_enabled":True,"proactive_on_agent_messages":True,"proactive_cooldown_seconds":30})
     client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Help us choose a day"})
-    import time; time.sleep(.2)
-    messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    # The relay is a second async agent run chained after the first reply;
+    # a fixed 0.2s sleep is racy under load (observed 1/3 isolated failures
+    # with the same code). Poll until both replies land, up to 5s.
+    import time
+    messages=[]
+    for _ in range(50):
+        messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+        if sum(item["sender_type"]=="agent" for item in messages)==2: break
+        time.sleep(.1)
     assert sum(item["sender_type"]=="agent" for item in messages)==2
 
 def test_agent_credentials_are_never_returned(client):
@@ -756,3 +763,26 @@ def test_concurrent_room_ai_budget_allows_only_one_request(client):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results=list(pool.map(consume,["one","two"]))
     assert sorted(results,key=str)==[429,"accepted"]
+
+def test_blank_messages_are_rejected_and_search_escapes_like_wildcards(client):
+    a,b,g=setup_group(client)
+    # Blank group message: UI already trims, API must not accept it either.
+    assert client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"   "}).status_code==422
+    assert client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"\n\t "}).status_code==422
+    # Blank direct message.
+    thread=client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]}).json()
+    assert client.post(f"/direct-threads/{thread['id']}/messages",headers=auth(a),json={"content":"   ","client_request_id":"dm-blank-1"}).status_code==422
+    # Blank edit.
+    sent=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"original"}).json()
+    assert client.patch(f"/groups/{g['id']}/messages/{sent['id']}",headers=auth(a),json={"content":"  "}).status_code==422
+    # Normal messages still work.
+    assert client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"hello world"}).status_code==201
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"hallo world"})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"xyz"})
+    # LIKE wildcards in the query must be treated literally, not as patterns.
+    found=client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"h_llo"}).json()
+    assert [m["content"] for m in found]==[]
+    found=client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"%"}).json()
+    assert [m["content"] for m in found]==[]
+    found=client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"hello"}).json()
+    assert [m["content"] for m in found]==["hello world"]
