@@ -28,6 +28,13 @@ const suggestionTitlesZh: Record<string, string> = {
 };
 const displaySuggestionTitle = (title: string, language: Language) =>
   language === "zh" ? suggestionTitlesZh[title] || title : title;
+const suggestionPromptsZh: Record<string, string> = {
+  summary: "请简要总结一下这个房间里的决定和下一步。",
+  plan: "把最近的讨论变成三条切实可行的下一步。",
+  question: "我们还有什么重要问题没回答？",
+};
+const displaySuggestionPrompt = (s: Obj, language: Language) =>
+  language === "zh" ? suggestionPromptsZh[s.id] || s.prompt : s.prompt;
 const displayRoleDescription = (role: string, language: Language) =>
   language === "zh" && role === "Collaborator" ? "协作者" : role;
 function useI18n() { return useContext(LanguageContext); }
@@ -45,7 +52,12 @@ async function call(path: string, token: string, init: RequestInit = {}) {
     try {
       d = await r.json();
     } catch {}
-    throw new Error(d.detail || `Request failed (${r.status})`);
+    const detail = d.detail;
+    const message = typeof detail === "string" ? detail
+      : Array.isArray(detail) ? detail.map((x: any) => (x && x.msg ? `${(x.loc || []).join(".")}: ${x.msg}` : JSON.stringify(x))).join("; ")
+      : detail ? JSON.stringify(detail)
+      : `Request failed (${r.status})`;
+    throw new Error(message);
   }
   return r.status === 204 ? null : r.json();
 }
@@ -144,6 +156,11 @@ export default function Home() {
   const entryJumpDoneRef = useRef(false);
   // undefined = read-state not fetched yet for this room; null = never read.
   const entryReadAtRef = useRef<string | null | undefined>(undefined);
+  // Set while the unread divider scrolls itself into view: that programmatic
+  // scroll must not read as "the user reached the bottom", or it would
+  // immediately clear the very divider it just revealed (single-unread
+  // rooms land within the 120px near-bottom threshold).
+  const suppressScrollRef = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const voiceChunks = useRef<Blob[]>([]);
@@ -348,6 +365,7 @@ export default function Home() {
   };
   const catchUp = () => { setUnread(null); maybeMarkRead(); };
   const handleScroll = () => {
+    if (suppressScrollRef.current) { suppressScrollRef.current = false; return; }
     const near = isNearBottom();
     setStuck((prev) => (prev === near ? prev : near));
     if (near) catchUp();
@@ -451,7 +469,9 @@ export default function Home() {
   }, [messages, me, search]);
   useEffect(() => {
     if (!unread) return;
+    suppressScrollRef.current = true;
     document.querySelector("[data-unread-divider]")?.scrollIntoView({ behavior: "auto", block: "start" });
+    window.setTimeout(() => { suppressScrollRef.current = false; }, 1000);
   }, [unread]);
   useEffect(() => {
     if (!gid || !token) return;
@@ -1119,7 +1139,7 @@ export default function Home() {
                 {unread && m.id === unread.firstId && (
                   <div data-unread-divider className="my-3 flex items-center gap-3 text-xs text-[#b9b2ff]">
                     <span className="h-px flex-1 bg-[#8b7cf6]" />
-                    <span>{unread.count} {language === "zh" ? "条未读消息" : "new messages"}</span>
+                    <span>{unread.count} {language === "zh" ? "条未读消息" : unread.count === 1 ? "new message" : "new messages"}</span>
                     <span className="h-px flex-1 bg-[#8b7cf6]" />
                   </div>
                 )}
@@ -1162,7 +1182,7 @@ export default function Home() {
                     await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) });
                   }}
                   onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); }}
-                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); await navigator.clipboard?.writeText(`${API}${result.url}`); }}
+                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); const url = `${API}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
                 />
                 {Object.entries(runs)
                   .filter(([, r]) => r.messageId === m.id)
@@ -1216,7 +1236,7 @@ export default function Home() {
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
-            {!!suggestions.length && !mentionOpen && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(s.prompt); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}</div>}
+            {!!suggestions.length && !mentionOpen && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}</div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -1503,6 +1523,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(null);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
@@ -1550,7 +1571,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   >
                     {remembered ? "✓" : "☆"} {t("panel.memory")}
                   </button>
-                  <button onClick={() => { setMenuOpen(false); void onShare(); }} className="msg-menu-item">↗ {language === "zh" ? "分享消息链接" : "Share message link"}</button>
+                  <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item">↗ {language === "zh" ? "分享消息链接" : "Share message link"}</button>
                   <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? "★" : "☆"} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
                   <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item">↪ {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
@@ -1586,9 +1607,22 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
           </span>
         </div>
         <div className={`message-body prose max-w-none break-words text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
+          {m.forwarded_from && <div className="mb-2 text-xs text-[#8d99ad]">↪ {language === "zh" ? "转发自" : "Forwarded from"} {m.forwarded_from.sender_name || (language === "zh" ? "原消息" : "original message")}</div>}
           {m.reply_to && <div className="mb-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
+        {shareInfo && (
+          <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs">
+            {"error" in shareInfo ? (
+              <p className="text-red-300">{language === "zh" ? "分享链接创建失败，请重试" : "Failed to create share link"}</p>
+            ) : (
+              <>
+                <p className="break-all text-[#b9b2ff]">{shareInfo.url}</p>
+                <button onClick={async () => { try { await navigator.clipboard?.writeText(shareInfo.url); setShareInfo({ url: shareInfo.url, copied: true }); } catch { setShareInfo({ url: shareInfo.url, copied: false }); } }} className="mt-1 text-[#b9b2ff]">{shareInfo.copied ? (language === "zh" ? "已复制" : "Copied") : (language === "zh" ? "复制链接" : "Copy link")}</button>
+              </>
+            )}
+          </div>
+        )}
         {m.attachment && (
           m.attachment.content_type?.startsWith("audio/") ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
@@ -1817,7 +1851,7 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const f=new FormData(e.currentTarget); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); e.currentTarget.reset(); refresh(); } catch (err) { fail(err); } }}>
+    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); form.reset(); refresh(); } catch (err) { fail(err); } }}>
       <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
       <input name="starts_at" type="datetime-local" className="field" required />
       <input name="location" className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
@@ -2125,7 +2159,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
         <textarea
           value={options}
           onChange={(e) => setOptions(e.target.value)}
-          placeholder={"One option per line\nSaturday\nSunday"}
+          placeholder={language === "zh" ? "每行一个选项\n周六\n周日" : "One option per line\nSaturday\nSunday"}
           className="field mt-2 min-h-20"
           required
         />
@@ -2242,7 +2276,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               }}
               className="ml-2 text-xs text-emerald-300"
             >
-              I agree
+              {language === "zh" ? "我同意" : "I agree"}
             </button>
           )}
           {d.state !== "SUPERSEDED" && (
@@ -2442,7 +2476,7 @@ function DirectDialog({ token, me, target, close, fail }: any) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
+        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{target.role ? ` (${target.role})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
           {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}>{m.content}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}

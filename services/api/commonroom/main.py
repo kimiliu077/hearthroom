@@ -239,7 +239,15 @@ def message_out(db,m):
     d["is_edited"]=bool(getattr(m,"edited_at",None))
     if getattr(m,"forwarded_from_id",None):
         original=db.get(Message,m.forwarded_from_id)
-        if original and getattr(m,"group_id",None)==original.group_id: d["forwarded_from"]={"id":original.id,"content":original.content[:240],"sender_type":original.sender_type}
+        if original and getattr(m,"group_id",None)==original.group_id:
+            sender_name=None
+            if original.sender_type=="agent":
+                agent=db.get(Agent,original.sender_id)
+                sender_name=agent.name if agent else None
+            else:
+                sender=db.get(User,original.sender_id)
+                sender_name=sender.display_name if sender else None
+            d["forwarded_from"]={"id":original.id,"content":original.content[:240],"sender_type":original.sender_type,"sender_name":sender_name}
     reply_to_id=getattr(m,"reply_to_id",None)
     if reply_to_id:
         parent=db.get(Message,reply_to_id)
