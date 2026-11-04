@@ -88,3 +88,40 @@ test("invite button is rendered for the room owner at 390px", async ({ page }) =
   expect(box).not.toBeNull();
   expect(box!.width).toBeGreaterThan(0);
 });
+
+test("room actions menu closes on Escape", async ({ page }) => {
+  await register(page, "Escape Tester");
+  await createRoom(page, "Escape Room");
+
+  await page.locator("header").getByRole("button", { name: "More room actions" }).click();
+  await expect(page.locator(".room-more-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".room-more-menu")).toHaveCount(0);
+});
+
+test("saved long unbroken string wraps inside the highlights panel", async ({ page }) => {
+  await register(page, "Wrap Tester");
+  await createRoom(page, "Wrap Room");
+
+  const long = "abcdefghij".repeat(20);
+  await page.getByPlaceholder(/Share a thought/).fill(long);
+  await page.keyboard.press("Enter");
+  const article = page.locator("article[data-message-id]").filter({ hasText: "abcdefghij" }).first();
+  await expect(article).toBeVisible();
+  await article.hover();
+  await article.getByRole("button", { name: "More actions" }).click();
+  await article.getByRole("button", { name: /Save message/ }).click();
+
+  await page.locator("header").getByRole("button", { name: /Highlights|重点/ }).click();
+  const panel = page.locator(".floating-panel");
+  await expect(panel).toBeVisible();
+  // The saved item's text must not overflow its own box: an unbroken
+  // string used to spill past the panel edge despite the 2-line clamp.
+  const overflow = await panel.evaluate((el) => {
+    const target = Array.from(el.querySelectorAll("span")).find((s) => (s.textContent || "").includes("abcdefghij"));
+    if (!target) return null;
+    return { scrollWidth: target.scrollWidth, clientWidth: target.clientWidth };
+  });
+  expect(overflow).not.toBeNull();
+  expect(overflow!.scrollWidth).toBeLessThanOrEqual(overflow!.clientWidth + 1);
+});
