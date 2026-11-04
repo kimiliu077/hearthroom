@@ -110,6 +110,23 @@ select:focus-visible {
   padding: 0.2rem 0.45rem;
   font-size: 0.7rem;
 }
+.msg-menu {
+  border-radius: 0.6rem;
+  background: var(--ink-800);
+  border: 1px solid var(--line);
+  padding: 0.3rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  min-width: 10rem;
+}
+.msg-menu-item {
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+  text-align: left;
+}
+.msg-menu-item:hover {
+  background: #dde5d6;
+}
 .layout {
   background: var(--bg);
 }

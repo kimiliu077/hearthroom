@@ -56,6 +56,10 @@ test("a room can add a local demo helper from the header", async ({ page }) => {
   await expect(page.getByPlaceholder(/Share a thought/)).toHaveValue("@KindHelper ");
   await page.getByPlaceholder(/Share a thought/).fill("@KindHelper Say hello");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("@KindHelper Say hello", { exact: true })).toBeVisible();
+  // Scope to the article: with realtime delivery the message can arrive
+  // via WebSocket before the sender's own POST response clears the
+  // composer, and a page-wide getByText would then also match the
+  // textarea still holding the text (strict-mode violation).
+  await expect(page.locator("article").getByText("@KindHelper Say hello", { exact: true })).toBeVisible();
   await expect(page.getByText(/I received your request/)).toBeVisible();
 });

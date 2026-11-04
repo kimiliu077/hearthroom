@@ -44,6 +44,10 @@ test("message typed while a send is in flight is not swallowed", async ({ page }
   // first send to finish; with the bug, the first send's clear erased
   // "second message" and this click sent nothing.
   await sendBtn.click();
-  await expect(page.getByText("second message", { exact: true })).toBeVisible();
-  await expect(page.getByText("first message", { exact: true })).toBeVisible();
+  // Scope to articles: with realtime delivery the second message can
+  // arrive via WebSocket before the sender's own POST response clears
+  // the composer, and a page-wide getByText would then also match the
+  // textarea still holding the text (strict-mode violation).
+  await expect(page.locator("article").getByText("second message", { exact: true })).toBeVisible();
+  await expect(page.locator("article").getByText("first message", { exact: true })).toBeVisible();
 });

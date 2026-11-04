@@ -47,10 +47,11 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   await composer.fill("Original edge message");
   await page.getByRole("button", { name: "Send" }).click();
   const message = page.getByText("Original edge message", { exact: true });
-  await expect(message).toBeVisible();
+  await expect(message).toBeVisible({ timeout: 15000 });
 
   const article = message.locator("xpath=ancestor::article");
   await article.hover();
+  await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: "Edit" }).click();
   await composer.fill("Edited edge message");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -76,6 +77,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   const currentArticle = current.locator("xpath=ancestor::article");
   await currentArticle.hover();
   page.once("dialog", (dialog) => dialog.accept());
+  await currentArticle.getByRole("button", { name: "More actions" }).click();
   await currentArticle.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   await page.reload();

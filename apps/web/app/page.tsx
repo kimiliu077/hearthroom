@@ -1351,6 +1351,13 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const onVisibleRef = useRef(onVisible);
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
   useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl]);
@@ -1376,38 +1383,53 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
           {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
-          <span className="ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
+          <span className="relative ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
             <button onClick={onReply} className="msg-action">
               {t("message.reply")}
             </button>
             {reactionOptions.map((emoji) => <button key={emoji} onClick={() => void onReact(emoji)} className="msg-action" aria-label={`React ${emoji}`}>{emoji}</button>)}
-            <button onClick={async () => { await onRemember(); setRemembered(true); }} className="msg-action">
-              {remembered ? "✓" : "☆"} {t("panel.memory")}
-            </button>
-            <button onClick={() => void onShare()} className="msg-action" aria-label={language === "zh" ? "分享消息链接" : "Share message link"}>↗</button>
-            <button onClick={() => void onSave()} className="msg-action" aria-label={m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}>{m.saved ? "★" : "☆"}</button>
-            <button onClick={() => void onForward()} className="msg-action" aria-label={language === "zh" ? "转发消息" : "Forward message"}>↪</button>
-            {m.sender_type === "human" && m.is_edited && <button onClick={() => void onHistory()} className="msg-action">{language === "zh" ? "历史" : "History"}</button>}
-            {canPin && <button onClick={() => void onPin()} className="msg-action" aria-label={m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}>{m.is_pinned ? "📌" : "📍"}</button>}
-            {m.sender_type === "agent" && <><button onClick={() => void onFeedback(5)} className="msg-action">{language === "zh" ? "有帮助" : "Helpful"}</button><button onClick={() => void onFeedback(1)} className="msg-action">{language === "zh" ? "没帮助" : "Not helpful"}</button></>}
-            <button
-              onClick={async () => {
-                setTranslating(true);
-                try { setTranslation(await onTranslate(m.content)); } catch (e) { onTranslateError(e); }
-                finally { setTranslating(false); }
-              }}
-              className="msg-action"
-            >
-              {translating ? t("message.translating") : t("message.translate")}
-            </button>
-            {mine && (
+            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}>⋯</button>
+            {menuOpen && (
               <>
-                <button onClick={onEdit} className="msg-action">
-                  {t("message.edit")}
-                </button>
-                <button onClick={onDelete} className="msg-action text-red-300">
-                  {t("message.delete")}
-                </button>
+                <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
+                <div role="menu" className="msg-menu absolute right-0 top-full z-50 mt-1 flex flex-col gap-1">
+                  <button
+                    onClick={async () => { setMenuOpen(false); await onRemember(); setRemembered(true); }}
+                    className="msg-menu-item"
+                  >
+                    {remembered ? "✓" : "☆"} {t("panel.memory")}
+                  </button>
+                  <button onClick={() => { setMenuOpen(false); void onShare(); }} className="msg-menu-item">↗ {language === "zh" ? "分享消息链接" : "Share message link"}</button>
+                  <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? "★" : "☆"} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
+                  <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item">↪ {language === "zh" ? "转发消息" : "Forward message"}</button>
+                  {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
+                  {canPin && <button onClick={() => { setMenuOpen(false); void onPin(); }} className="msg-menu-item">{m.is_pinned ? "📌" : "📍"} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
+                  {m.sender_type === "agent" && <>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{language === "zh" ? "有帮助" : "Helpful"}</button>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{language === "zh" ? "没帮助" : "Not helpful"}</button>
+                  </>}
+                  <button
+                    onClick={async () => {
+                      setMenuOpen(false);
+                      setTranslating(true);
+                      try { setTranslation(await onTranslate(m.content)); } catch (e) { onTranslateError(e); }
+                      finally { setTranslating(false); }
+                    }}
+                    className="msg-menu-item"
+                  >
+                    {translating ? t("message.translating") : t("message.translate")}
+                  </button>
+                  {mine && (
+                    <>
+                      <button onClick={() => { setMenuOpen(false); onEdit(); }} className="msg-menu-item">
+                        {t("message.edit")}
+                      </button>
+                      <button onClick={() => { setMenuOpen(false); onDelete(); }} className="msg-menu-item text-red-600">
+                        {t("message.delete")}
+                      </button>
+                    </>
+                  )}
+                </div>
               </>
             )}
           </span>

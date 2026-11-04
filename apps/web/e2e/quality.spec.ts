@@ -26,12 +26,14 @@ test("saved and pinned messages survive reload and appear in Highlights", async 
   await page.getByRole("button", { name: "Send" }).click();
   const savedArticle = page.getByText("Save grandma's recipe", { exact: true }).locator("xpath=ancestor::article");
   await savedArticle.hover();
+  await savedArticle.getByRole("button", { name: "More actions" }).click();
   await savedArticle.getByRole("button", { name: "Save message" }).click();
 
   await composer.fill("Pin the dinner address");
   await page.getByRole("button", { name: "Send" }).click();
   const pinnedArticle = page.getByText("Pin the dinner address", { exact: true }).locator("xpath=ancestor::article");
   await pinnedArticle.hover();
+  await pinnedArticle.getByRole("button", { name: "More actions" }).click();
   await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
 
   await page.reload();
