@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+
+// Regression for: run cards used to sit at the end of the message list,
+// above the composer, instead of under the message they reply to.
+// A Failed card is used because it persists (a Generating pill with a
+// mock agent would vanish in milliseconds): an agent with a cloud
+// provider and no key fails, and its Failed card must be the element
+// immediately following its triggering message in the DOM.
+test("run card attaches under its triggering message", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
+  await page.getByPlaceholder("Display name").fill("Attach Tester");
+  await page.getByPlaceholder("Email").fill(`attach-${Date.now()}@example.com`);
+  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept("Attach Room"));
+  await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByRole("button", { name: "Add helper" }).click();
+  // A Failed card is used because it persists (a Generating pill with a
+  // mock agent would vanish in milliseconds): an Ollama agent with no
+  // server listening fails fast (connection refused), and its Failed
+  // card (with Retry) stays up. Ollama also needs no API key, so the
+  // add-helper form submits without one.
+  await page.route("**/agents/new", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const data = route.request().postDataJSON();
+    await route.continue({ postData: JSON.stringify({ ...data, provider: "ollama", model: "qwen3:1.7b" }) });
+  });
+  await page.getByPlaceholder("Name, e.g. Planner").fill("Cloudy");
+  await page.getByRole("button", { name: "Create and add" }).click();
+  await expect(page.getByText("Add a helpful AI")).toBeHidden();
+
+  const composer = page.getByPlaceholder(/Share a thought/);
+  await composer.fill("a plain first message");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator("article").getByText("a plain first message", { exact: true })).toBeVisible();
+  await composer.fill("@Cloudy hello");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const failed = page.locator(".agent-run-card.agent-run-failed");
+  await expect(failed).toBeVisible();
+
+  const attached = await page.evaluate(() => {
+    const articles = [...document.querySelectorAll("article[data-message-id]")];
+    const trigger = articles.find((a) => a.textContent?.includes("@Cloudy hello"));
+    if (!trigger) return "trigger not found";
+    const next = trigger.nextElementSibling;
+    return next ? next.className : "no next sibling";
+  });
+  expect(attached).toContain("agent-run-failed");
+});

@@ -71,8 +71,17 @@ class Hub:
         if not clients: self.clients.pop(g,None)
     async def emit(self,g,event):
         dead=[]
+        # Message payloads come from out(), which carries raw datetimes
+        # (created_at etc.): REST responses survive because FastAPI's
+        # jsonable_encoder converts them, but a raw send_json raises
+        # TypeError here — and the except below then discards the client
+        # as "dead". That single bad message event silently killed every
+        # realtime subscription, so no agent.started/error/stopped ever
+        # reached any client (failures only surfaced via the 180s
+        # frontend timeout). Serialize datetimes to ISO first.
+        text=json.dumps(event,default=lambda o: o.isoformat() if isinstance(o,datetime) else str(o))
         for ws,user_id in list(self.clients.get(g,set())):
-            try: await ws.send_json(event)
+            try: await ws.send_text(text)
             except Exception: dead.append((ws,user_id))
         for client in dead: self.clients[g].discard(client)
         if not self.clients[g]: self.clients.pop(g,None)

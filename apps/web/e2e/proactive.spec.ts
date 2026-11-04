@@ -55,7 +55,7 @@ test("agent progress uses the compact thinking pill", async ({ page }) => {
 
   // The optimistic run card is up while the POST is still delayed, so
   // this deterministically catches the Generating state: the compact
-  // dark pill, not the old large light card.
+  // pill in the UI's light sage card palette, not a dark chip.
   const card = page.locator(".agent-run-card.agent-run-generating");
   await expect(card).toBeVisible();
   await expect(card.getByText("Thinking")).toBeVisible();
@@ -63,5 +63,8 @@ test("agent progress uses the compact thinking pill", async ({ page }) => {
     const style = getComputedStyle(element);
     return { background: style.backgroundColor, color: style.color };
   });
-  expect(colors.background).toBe("rgb(25, 31, 44)");
+  expect(colors.background).toBe("rgb(241, 247, 239)");
+  expect(colors.color).toBe("rgb(29, 40, 34)");
+  const stopColor = await card.getByRole("button", { name: "Stop" }).evaluate((element) => getComputedStyle(element).color);
+  expect(stopColor).toBe("rgb(70, 110, 78)");
 });
