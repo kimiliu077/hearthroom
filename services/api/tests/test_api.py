@@ -92,6 +92,15 @@ def test_room_unread_count_and_mark_read(client):
     listed=next(x for x in client.get("/groups",headers=auth(b)).json() if x["id"]==g["id"])
     assert listed["unread_count"]==1
 
+def test_read_state_returns_last_read_at(client):
+    a,b,g=setup_group(client)
+    assert client.get(f"/groups/{g['id']}/read-state",headers=auth(b)).json()["last_read_at"] is None
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Hello"})
+    assert client.post(f"/groups/{g['id']}/read",headers=auth(b)).status_code==200
+    assert client.get(f"/groups/{g['id']}/read-state",headers=auth(b)).json()["last_read_at"] is not None
+    outsider=reg(client,"read-state-outsider@example.com","Outsider")
+    assert client.get(f"/groups/{g['id']}/read-state",headers=auth(outsider)).status_code==403
+
 def test_in_app_notifications_are_scoped_and_markable(client):
     a,b,g=setup_group(client)
     sent=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Bob are you free tomorrow?"}).json()
