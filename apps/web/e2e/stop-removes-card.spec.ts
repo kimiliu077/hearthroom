@@ -5,7 +5,7 @@ test("stopping a Thinking run removes its card", async ({ page }) => {
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Stop Tester");
   await page.getByPlaceholder("Email").fill(`stop-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();

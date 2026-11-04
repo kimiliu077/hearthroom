@@ -3,11 +3,11 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, model_validator
 ShortId = Annotated[str, Field(min_length=1,max_length=160)]
 PollLabel = Annotated[str, Field(min_length=1,max_length=160)]
-class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=10,max_length=128); invite_token:str|None=Field(default=None,max_length=256); accept_terms:bool
+class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=7,max_length=128); invite_token:str|None=Field(default=None,max_length=256); accept_terms:bool
 class Login(BaseModel): email:EmailStr; password:str
 class EmailRequest(BaseModel): email:EmailStr
 class TokenConfirm(BaseModel): token:str=Field(min_length=32,max_length=256)
-class PasswordReset(BaseModel): token:str=Field(min_length=32,max_length=256); password:str=Field(min_length=10,max_length=128)
+class PasswordReset(BaseModel): token:str=Field(min_length=32,max_length=256); password:str=Field(min_length=7,max_length=128)
 class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
 class GroupRetentionPatch(BaseModel): retention_days:int|None=Field(default=None,ge=30,le=3650)

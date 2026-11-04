@@ -14,3 +14,4 @@ coverage/
 backups/
 **/AGENTS.md
 **/HANDOFF.md
+apps/web/public/icons/*.png

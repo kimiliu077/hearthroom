@@ -23,7 +23,7 @@ test("registration requires terms and public legal pages are readable", async ({
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Legal Tester");
   await page.getByPlaceholder("Email").fill(`legal-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(page.getByText("Make plans together")).not.toBeVisible();
@@ -54,7 +54,7 @@ test("admin page is denied to a normal signed-in user", async ({ page }) => {
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Normal User");
   await page.getByPlaceholder("Email").fill(`normal-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();

@@ -5,7 +5,7 @@ test("clicking a helper chip then Enter sends instead of duplicating @name", asy
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Chip Tester");
   await page.getByPlaceholder("Email").fill(`chip-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();

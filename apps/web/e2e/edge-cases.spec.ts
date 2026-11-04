@@ -6,7 +6,7 @@ async function register(page: any) {
   const email = "edge-" + Date.now() + "-" + Math.random().toString(36).slice(2) + "@example.com";
   await page.getByPlaceholder("Display name").fill("Edge Case User");
   await page.getByPlaceholder("Email").fill(email);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
@@ -21,11 +21,11 @@ test("registration errors and login survive a page reload", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
   await page.getByText("Already registered? Sign in").click();
   await page.getByPlaceholder("Email").fill(account.email);
-  await page.getByPlaceholder("Password (10+ characters)").fill("wrong-password");
+  await page.getByPlaceholder("Password (7+ characters)").fill("wrong-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Invalid credentials")).toBeVisible();
 
-  await page.getByPlaceholder("Password (10+ characters)").fill(account.password);
+  await page.getByPlaceholder("Password (7+ characters)").fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("cr_access_token"))).toBeNull();

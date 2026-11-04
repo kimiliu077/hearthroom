@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/generate-icons.mjs",
     "build": "next build --webpack",
     "test": "vitest run",
     "test:e2e": "playwright test",
