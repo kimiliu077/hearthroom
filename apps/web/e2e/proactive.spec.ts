@@ -40,26 +40,28 @@ test("proactive setting saves and a useful non-mention message gets a reply", as
   await expect(page.getByText(/Nomi: I received your request: Can you suggest a simple dinner plan/)).toBeVisible();
 });
 
-test("agent progress uses the readable light status card", async ({ page }) => {
+test("agent progress uses the compact thinking pill", async ({ page }) => {
   await register(page);
   await createRoomAndHelper(page);
 
   await page.route("**/groups/*/messages", async (route) => {
     if (route.request().method() === "POST") {
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
     }
     await route.continue();
   });
   await page.getByPlaceholder(/Share a thought/).fill("@Nomi help with dinner");
   await page.getByRole("button", { name: "Send" }).click();
 
-  const card = page.locator(".agent-run-card");
+  // The optimistic run card is up while the POST is still delayed, so
+  // this deterministically catches the Generating state: the compact
+  // dark pill, not the old large light card.
+  const card = page.locator(".agent-run-card.agent-run-generating");
   await expect(card).toBeVisible();
   await expect(card.getByText("Thinking")).toBeVisible();
   const colors = await card.evaluate((element) => {
     const style = getComputedStyle(element);
     return { background: style.backgroundColor, color: style.color };
   });
-  expect(colors.background).toBe("rgb(241, 247, 239)");
-  expect(colors.color).toBe("rgb(29, 40, 34)");
+  expect(colors.background).toBe("rgb(25, 31, 44)");
 });

@@ -99,7 +99,7 @@ if not gen_log.handlers:
     gen_log.addHandler(_h)
 gen_log.setLevel(logging.INFO)
 gen_log.propagate = False
-hub=Hub(); running={}; running_requesters={}
+hub=Hub(); running={}; running_requesters={}; pending_mentions={}
 ai_slots=asyncio.Semaphore(settings.max_concurrent_ai_runs)
 
 class GenerationAuthorizationExpired(Exception):
@@ -1284,9 +1284,14 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     selected=[a for a in agents if a.name.lower() in mentioned and f"{gid}:{a.id}" not in running][:4]
     _skipped=[a for a in agents if a.name.lower() in mentioned and f"{gid}:{a.id}" in running]
     for _a in _skipped:
-        gen_log.info("gen mention skipped already running gid=%s aid=%s provider=%s", gid, _a.id, _a.provider)
+        # A mention sent while this agent is already running used to be
+        # silently dropped, so consecutive @agent messages only ever got
+        # a reply to the first one. Queue it: run_agent drains the queue
+        # when the current run finishes.
+        pending_mentions.setdefault(f"{gid}:{_a.id}",[]).append((m.id,u.id))
+        gen_log.info("gen mention queued already running gid=%s aid=%s provider=%s", gid, _a.id, _a.provider)
     proactive = None
-    if not selected:
+    if not selected and not _skipped:
         proactive = proactive_candidate(db,gid,u.id,set(),agent_messages=False)
         if proactive:
             selected=[proactive[2]]
@@ -1308,6 +1313,7 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
     return message_out(db,m)
 async def run_agent(gid,aid,mid,requester,trigger="mention"):
     key=f"{gid}:{aid}"
+    _cancelled=False
     _t0 = time.monotonic()
     await hub.emit(gid,{"type":"agent.started","agent_id":aid,"trigger":trigger})
     gen_log.info("gen started gid=%s aid=%s trigger=%s", gid, aid, trigger)
@@ -1388,6 +1394,7 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
                         running_requesters[relay_key]=requester
                         running[relay_key]=asyncio.create_task(run_agent(gid,relay[2].id,reply.id,requester,"agent_relay"))
     except asyncio.CancelledError:
+        _cancelled=True
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     except GenerationAuthorizationExpired:
         await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid,"reason":"Authorization changed"})
@@ -1395,7 +1402,20 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
         safe=str(e) if isinstance(e,ProviderError) else "Agent generation failed"
         gen_log.warning("gen failed gid=%s aid=%s error_type=%s error=%s elapsed=%.1fs", gid, aid, type(e).__name__, safe, time.monotonic() - _t0)
         await hub.emit(gid,{"type":"agent.error","agent_id":aid,"error":safe})
-    finally: running.pop(key,None); running_requesters.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
+    finally:
+        running.pop(key,None); running_requesters.pop(key,None); await hub.emit(gid,{"type":"agent.stopped","agent_id":aid})
+        if _cancelled:
+            # Stop means stop: queued mentions for this agent are dropped
+            # with the run the user just stopped.
+            pending_mentions.pop(key,None)
+        else:
+            queued=pending_mentions.get(key)
+            if queued:
+                _next_mid,_next_requester=queued.pop(0)
+                if not queued: pending_mentions.pop(key,None)
+                if key not in running:
+                    running_requesters[key]=_next_requester
+                    running[key]=asyncio.create_task(run_agent(gid,aid,_next_mid,_next_requester,"mention"))
 @app.delete("/groups/{gid}/generations/{aid}")
 async def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); task=running.get(f"{gid}:{aid}")

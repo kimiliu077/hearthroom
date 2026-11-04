@@ -471,6 +471,12 @@ export default function Home() {
     e?.preventDefault();
     let content = (override ?? composer.current?.value ?? text).trim();
     if (!content || !gid) return;
+    // What the user actually typed, before the reply quote is prepended
+    // below. The clear guard must compare against this, not the final
+    // content: for a reply the final content carries the quote prefix,
+    // so comparing against it would never clear the composer and the
+    // typed reply would linger and confuse later lookups.
+    const typed = content;
     if (reply)
       content = `> Replying to ${nameOf(reply)}: ${reply.content.slice(0, 160)}\n\n${content}`;
     setBusy(true);
@@ -538,17 +544,22 @@ export default function Home() {
             : [...old, sent],
         );
       }
-      setText("");
-      setReply(null);
-      setAttachment(null);
+      // Only clear what this send owned: an earlier send completing
+      // must not wipe a next message the user typed while it was in
+      // flight (that is how a message sent while the agent was thinking
+      // got swallowed: the first send's setText("") erased it, and the
+      // second click then sent an empty composer).
+      setText((current) => (current.trim() === typed ? "" : current));
+      setReply((current) => (current?.id === reply?.id ? null : current));
+      setAttachment((current) => (current?.id === attachment?.id ? null : current));
     } catch (e) {
       if (!navigator.onLine && !editing) {
         let pending: Obj[] = [];
         try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
         pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
-        setText("");
-        setReply(null);
+        setText((current) => (current.trim() === typed ? "" : current));
+        setReply((current) => (current?.id === reply?.id ? null : current));
         setError(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.");
       } else fail(e);
     } finally {
@@ -803,7 +814,10 @@ export default function Home() {
                       key={a.id}
                       type="button"
                       className="agent-chip"
-                      onClick={() => setText((value) => `${value}@${a.name} `)}
+                      onClick={() => {
+                        setText((value) => (value.endsWith(`@${a.name} `) ? value : `${value}@${a.name} `));
+                        composer.current?.focus();
+                      }}
                       title={a.role_description}
                     >
                       ✦ {a.name}
@@ -926,6 +940,7 @@ export default function Home() {
                   name={
                     ctx.agents?.find((a: Obj) => a.id === aid)?.name || "Agent"
                   }
+                  provider={ctx.agents?.find((a: Obj) => a.id === aid)?.provider}
                   run={r}
                   onStop={() =>
                     call(`/groups/${gid}/generations/${aid}`, token, {
@@ -982,7 +997,7 @@ export default function Home() {
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
-            {!!suggestions.length && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => setText(s.prompt)} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {s.title}</button>)}</div>}
+            {!!suggestions.length && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(s.prompt); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {s.title}</button>)}</div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -1336,7 +1351,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     </article>
   );
 }
-function RunCard({ name, run, onStop, onRetry }: any) {
+function RunCard({ name, provider, run, onStop, onRetry }: any) {
   const { language } = useI18n();
   // Show when the run started and, while it is still generating, how long
   // it has been running. A stuck run used to look identical to a fresh
@@ -1357,6 +1372,31 @@ function RunCard({ name, run, onStop, onRetry }: any) {
   const detail = run.status === "Quiet"
     ? (language === "zh" ? `已考虑是否参与。需要明确回复时，请直接输入 @${name}。` : `Considered joining in. Mention @${name} when you want a definite reply.`)
     : run.content;
+  if (run.status === "Generating") {
+    // Compact thinking pill (like a typing indicator): one line, no
+    // streamed text, no start timestamp. Elapsed is exact; the ETA is
+    // only a provider-based rough range, never a fake precise countdown:
+    // local Ollama runs are CPU-bound (20-60s in practice), cloud
+    // providers usually answer in seconds.
+    const eta = provider === "ollama"
+      ? (language === "zh" ? "预计 20–60 秒" : "est. 20–60s")
+      : (language === "zh" ? "预计数秒到十几秒" : "est. seconds");
+    return (
+      <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs" role="status" aria-live="polite">
+        <span className="flex items-end gap-1" aria-hidden="true">
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" />
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" style={{ animationDelay: "150ms" }} />
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" style={{ animationDelay: "300ms" }} />
+        </span>
+        <span>✦ {name} {labels[run.status] || run.status}</span>
+        {elapsedSec !== null && <span className="text-[#8d99ad]">{elapsedSec}s</span>}
+        <span className="text-[#8d99ad]">· {eta}</span>
+        <button onClick={onStop} className="agent-run-action agent-run-stop">
+          {language === "zh" ? "停止" : "Stop"}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={`agent-run-card agent-run-${run.status.toLowerCase()} mb-5 ml-12 p-3`} role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-3">
