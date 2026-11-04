@@ -18,7 +18,7 @@ describe("CommonRoom entry", () => {
     expect(screen.getByText("CommonRoom")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Email").getAttribute("autocomplete")).toBe("email");
-    expect(screen.getByPlaceholderText("Password (10+ characters)").getAttribute("autocomplete")).toBe("current-password");
+    expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("current-password");
     expect(screen.queryByLabelText("Invitation code")).toBeNull();
     expect(screen.getByRole("button", { name: "Need an account? Register" })).toBeTruthy();
     expect(screen.getByText("Forgot password?")).toBeTruthy();
@@ -28,12 +28,12 @@ describe("CommonRoom entry", () => {
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "Need an account? Register" }));
     expect(screen.getByRole("button", { name: "Create account" })).toBeTruthy();
-    expect(screen.getByPlaceholderText("Password (10+ characters)").getAttribute("autocomplete")).toBe("new-password");
+    expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("new-password");
     expect(screen.getByLabelText("Invitation code").getAttribute("autocomplete")).toBe("off");
     expect(screen.getByText("Paste the private code you received, or open its invitation link.")).toBeTruthy();
     expect(screen.getByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Already registered? Sign in" }));
-    expect(screen.getByPlaceholderText("Password (10+ characters)").getAttribute("autocomplete")).toBe("current-password");
+    expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("current-password");
     expect(screen.queryByLabelText("Invitation code")).toBeNull();
     expect(screen.queryByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeNull();
   });

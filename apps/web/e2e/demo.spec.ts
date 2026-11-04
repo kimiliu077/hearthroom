@@ -7,7 +7,7 @@ test("new user completes the interactive collaboration demo", async ({
   await page.getByPlaceholder("Display name").fill("E2E User");
   await page.getByPlaceholder("Email").fill(`e2e-${Date.now()}@example.com`);
   await page
-    .getByPlaceholder("Password (10+ characters)")
+    .getByPlaceholder("Password (7+ characters)")
     .fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();

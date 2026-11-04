@@ -5,7 +5,7 @@ test("sidebar folds and expands with the chevron", async ({ page }) => {
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Sidebar Tester");
   await page.getByPlaceholder("Email").fill(`sidebar-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
@@ -23,7 +23,7 @@ test("right side panel folds and reopens with Room info", async ({ page }) => {
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Panel Tester");
   await page.getByPlaceholder("Email").fill(`panel-${Date.now()}@example.com`);
-  await page.getByPlaceholder("Password (10+ characters)").fill("safe-password-123");
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();

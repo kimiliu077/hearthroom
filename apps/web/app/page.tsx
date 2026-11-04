@@ -15,12 +15,21 @@ type Language = "en" | "zh";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
 const copy: Record<string, string> = {
   "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
-  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (10+ characters)", "auth.password.zh": "密码（至少 10 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
+  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (7+ characters)", "auth.password.zh": "密码（至少 7 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
   "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
-  "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
+  "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "panel.events": "Events", "panel.events.zh": "活动", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
   "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "message.voice": "Play voice note", "message.voice.zh": "播放语音", "message.voiceSpeed": "Playback speed", "message.voiceSpeed.zh": "播放速度", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
 };
+const suggestionTitlesZh: Record<string, string> = {
+  "Summarize this room": "总结这个房间",
+  "Turn this into a plan": "做成计划",
+  "Find the open question": "找出未决问题",
+};
+const displaySuggestionTitle = (title: string, language: Language) =>
+  language === "zh" ? suggestionTitlesZh[title] || title : title;
+const displayRoleDescription = (role: string, language: Language) =>
+  language === "zh" && role === "Collaborator" ? "协作者" : role;
 function useI18n() { return useContext(LanguageContext); }
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
@@ -72,6 +81,8 @@ export default function Home() {
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
   const [quietSummary, setQuietSummary] = useState("");
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [quietSummaryLoading, setQuietSummaryLoading] = useState(false);
   const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
   const [showNotifications, setShowNotifications] = useState(false);
   const [showRoomMenu, setShowRoomMenu] = useState(false);
@@ -84,7 +95,9 @@ export default function Home() {
   const [authNotice, setAuthNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>("people");
-  const [showContext, setShowContext] = useState(true);
+  const [showContext, setShowContext] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth > 850
+  );
   const [showSidebar, setShowSidebar] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
@@ -669,16 +682,20 @@ export default function Home() {
     return result.translation;
   }
   async function requestSummary() {
+    if (summaryLoading) return;
+    setSummaryLoading(true);
     try {
       const result = await call(`/groups/${gid}/summary`, token, { method: "POST" });
       setSummary(result.summary);
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { setSummaryLoading(false); }
   }
   async function requestQuietSummary() {
+    if (quietSummaryLoading) return;
+    setQuietSummaryLoading(true);
     try {
       const result = await call(`/groups/${gid}/quiet-summary`, token, { method: "POST" });
       setQuietSummary(result.summary);
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { setQuietSummaryLoading(false); }
   }
   async function requestDigest(period: "day" | "week" = "day") {
     try { setDigest(await call(`/groups/${gid}/digest?period=${period}`, token)); } catch (e) { fail(e); }
@@ -841,11 +858,11 @@ export default function Home() {
   return (
     <LanguageContext.Provider value={i18n}>
     <main
-      className={`layout grid h-dvh max-h-dvh ${showSidebar && showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : showSidebar ? "grid-cols-[250px_minmax(360px,1fr)]" : showContext ? "grid-cols-[48px_minmax(360px,1fr)_340px]" : "grid-cols-[48px_minmax(360px,1fr)]"} overflow-hidden`}
+      className={`layout grid h-dvh max-h-dvh grid-rows-[minmax(0,1fr)] ${showSidebar && showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : showSidebar ? "grid-cols-[250px_minmax(360px,1fr)]" : showContext ? "grid-cols-[48px_minmax(360px,1fr)_340px]" : "grid-cols-[48px_minmax(360px,1fr)]"} overflow-hidden`}
     >
-      <aside className="sidebar relative border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
+      <aside className="sidebar relative min-h-0 border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
         {!showSidebar && (
-          <div className="flex flex-col items-center gap-3">
+          <div className="sidebar-collapsed flex flex-col items-center gap-3">
             <button onClick={() => setShowSidebar(true)} className="rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "展开侧边栏" : "Expand sidebar"} title={language === "zh" ? "展开侧边栏" : "Expand sidebar"}>›</button>
             <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">C</b>
           </div>
@@ -856,7 +873,7 @@ export default function Home() {
             C
           </b>
           <span>{t("app.name")}</span>
-          <button onClick={() => setShowSidebar(false)} className="ml-auto rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
+          <button onClick={() => setShowSidebar(false)} className="ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
         <button
           onClick={() => createGroup()}
@@ -867,11 +884,12 @@ export default function Home() {
         <p className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">
           {t("room.title")}
         </p>
+        <div className="room-list">
         {groups.map((g) => (
           <button
             key={g.id}
             onClick={() => setGid(g.id)}
-            className={`my-1 w-full rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
+            className={`my-2 w-full rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
           >
             # <span className="nav-label">{g.name}</span>
             {!!g.unread_count && (
@@ -881,6 +899,7 @@ export default function Home() {
             )}
           </button>
         ))}
+        </div>
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
           <span>
             ◎ <span className="nav-label">{me?.display_name}</span>
@@ -910,7 +929,7 @@ export default function Home() {
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
                 </p>
-                <div className="agent-strip mt-2 flex items-center gap-2">
+                <div className="agent-strip mt-2 flex flex-wrap items-center gap-2">
                   <span className="agent-label">✦ {language === "zh" ? "AI 助手" : "AI helpers"}</span>
                   {ctx.agents?.slice(0, 3).map((a: Obj) => (
                     <button
@@ -958,7 +977,7 @@ export default function Home() {
                 </button>
                 <div className="relative">
                   <button onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
-                  {showRoomMenu && <div className="room-more-menu absolute right-0 top-11 z-30 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                  {showRoomMenu && <div className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
                     <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
@@ -978,7 +997,9 @@ export default function Home() {
             </div>}
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
+              {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
               {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
+              {quietSummaryLoading && <div className="insight-card insight-card-warm mb-4 p-3 text-sm" role="status"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b></div><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在整理…" : "Reducing noise…"}</p></div>}
               {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[var(--text-soft)]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
@@ -1077,7 +1098,7 @@ export default function Home() {
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
-            {!!suggestions.length && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(s.prompt); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {s.title}</button>)}</div>}
+            {!!suggestions.length && !mentionOpen && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(s.prompt); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}</div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -1095,8 +1116,8 @@ export default function Home() {
                       className={`block w-full rounded-lg p-2 text-left ${i === mentionIndex ? "bg-[#252b3b]" : ""} hover:bg-[#252b3b]`}
                     >
                       <b>✦ {a.name}</b>
-                      <small className="block text-[#8d99ad]">
-                        {a.role_description}
+                      <small className={`block ${i === mentionIndex ? "text-[#c8d2e0]" : "text-[#8d99ad]"}`}>
+                        {displayRoleDescription(a.role_description, language)}
                       </small>
                     </button>
                   ))}
@@ -1208,6 +1229,7 @@ export default function Home() {
 function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, authEmail, setAuthEmail, prefillPassword, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
   const passwordRef = useRef<HTMLInputElement>(null);
+  const [showPassword, setShowPassword] = useState(false);
   useEffect(() => { if (prefillPassword && passwordRef.current) passwordRef.current.value = prefillPassword; }, [prefillPassword]);
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -1239,17 +1261,28 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
           className="field mt-3"
           required
         />
-        <input
-          ref={passwordRef}
-          name="password"
-          type="password"
-          placeholder={t("auth.password")}
-          autoComplete={registering ? "new-password" : "current-password"}
-          aria-describedby={registering ? "password-safety-note" : undefined}
-          minLength={10}
-          className="field mt-3"
-          required
-        />
+        <div className="relative mt-3">
+          <input
+            ref={passwordRef}
+            name="password"
+            type={showPassword ? "text" : "password"}
+            placeholder={t("auth.password")}
+            autoComplete={registering ? "new-password" : "current-password"}
+            aria-describedby={registering ? "password-safety-note" : undefined}
+            minLength={7}
+            className="field"
+            style={{ paddingRight: "4rem" }}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? (language === "zh" ? "隐藏密码" : "Hide password") : (language === "zh" ? "显示密码" : "Show password")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-sm text-[#8d99ad]"
+          >
+            {showPassword ? (language === "zh" ? "隐藏" : "Hide") : (language === "zh" ? "显示" : "Show")}
+          </button>
+        </div>
         {registering && (
           <div className="mt-3">
             <label htmlFor="invite-token" className="mb-1 block text-xs font-medium text-[var(--text-soft)]">
@@ -1434,7 +1467,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             )}
           </span>
         </div>
-        <div className={`message-body prose max-w-none text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
+        <div className={`message-body prose max-w-none break-words text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
           {m.reply_to && <div className="mb-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
           <ReactMarkdown>{m.content}</ReactMarkdown>
         </div>
@@ -1546,17 +1579,17 @@ function ContextPanel({
   const { language, t } = useI18n();
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
-      <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
+      <nav className="sticky top-0 z-10 flex overflow-x-auto border-b border-[#252c3a] bg-[#10151f] p-2">
         {(["people", "memory", "decisions", "actions", "polls", "events"] as Panel[]).map((x) => (
           <button
             key={x}
             onClick={() => setActive(x)}
-            className={`flex-1 rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
+            className={`flex-1 shrink-0 whitespace-nowrap rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
-            {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: "Events" }[x]}
+            {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: t("panel.events") }[x]}
           </button>
         ))}
-        <button onClick={onCollapse} className="rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
+        <button onClick={onCollapse} className="shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
       </nav>
       <div className="p-4">
         {active === "people" && (
@@ -1781,7 +1814,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
             <span>
               <b>✦ {a.name}</b>
               <small className="block text-[#8d99ad]">
-                {a.provider} · {a.role_description}
+                {a.provider} · {displayRoleDescription(a.role_description, language)}
               </small>
             </span>
             {(isOwner || a.owner_id === me?.id) && <button

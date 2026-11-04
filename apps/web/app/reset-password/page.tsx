@@ -11,6 +11,7 @@ export default function ResetPassword() {
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const value = new URLSearchParams(location.hash.slice(1)).get("token") || "";
@@ -67,15 +68,26 @@ export default function ResetPassword() {
       <form className="account-action-card" onSubmit={submit}>
         <Link href="/">← CommonRoom</Link>
         <h1>Choose a new password</h1>
-        <input
-          className="field"
-          name="password"
-          type="password"
-          minLength={10}
-          autoComplete="new-password"
-          required
-          disabled={done}
-        />
+        <div style={{ position: "relative" }}>
+          <input
+            className="field"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            minLength={7}
+            autoComplete="new-password"
+            required
+            disabled={done}
+            style={{ paddingRight: "4rem" }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            style={{ position: "absolute", right: "0.5rem", top: "50%", transform: "translateY(-50%)", padding: "0.25rem", fontSize: "0.875rem" }}
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </div>
         {message && <p role="status">{message}</p>}
         <button disabled={!token || submitting || done}>
           {submitting ? "Updating…" : done ? "Password updated" : "Update password"}
