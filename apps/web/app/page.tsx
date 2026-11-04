@@ -86,11 +86,23 @@ export default function Home() {
   const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
   const [showNotifications, setShowNotifications] = useState(false);
   const [showRoomMenu, setShowRoomMenu] = useState(false);
+  const roomMenuRef = useRef<HTMLDivElement | null>(null);
+  const roomMenuToggleRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!showRoomMenu) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowRoomMenu(false); };
+    // Click-away close without a covering overlay: an overlay would sit
+    // above the header toggle itself and break re-clicking it to close
+    // (and would swallow one click from every other header button).
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (roomMenuRef.current?.contains(t)) return;
+      if (roomMenuToggleRef.current?.contains(t)) return;
+      setShowRoomMenu(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("mousedown", onDown); };
   }, [showRoomMenu]);
   const [showHighlights, setShowHighlights] = useState(false);
   const [highlights, setHighlights] = useState<Obj>({ pinned: [], saved: [] });
@@ -982,10 +994,8 @@ export default function Home() {
                   🔔{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
                 </button>
                 <div className="relative">
-                  <button onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
-                  {showRoomMenu && <>
-                    <button aria-hidden tabIndex={-1} onClick={() => setShowRoomMenu(false)} className="fixed inset-0 z-40 cursor-default" />
-                    <div className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                  <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
+                  {showRoomMenu && <div ref={roomMenuRef} className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
                     <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
@@ -993,7 +1003,7 @@ export default function Home() {
                     <button onClick={() => { setShowRoomMenu(false); void call(`/groups/${gid}/share-links`,token).then(async (links:Obj[]) => { const active=links.filter((link) => !link.revoked); if (!active.length) { setError(language === "zh" ? "没有可撤销的分享链接。" : "There are no active share links."); return; } if (confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) await Promise.all(active.map((link) => call(`/groups/${gid}/share-links/${link.id}`,token,{method:"DELETE"}))); }).catch(fail); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔒 {language === "zh" ? "撤销分享链接" : "Revoke share links"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
-                    </div></>}
+                  </div>}
                 </div>
               </div>
             </header>
