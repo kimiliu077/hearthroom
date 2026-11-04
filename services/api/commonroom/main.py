@@ -732,6 +732,11 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
     if state: state.last_read_at=datetime.now(timezone.utc)
     else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
     db.commit(); return {"ok":True}
+@app.get("/groups/{gid}/read-state")
+def group_read_state(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    require_member(db,u.id,gid)
+    state=db.query(GroupReadState).filter_by(group_id=gid,user_id=u.id).first()
+    return {"last_read_at": state.last_read_at.isoformat() if state else None}
 @app.patch("/groups/{gid}/members/{user_id}/role")
 def update_member_role(gid,user_id,x:RolePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     owner=require_member(db,u.id,gid)

@@ -133,6 +133,17 @@ export default function Home() {
   const [attachment, setAttachment] = useState<Obj | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const messageScroll = useRef<HTMLDivElement>(null);
+  // Stick-to-bottom: the list only follows new messages while the user is
+  // already near the bottom. Scrolling up to read history must never yank
+  // the view back down (the old effect scrolled on every messages/runs
+  // change, and the 2s poll alone re-fired it constantly).
+  const [stuck, setStuck] = useState(true);
+  // "Where you left": first unread message + count, captured on room entry.
+  const [unread, setUnread] = useState<{ firstId: string; count: number } | null>(null);
+  const lastMarkedIdRef = useRef<string | null>(null);
+  const entryJumpDoneRef = useRef(false);
+  // undefined = read-state not fetched yet for this room; null = never read.
+  const entryReadAtRef = useRef<string | null | undefined>(undefined);
   const composer = useRef<HTMLTextAreaElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const voiceChunks = useRef<Blob[]>([]);
@@ -284,17 +295,15 @@ export default function Home() {
     const interval = window.setInterval(() => void loadNotifications(), 15_000);
     return () => window.clearInterval(interval);
   }, [token]);
+  // Entry read-state: fetched once per room, before anything marks the
+  // room read. The "where you left" jump consumes it exactly once; later
+  // polls must not move the boundary mid-read.
   useEffect(() => {
     if (!gid || !token) return;
-    const markRead = () => {
-      if (document.visibilityState !== "visible") return;
-      void call(`/groups/${gid}/read`, token, { method: "POST" }).then(() =>
-        setGroups((old) => old.map((group) => group.id === gid ? { ...group, unread_count: 0 } : group)),
-      ).catch(fail);
-    };
-    markRead();
-    document.addEventListener("visibilitychange", markRead);
-    return () => document.removeEventListener("visibilitychange", markRead);
+    entryReadAtRef.current = undefined;
+    void call(`/groups/${gid}/read-state`, token).then(
+      (d) => { entryReadAtRef.current = d.last_read_at ?? null; },
+    ).catch(() => { entryReadAtRef.current = null; });
   }, [gid, token]);
   useEffect(() => {
     pendingReads.current.clear();
@@ -302,7 +311,47 @@ export default function Home() {
     readTimer.current = null;
     setShowHighlights(false);
     setShowRoomMenu(false);
+    // Fresh room, fresh scroll state: drop the previous room's messages so
+    // the entry jump below can never compute against stale content.
+    setMessages([]);
+    setUnread(null);
+    setStuck(true);
+    lastMarkedIdRef.current = null;
+    entryJumpDoneRef.current = false;
   }, [gid]);
+  const isNearBottom = () => {
+    const area = messageScroll.current;
+    if (!area) return true;
+    return area.scrollHeight - area.scrollTop - area.clientHeight < 120;
+  };
+  const scrollToBottom = () => {
+    const area = messageScroll.current;
+    if (area) area.scrollTo({ top: area.scrollHeight, behavior: "auto" });
+  };
+  // Mark the room read only once per newest message, and only when the
+  // user is actually at the bottom looking at it. Reading history must
+  // not advance the marker, or "where you left" would have nothing to
+  // jump back to. And nothing may mark before the entry jump has decided:
+  // an entry mark racing the read-state fetch would move the boundary
+  // past the very messages the jump is supposed to land on.
+  const maybeMarkRead = () => {
+    if (!gid || !token) return;
+    if (!entryJumpDoneRef.current) return;
+    const list = messagesRef.current;
+    if (!list.length) return;
+    const last = list[list.length - 1];
+    if (last.id === lastMarkedIdRef.current) return;
+    lastMarkedIdRef.current = last.id;
+    void call(`/groups/${gid}/read`, token, { method: "POST" }).then(() =>
+      setGroups((old) => old.map((group) => group.id === gid ? { ...group, unread_count: 0 } : group)),
+    ).catch(() => {});
+  };
+  const catchUp = () => { setUnread(null); maybeMarkRead(); };
+  const handleScroll = () => {
+    const near = isNearBottom();
+    setStuck((prev) => (prev === near ? prev : near));
+    if (near) catchUp();
+  };
   const refresh = async () => {
     const initial = refreshParams.current;
     if (!initial.gid || !initial.token) return;
@@ -371,10 +420,39 @@ export default function Home() {
     const interval = window.setInterval(() => void refresh(), 2_000);
     return () => window.clearInterval(interval);
   }, [gid, token, search]);
+  // Follow new messages only while stuck at the bottom; when the user is
+  // reading history, new arrivals (poll, WS, run cards) leave the view
+  // exactly where it is. Before the entry jump, don't scroll or mark at
+  // all: the jump owns the initial position.
   useEffect(() => {
-    const area = messageScroll.current;
-    if (area) area.scrollTo({ top: area.scrollHeight, behavior: "smooth" });
-  }, [messages, runs]);
+    if (!stuck) return;
+    if (!entryJumpDoneRef.current) return;
+    scrollToBottom();
+    maybeMarkRead();
+  }, [messages, runs, stuck]);
+  // "Where you left": on first load of a room, jump to the first message
+  // from someone else that arrived after the entry read marker, and leave
+  // a divider above it. No marker (never read) or nothing newer means
+  // start at the bottom, as before.
+  useEffect(() => {
+    if (entryJumpDoneRef.current) return;
+    if (!messages.length || !me) return;
+    if (search) return;
+    if (entryReadAtRef.current === undefined) return;
+    entryJumpDoneRef.current = true;
+    const boundary = entryReadAtRef.current;
+    if (!boundary) { scrollToBottom(); setStuck(true); maybeMarkRead(); return; }
+    const bt = new Date(boundary).getTime();
+    const unreadOthers = messages.filter((m) => m.sender_id !== me.id && new Date(m.created_at).getTime() > bt);
+    if (!unreadOthers.length) { scrollToBottom(); setStuck(true); maybeMarkRead(); return; }
+    const first = unreadOthers[0];
+    setUnread({ firstId: first.id, count: unreadOthers.length });
+    setStuck(false);
+  }, [messages, me, search]);
+  useEffect(() => {
+    if (!unread) return;
+    document.querySelector("[data-unread-divider]")?.scrollIntoView({ behavior: "auto", block: "start" });
+  }, [unread]);
   useEffect(() => {
     if (!gid || !token) return;
     const ws = new WebSocket(
@@ -397,8 +475,9 @@ export default function Home() {
         setMessages((old) =>
           old.some((x) => x.id === v.data.id) ? old : [...old, v.data],
         );
-      if (v.type === "message" && document.visibilityState === "visible")
-        void call(`/groups/${gid}/read`, token, { method: "POST" }).catch(fail);
+      // No read-marking here: marking on arrival would clear "where you
+      // left" for a user reading history. The stuck scroll effect marks
+      // read only once the messages are actually at the bottom in view.
       const mentionedMe = typeof v.data?.content === "string" && me?.display_name && v.data.content.toLowerCase().includes(`@${me.display_name.toLowerCase()}`);
       if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && !isQuietTime(notificationPrefs.current) && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
         new Notification("CommonRoom", { body: "You have a new room message.", tag: `commonroom-${gid}` });
@@ -620,6 +699,9 @@ export default function Home() {
             ? old
             : [...old, sent],
         );
+        // Your own send takes you to the bottom; the stuck effect scrolls
+        // there once the message lands.
+        setStuck(true);
         // Attach each invoked agent's run under this message. If the
         // agent was already running when this message was sent, this
         // message is queued behind the current run, so remember it for
@@ -1013,7 +1095,7 @@ export default function Home() {
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
               <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
             </div>}
-            <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
+            <div ref={messageScroll} onScroll={handleScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
               {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
               {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
@@ -1034,6 +1116,13 @@ export default function Home() {
               )}{" "}
               {messages.map((m) => (
                 <Fragment key={m.id}>
+                {unread && m.id === unread.firstId && (
+                  <div data-unread-divider className="my-3 flex items-center gap-3 text-xs text-[#b9b2ff]">
+                    <span className="h-px flex-1 bg-[#8b7cf6]" />
+                    <span>{unread.count} {language === "zh" ? "条未读消息" : "new messages"}</span>
+                    <span className="h-px flex-1 bg-[#8b7cf6]" />
+                  </div>
+                )}
                 <Message
                   m={m}
                   mine={m.sender_id === me?.id}
@@ -1083,6 +1172,17 @@ export default function Home() {
               {Object.entries(runs)
                 .filter(([, r]) => !r.messageId)
                 .map(([aid, r]) => renderRunCard(aid, r))}
+              {!stuck && (
+                <div className="sticky bottom-4 z-10 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => { scrollToBottom(); setStuck(true); catchUp(); }}
+                    className="rounded-full border border-[#30394b] bg-[#252b3b] px-4 py-2 text-sm text-[#b9b2ff] shadow-2xl"
+                  >
+                    ↓ {language === "zh" ? "最新消息" : "Latest messages"}
+                  </button>
+                </div>
+              )}
             </div>
             {error && (
               <div className="app-error mx-4 rounded-lg p-2 text-sm" role="alert">
