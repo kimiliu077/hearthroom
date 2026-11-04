@@ -21,8 +21,12 @@ test("new user completes the interactive collaboration demo", async ({
     .getByPlaceholder(/Share a thought/)
     .fill("@Planner propose three next steps");
   await page.getByRole("button", { name: "Send" }).click();
+  // Scope to articles: with realtime delivery the message can arrive
+  // via WebSocket before the sender's own POST response clears the
+  // composer, and a page-wide getByText would then also match the
+  // textarea still holding the text (strict-mode violation).
   await expect(
-    page.getByText("@Planner propose three next steps", { exact: true }),
+    page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/I received your request/)).toBeVisible();
   await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();

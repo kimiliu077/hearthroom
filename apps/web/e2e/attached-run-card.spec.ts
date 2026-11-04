@@ -35,7 +35,7 @@ test("run card attaches under its triggering message", async ({ page }) => {
   const composer = page.getByPlaceholder(/Share a thought/);
   await composer.fill("a plain first message");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText("a plain first message", { exact: true })).toBeVisible();
+  await expect(page.locator("article").getByText("a plain first message", { exact: true })).toBeVisible();
   await composer.fill("@Cloudy hello");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const failed = page.locator(".agent-run-card.agent-run-failed");
