@@ -401,14 +401,16 @@ export default function Home() {
           delete n[v.agent_id];
           return n;
         });
+      // A stopped run leaves no card behind: the user asked for it to be
+      // gone, not for a permanent "Stopped" card (unlike Failed, which
+      // keeps its Retry button, and Quiet, which fades after 8s).
       if (v.type === "agent.cancelled")
-        setRuns((x) => ({
-          ...x,
-          [v.agent_id]: {
-            status: "Cancelled",
-            content: x[v.agent_id]?.content || "",
-          },
-        }));
+        setRuns((x) => {
+          if (!x[v.agent_id]) return x;
+          const n = { ...x };
+          delete n[v.agent_id];
+          return n;
+        });
       if (v.type === "agent.error")
         setRuns((x) => ({
           ...x,
@@ -690,8 +692,19 @@ export default function Home() {
       a.name.toLowerCase().includes(m[1].toLowerCase()),
     );
   }, [text, ctx.agents]);
+  // Keyboard selection for the @ dropdown: previously the list was
+  // mouse-only, so pressing Enter with the dropdown open just sent the
+  // half-typed @name. Arrows move the highlight, Enter/Tab pick it,
+  // Escape dismisses it (then Enter sends normally).
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
+  const mentionOpen = mention.length > 0 && !mentionDismissed;
+  const mentionQuery = (text.match(/@([\w-]*)$/) || [])[1];
   function chooseMention(a: Obj) {
     setText((x) => x.replace(/@[\w-]*$/, `@${a.name} `));
+    setMentionDismissed(false);
+    // Keep typing in the composer after a mouse pick too.
+    window.setTimeout(() => composer.current?.focus(), 0);
   }
   if (!token)
     return (
@@ -919,13 +932,12 @@ export default function Home() {
                       method: "DELETE",
                     })
                       .then(() =>
-                        setRuns((current) => ({
-                          ...current,
-                          [aid]: {
-                            status: "Cancelled",
-                            content: current[aid]?.content || "",
-                          },
-                        })),
+                        setRuns((current) => {
+                          if (!current[aid]) return current;
+                          const n = { ...current };
+                          delete n[aid];
+                          return n;
+                        }),
                       )
                       .catch(fail)
                   }
@@ -976,14 +988,16 @@ export default function Home() {
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
               aria-label={t("message.placeholder")}
             >
-              {mention.length > 0 && (
-                <div className="absolute bottom-full left-2 mb-2 w-64 rounded-xl border border-[#30394b] bg-[#171d29] p-1 shadow-2xl">
-                  {mention.map((a: Obj) => (
+              {mentionOpen && (
+                <div className="absolute bottom-full left-2 mb-2 w-64 rounded-xl border border-[#30394b] bg-[#171d29] p-1 shadow-2xl" role="listbox">
+                  {mention.map((a: Obj, i: number) => (
                     <button
                       type="button"
                       key={a.id}
                       onClick={() => chooseMention(a)}
-                      className="block w-full rounded-lg p-2 text-left hover:bg-[#252b3b]"
+                      onMouseEnter={() => setMentionIndex(i)}
+                      aria-selected={i === mentionIndex}
+                      className={`block w-full rounded-lg p-2 text-left ${i === mentionIndex ? "bg-[#252b3b]" : ""} hover:bg-[#252b3b]`}
                     >
                       <b>✦ {a.name}</b>
                       <small className="block text-[#8d99ad]">
@@ -996,12 +1010,39 @@ export default function Home() {
               <textarea
                 ref={composer}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setMentionIndex(0);
+                  setMentionDismissed(false);
+                }}
                 onKeyDown={(e) => {
+                  const composing = e.nativeEvent.isComposing || (e as any).keyCode === 229;
+                  if (mentionOpen && !composing) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setMentionIndex((i) => (i + 1) % mention.length);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setMentionIndex((i) => (i - 1 + mention.length) % mention.length);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setMentionDismissed(true);
+                      return;
+                    }
+                    if (e.key === "Enter" || e.key === "Tab") {
+                      e.preventDefault();
+                      chooseMention(mention[Math.min(mentionIndex, mention.length - 1)]);
+                      return;
+                    }
+                  }
                   // During IME composition (e.g. picking a Chinese
                   // character with Enter), the key is for the IME, not
                   // for sending. isComposing / keyCode 229 cover that.
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e as any).keyCode !== 229) {
+                  if (e.key === "Enter" && !e.shiftKey && !composing) {
                     e.preventDefault();
                     void send(undefined, e.currentTarget.value);
                   }
@@ -1297,6 +1338,19 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
 }
 function RunCard({ name, run, onStop, onRetry }: any) {
   const { language } = useI18n();
+  // Show when the run started and, while it is still generating, how long
+  // it has been running. A stuck run used to look identical to a fresh
+  // one; with elapsed seconds the user can tell at a glance.
+  // Initialised from the prop, not Date.now(): calling an impure
+  // function during render trips the React Compiler lint in CI.
+  // startedAt is always set for real runs, so this is exact, not 0.
+  const [now, setNow] = useState(run.startedAt ?? 0);
+  useEffect(() => {
+    if (run.status !== "Generating") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [run.status]);
+  const elapsedSec = run.startedAt ? Math.max(0, Math.floor((now - run.startedAt) / 1000)) : null;
   const labels: Record<string, string> = language === "zh"
     ? { Generating: "正在思考", Failed: "遇到问题", Cancelled: "已停止", Quiet: "这次先不插话" }
     : { Generating: "Thinking", Failed: "Needs attention", Cancelled: "Stopped", Quiet: "Staying quiet this time" };
@@ -1310,6 +1364,12 @@ function RunCard({ name, run, onStop, onRetry }: any) {
           <span className="agent-run-icon" aria-hidden="true">✦</span>
           <b>{name}</b>
           <span className="agent-run-status">{labels[run.status] || run.status}</span>
+          {run.startedAt && (
+            <span className="text-xs text-[#8d99ad]">
+              {new Date(run.startedAt).toLocaleTimeString()}
+              {run.status === "Generating" && elapsedSec !== null ? ` · ${elapsedSec}s` : ""}
+            </span>
+          )}
         </div>
         {run.status === "Generating" ? (
           <button onClick={onStop} className="agent-run-action agent-run-stop">
@@ -2276,8 +2336,9 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <input
           name="api_key"
           type="password"
-          placeholder={needsKey ? (language === "zh" ? "服务商 API 密钥" : "Provider API key") : (language === "zh" ? "不需要 API 密钥" : "No API key required")}
+          placeholder={needsKey ? (language === "zh" ? "服务商 API 密钥（必填）" : "Provider API key (required)") : (language === "zh" ? "不需要 API 密钥" : "No API key required")}
           disabled={!needsKey}
+          required={needsKey}
           className="field mt-2"
         />
         </>}
