@@ -86,6 +86,12 @@ export default function Home() {
   const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
   const [showNotifications, setShowNotifications] = useState(false);
   const [showRoomMenu, setShowRoomMenu] = useState(false);
+  useEffect(() => {
+    if (!showRoomMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowRoomMenu(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showRoomMenu]);
   const [showHighlights, setShowHighlights] = useState(false);
   const [highlights, setHighlights] = useState<Obj>({ pinned: [], saved: [] });
   const [digest, setDigest] = useState<Obj | null>(null);
@@ -977,7 +983,9 @@ export default function Home() {
                 </button>
                 <div className="relative">
                   <button onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
-                  {showRoomMenu && <div className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                  {showRoomMenu && <>
+                    <button aria-hidden tabIndex={-1} onClick={() => setShowRoomMenu(false)} className="fixed inset-0 z-40 cursor-default" />
+                    <div className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
                     <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
@@ -985,7 +993,7 @@ export default function Home() {
                     <button onClick={() => { setShowRoomMenu(false); void call(`/groups/${gid}/share-links`,token).then(async (links:Obj[]) => { const active=links.filter((link) => !link.revoked); if (!active.length) { setError(language === "zh" ? "没有可撤销的分享链接。" : "There are no active share links."); return; } if (confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) await Promise.all(active.map((link) => call(`/groups/${gid}/share-links/${link.id}`,token,{method:"DELETE"}))); }).catch(fail); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔒 {language === "zh" ? "撤销分享链接" : "Revoke share links"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
-                  </div>}
+                    </div></>}
                 </div>
               </div>
             </header>
@@ -996,11 +1004,11 @@ export default function Home() {
               <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
             </div>}
             <div ref={messageScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
-              {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap">{summary}</p></div>}
+              {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
               {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
-              {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap">{quietSummary}</p></div>}
+              {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
               {quietSummaryLoading && <div className="insight-card insight-card-warm mb-4 p-3 text-sm" role="status"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b></div><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在整理…" : "Reducing noise…"}</p></div>}
-              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 text-[var(--text-soft)]">• {h.content}</p>)}</div>}
+              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 break-words text-[var(--text-soft)]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -1372,7 +1380,7 @@ function Welcome({ onDemo, onCreate }: any) {
   );
 }
 function HighlightList({ title, items, empty, onChoose }: any) {
-  return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(item.created_at).toLocaleString()}</small></button>)}</section>;
+  return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2 break-words">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(item.created_at).toLocaleString()}</small></button>)}</section>;
 }
 function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { language, t } = useI18n();
