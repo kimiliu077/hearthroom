@@ -1382,7 +1382,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
       ? (language === "zh" ? "预计 20–60 秒" : "est. 20–60s")
       : (language === "zh" ? "预计数秒到十几秒" : "est. seconds");
     return (
-      <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full bg-[#191f2c] px-3 py-2 text-xs" role="status" aria-live="polite">
+      <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs" role="status" aria-live="polite">
         <span className="flex items-end gap-1" aria-hidden="true">
           <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" />
           <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" style={{ animationDelay: "150ms" }} />

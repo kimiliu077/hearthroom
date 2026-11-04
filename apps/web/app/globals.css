@@ -319,6 +319,16 @@ select:focus-visible {
   border-color: #cddfcd;
   background: #f1f7ef;
 }
+/* The compact thinking pill must keep its dark background: Tailwind
+   v4 utilities live in a cascade layer, so the plain .agent-run-card
+   rules above would otherwise override the pill's bg utility (the
+   pill rendered white in CI despite carrying bg-[#191f2c]). A
+   two-class unlayered rule wins on specificity instead. */
+.agent-run-card.agent-run-generating {
+  border-color: #2a3348;
+  background: #191f2c;
+  color: #e8ecf3;
+}
 .agent-run-quiet {
   border-style: dashed;
   background: #fafbf8;
