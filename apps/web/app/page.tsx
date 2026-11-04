@@ -401,14 +401,16 @@ export default function Home() {
           delete n[v.agent_id];
           return n;
         });
+      // A stopped run leaves no card behind: the user asked for it to be
+      // gone, not for a permanent "Stopped" card (unlike Failed, which
+      // keeps its Retry button, and Quiet, which fades after 8s).
       if (v.type === "agent.cancelled")
-        setRuns((x) => ({
-          ...x,
-          [v.agent_id]: {
-            status: "Cancelled",
-            content: x[v.agent_id]?.content || "",
-          },
-        }));
+        setRuns((x) => {
+          if (!x[v.agent_id]) return x;
+          const n = { ...x };
+          delete n[v.agent_id];
+          return n;
+        });
       if (v.type === "agent.error")
         setRuns((x) => ({
           ...x,
@@ -930,13 +932,12 @@ export default function Home() {
                       method: "DELETE",
                     })
                       .then(() =>
-                        setRuns((current) => ({
-                          ...current,
-                          [aid]: {
-                            status: "Cancelled",
-                            content: current[aid]?.content || "",
-                          },
-                        })),
+                        setRuns((current) => {
+                          if (!current[aid]) return current;
+                          const n = { ...current };
+                          delete n[aid];
+                          return n;
+                        }),
                       )
                       .catch(fail)
                   }
@@ -1340,7 +1341,10 @@ function RunCard({ name, run, onStop, onRetry }: any) {
   // Show when the run started and, while it is still generating, how long
   // it has been running. A stuck run used to look identical to a fresh
   // one; with elapsed seconds the user can tell at a glance.
-  const [now, setNow] = useState(Date.now());
+  // Initialised from the prop, not Date.now(): calling an impure
+  // function during render trips the React Compiler lint in CI.
+  // startedAt is always set for real runs, so this is exact, not 0.
+  const [now, setNow] = useState(run.startedAt ?? 0);
   useEffect(() => {
     if (run.status !== "Generating") return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -2332,8 +2336,9 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         <input
           name="api_key"
           type="password"
-          placeholder={needsKey ? (language === "zh" ? "服务商 API 密钥" : "Provider API key") : (language === "zh" ? "不需要 API 密钥" : "No API key required")}
+          placeholder={needsKey ? (language === "zh" ? "服务商 API 密钥（必填）" : "Provider API key (required)") : (language === "zh" ? "不需要 API 密钥" : "No API key required")}
           disabled={!needsKey}
+          required={needsKey}
           className="field mt-2"
         />
         </>}
