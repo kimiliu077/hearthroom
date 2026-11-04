@@ -1,5 +1,5 @@
 "use client";
-import { createContext, FormEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, FormEvent, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 // Keep the development cookie host aligned with the host used in the browser.
 // `localhost` and `127.0.0.1` are different cookie hosts, so mixing them makes
@@ -95,7 +95,7 @@ export default function Home() {
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
   const [runs, setRuns] = useState<
-    Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string }>
+    Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
@@ -108,6 +108,15 @@ export default function Home() {
   const voiceRecognition = useRef<any>(null);
   const notificationPrefs = useRef<Obj>({});
   const pendingReads = useRef<Set<string>>(new Set());
+  // Latest messages/runs for the WebSocket handlers, which otherwise see
+  // stale closures, and the queue of @ messages that arrived while their
+  // agent was already running (their runs start later, so the handler
+  // cannot just take the latest human message for them).
+  const messagesRef = useRef<Obj[]>([]);
+  const runsRef = useRef<typeof runs>({});
+  const pendingMentionsRef = useRef<Record<string, string[]>>({});
+  messagesRef.current = messages;
+  runsRef.current = runs;
   const readTimer = useRef<number | null>(null);
   const refreshInFlight = useRef(false);
   const refreshQueued = useRef(false);
@@ -340,7 +349,17 @@ export default function Home() {
     const ws = new WebSocket(
       `${API.replace("http", "ws")}/ws/groups/${gid}`,
     );
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth" }));
+    ws.onopen = () =>
+      // The backend's first-frame auth takes the token field only for
+      // type "auth", and falls back to the cr_session cookie otherwise.
+      // This app authenticates with cookies (token state is literally
+      // "cookie"), so sending {type:"auth"} with no token always failed
+      // auth with 401 and silently killed realtime: no agent.started /
+      // agent.error ever reached the client, which is why failures only
+      // ever surfaced via the 180s frontend timeout. Send a non-auth
+      // first frame for cookie sessions so the backend uses the cookie;
+      // keep the token frame for the (currently unused) JWT case.
+      ws.send(JSON.stringify(token === "cookie" ? { type: "hello" } : { type: "auth", token }));
     ws.onmessage = (e) => {
       const v = JSON.parse(e.data);
       if (v.type === "message")
@@ -356,7 +375,23 @@ export default function Home() {
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
       if (v.type === "message.deleted")
         setMessages((old) => old.filter((x) => x.id !== v.id));
-      if (v.type === "agent.started")
+      if (v.type === "agent.started") {
+        // Attach this run under the message it is replying to, so the
+        // pill sits under that message instead of above the composer.
+        // A run that already knows its message (fresh @ send, set when
+        // its POST returned) keeps it; a queued run takes its own @
+        // message from the pending queue; a proactive run takes the
+        // latest human message, which is what triggered it.
+        const prev = runsRef.current[v.agent_id];
+        let messageId = prev?.messageId;
+        if (!messageId) {
+          const queued = pendingMentionsRef.current[v.agent_id];
+          if (queued?.length) messageId = queued.shift();
+          else {
+            const humans = messagesRef.current.filter((m: Obj) => m.sender_type === "human");
+            messageId = humans.length ? humans[humans.length - 1].id : undefined;
+          }
+        }
         setRuns((x) => ({
           ...x,
           [v.agent_id]: {
@@ -364,8 +399,10 @@ export default function Home() {
             content: x[v.agent_id]?.content || "",
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || x[v.agent_id]?.trigger,
+            messageId: messageId || x[v.agent_id]?.messageId,
           },
         }));
+      }
       if (v.type === "agent.chunk")
         setRuns((x) => ({
           ...x,
@@ -374,6 +411,7 @@ export default function Home() {
             content: v.content,
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || x[v.agent_id]?.trigger,
+            messageId: x[v.agent_id]?.messageId,
           },
         }));
       if (v.type === "agent.noop") {
@@ -384,6 +422,7 @@ export default function Home() {
             content: "",
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || "proactive",
+            messageId: x[v.agent_id]?.messageId,
           },
         }));
         window.setTimeout(() =>
@@ -414,7 +453,7 @@ export default function Home() {
       if (v.type === "agent.error")
         setRuns((x) => ({
           ...x,
-          [v.agent_id]: { status: "Failed", content: "", error: v.error },
+          [v.agent_id]: { status: "Failed", content: "", error: v.error, messageId: x[v.agent_id]?.messageId },
         }));
     };
     ws.onerror = () =>
@@ -495,18 +534,25 @@ export default function Home() {
         if (invoked.length) {
           setRuns((current) => ({
             ...current,
+            // Do not overwrite a run that is already Generating for
+            // this agent: a second @ while it runs is queued behind
+            // the current run, and resetting startedAt here would move
+            // the pill (and its elapsed time) to the queued message
+            // while the first run is still going.
             ...Object.fromEntries(
-              invoked.map((agent: Obj) => [
-                agent.id,
-                {
-                  status: "Generating",
-                  content:
-                    agent.provider === "ollama"
-                      ? "Running locally on CPU — this can take 20–60 seconds."
-                      : "Waiting for the provider…",
-                  startedAt,
-                },
-              ]),
+              invoked
+                .filter((agent: Obj) => current[agent.id]?.status !== "Generating")
+                .map((agent: Obj) => [
+                  agent.id,
+                  {
+                    status: "Generating",
+                    content:
+                      agent.provider === "ollama"
+                        ? "Running locally on CPU — this can take 20–60 seconds."
+                        : "Waiting for the provider…",
+                    startedAt,
+                  },
+                ]),
             ),
           }));
           // The server now caps every generation at 180s, but a dead
@@ -543,6 +589,24 @@ export default function Home() {
             ? old
             : [...old, sent],
         );
+        // Attach each invoked agent's run under this message. If the
+        // agent was already running when this message was sent, this
+        // message is queued behind the current run, so remember it for
+        // the agent.started handler instead of overwriting the current
+        // run's attachment.
+        for (const agent of invoked) {
+          const existing = runsRef.current[agent.id];
+          if (existing?.status === "Generating" && existing.startedAt !== startedAt) {
+            const queue = pendingMentionsRef.current[agent.id] || [];
+            queue.push(sent.id);
+            pendingMentionsRef.current[agent.id] = queue;
+          } else if (existing) {
+            setRuns((current) => ({
+              ...current,
+              [agent.id]: { ...current[agent.id], messageId: sent.id },
+            }));
+          }
+        }
       }
       // Only clear what this send owned: an earlier send completing
       // must not wipe a next message the user typed while it was in
@@ -735,6 +799,37 @@ export default function Home() {
       />
       </LanguageContext.Provider>
     );
+  // One run card, shared by the attached (under its message) and
+  // unattached (end of list, while its POST is still in flight)
+  // renderings below.
+  const renderRunCard = (aid: string, r: any) => (
+    <RunCard
+      key={aid}
+      name={ctx.agents?.find((a: Obj) => a.id === aid)?.name || "Agent"}
+      provider={ctx.agents?.find((a: Obj) => a.id === aid)?.provider}
+      run={r}
+      onStop={() =>
+        call(`/groups/${gid}/generations/${aid}`, token, {
+          method: "DELETE",
+        })
+          .then(() =>
+            setRuns((current) => {
+              if (!current[aid]) return current;
+              const n = { ...current };
+              delete n[aid];
+              return n;
+            }),
+          )
+          .catch(fail)
+      }
+      onRetry={() =>
+        send(
+          undefined,
+          `@${ctx.agents?.find((a: Obj) => a.id === aid)?.name} Please retry the last request.`,
+        )
+      }
+    />
+  );
   return (
     <LanguageContext.Provider value={i18n}>
     <main
@@ -891,8 +986,8 @@ export default function Home() {
                 />
               )}{" "}
               {messages.map((m) => (
+                <Fragment key={m.id}>
                 <Message
-                  key={m.id}
                   m={m}
                   mine={m.sender_id === me?.id}
                   readByOther={!!readReceipts[m.id]}
@@ -933,37 +1028,14 @@ export default function Home() {
                   onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); }}
                   onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); await navigator.clipboard?.writeText(`${API}${result.url}`); }}
                 />
+                {Object.entries(runs)
+                  .filter(([, r]) => r.messageId === m.id)
+                  .map(([aid, r]) => renderRunCard(aid, r))}
+                </Fragment>
               ))}
-              {Object.entries(runs).map(([aid, r]) => (
-                <RunCard
-                  key={aid}
-                  name={
-                    ctx.agents?.find((a: Obj) => a.id === aid)?.name || "Agent"
-                  }
-                  provider={ctx.agents?.find((a: Obj) => a.id === aid)?.provider}
-                  run={r}
-                  onStop={() =>
-                    call(`/groups/${gid}/generations/${aid}`, token, {
-                      method: "DELETE",
-                    })
-                      .then(() =>
-                        setRuns((current) => {
-                          if (!current[aid]) return current;
-                          const n = { ...current };
-                          delete n[aid];
-                          return n;
-                        }),
-                      )
-                      .catch(fail)
-                  }
-                  onRetry={() =>
-                    send(
-                      undefined,
-                      `@${ctx.agents?.find((a: Obj) => a.id === aid)?.name} Please retry the last request.`,
-                    )
-                  }
-                />
-              ))}
+              {Object.entries(runs)
+                .filter(([, r]) => !r.messageId)
+                .map(([aid, r]) => renderRunCard(aid, r))}
             </div>
             {error && (
               <div className="app-error mx-4 rounded-lg p-2 text-sm" role="alert">
@@ -1384,13 +1456,13 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     return (
       <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs" role="status" aria-live="polite">
         <span className="flex items-end gap-1" aria-hidden="true">
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" style={{ animationDelay: "150ms" }} />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#8d99ad]" style={{ animationDelay: "300ms" }} />
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" />
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "150ms" }} />
+          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "300ms" }} />
         </span>
         <span>✦ {name} {labels[run.status] || run.status}</span>
-        {elapsedSec !== null && <span className="text-[#8d99ad]">{elapsedSec}s</span>}
-        <span className="text-[#8d99ad]">· {eta}</span>
+        {elapsedSec !== null && <span className="text-[#5a6b5e]">{elapsedSec}s</span>}
+        <span className="text-[#5a6b5e]">· {eta}</span>
         <button onClick={onStop} className="agent-run-action agent-run-stop">
           {language === "zh" ? "停止" : "Stop"}
         </button>

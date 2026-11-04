@@ -319,15 +319,23 @@ select:focus-visible {
   border-color: #cddfcd;
   background: #f1f7ef;
 }
-/* The compact thinking pill must keep its dark background: Tailwind
-   v4 utilities live in a cascade layer, so the plain .agent-run-card
-   rules above would otherwise override the pill's bg utility (the
-   pill rendered white in CI despite carrying bg-[#191f2c]). A
-   two-class unlayered rule wins on specificity instead. */
+/* The compact thinking pill follows the same light card palette as the
+   rest of the UI (light sage background, dark text), not a dark chip:
+   the dark version clashed with the light theme. A two-class unlayered
+   rule is used on purpose: Tailwind v4 utilities live in a cascade
+   layer, so the plain .agent-run-card rules would otherwise override
+   the pill's bg utility (the pill rendered white in CI despite
+   carrying bg-[#191f2c]). */
 .agent-run-card.agent-run-generating {
-  border-color: #2a3348;
-  background: #191f2c;
-  color: #e8ecf3;
+  border-color: #cddfcd;
+  background: #f1f7ef;
+  color: #1d2822;
+  box-shadow: 0 8px 24px rgba(56, 72, 60, 0.07);
+}
+/* Stop inside the pill is a quiet action, not a danger action: sage
+   like the rest of the UI instead of the red .agent-run-stop color. */
+.agent-run-card.agent-run-generating .agent-run-stop {
+  color: #466e4e;
 }
 .agent-run-quiet {
   border-style: dashed;
