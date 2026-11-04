@@ -601,10 +601,18 @@ export default function Home() {
             queue.push(sent.id);
             pendingMentionsRef.current[agent.id] = queue;
           } else if (existing) {
-            setRuns((current) => ({
-              ...current,
-              [agent.id]: { ...current[agent.id], messageId: sent.id },
-            }));
+            setRuns((current) => {
+              // Do not resurrect a run that died between reading the
+              // ref and applying this update (e.g. a fast generation
+              // whose agent.stopped was processed in between): spreading
+              // an undefined entry would create a status-less run and
+              // crash RunCard on run.status.toLowerCase().
+              if (!current[agent.id]) return current;
+              return {
+                ...current,
+                [agent.id]: { ...current[agent.id], messageId: sent.id },
+              };
+            });
           }
         }
       }
@@ -1470,7 +1478,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     );
   }
   return (
-    <div className={`agent-run-card agent-run-${run.status.toLowerCase()} mb-5 ml-12 p-3`} role="status" aria-live="polite">
+    <div className={`agent-run-card agent-run-${(run.status || "").toLowerCase()} mb-5 ml-12 p-3`} role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="agent-run-icon" aria-hidden="true">✦</span>
