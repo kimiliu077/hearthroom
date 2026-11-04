@@ -471,6 +471,12 @@ export default function Home() {
     e?.preventDefault();
     let content = (override ?? composer.current?.value ?? text).trim();
     if (!content || !gid) return;
+    // What the user actually typed, before the reply quote is prepended
+    // below. The clear guard must compare against this, not the final
+    // content: for a reply the final content carries the quote prefix,
+    // so comparing against it would never clear the composer and the
+    // typed reply would linger and confuse later lookups.
+    const typed = content;
     if (reply)
       content = `> Replying to ${nameOf(reply)}: ${reply.content.slice(0, 160)}\n\n${content}`;
     setBusy(true);
@@ -543,7 +549,7 @@ export default function Home() {
       // flight (that is how a message sent while the agent was thinking
       // got swallowed: the first send's setText("") erased it, and the
       // second click then sent an empty composer).
-      setText((current) => (current.trim() === content ? "" : current));
+      setText((current) => (current.trim() === typed ? "" : current));
       setReply((current) => (current?.id === reply?.id ? null : current));
       setAttachment((current) => (current?.id === attachment?.id ? null : current));
     } catch (e) {
@@ -552,7 +558,7 @@ export default function Home() {
         try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
         pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
-        setText((current) => (current.trim() === content ? "" : current));
+        setText((current) => (current.trim() === typed ? "" : current));
         setReply((current) => (current?.id === reply?.id ? null : current));
         setError(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.");
       } else fail(e);
