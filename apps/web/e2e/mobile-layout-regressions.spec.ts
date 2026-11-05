@@ -10,7 +10,7 @@ async function register(page: any, name: string) {
   await page.getByRole("button", { name: "Create account" }).click();
   // CI runners occasionally take >15s for register (argon2 + cold runner):
   // both PR #19 CI runs each lost exactly one test here, on different tests.
-  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
 }
 
 async function createRoom(page: any, name: string) {

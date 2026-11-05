@@ -57,7 +57,7 @@ test("admin page is denied to a normal signed-in user", async ({ page }) => {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.goto("/admin");
   await expect(page.getByText("Administrator access is required.", { exact: true })).toBeVisible();
 });

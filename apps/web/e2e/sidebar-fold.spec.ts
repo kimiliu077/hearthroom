@@ -8,7 +8,7 @@ test("sidebar folds and expands with the chevron", async ({ page }) => {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
@@ -26,7 +26,7 @@ test("right side panel folds and reopens with Room info", async ({ page }) => {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator(".context nav")).toBeVisible();
 

@@ -8,7 +8,7 @@ test("a key-needing provider cannot be created without an API key", async ({ pag
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.getByRole("button", { name: "Create empty room" }).click();
   await page.getByPlaceholder("Room name").fill("Key Room");
   await page.getByRole("button", { name: "Create", exact: true }).click();
