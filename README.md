@@ -5,10 +5,6 @@
 CommonRoom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
 
 <p align="center">
-  <img src="docs/assets/commonroom-demo.png" alt="CommonRoom demo room with Planner and Critic agents" width="100%">
-</p>
-
-<p align="center">
   <a href="https://commonroomai.duckdns.org"><strong>Open the live app</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-does">What it does</a> ·
@@ -16,11 +12,7 @@ CommonRoom is a warm, human-first space where friends and family can talk, make 
   <a href="#verification">Verification</a>
 </p>
 
-<video src="docs/assets/commonroom-demo.webm" controls muted loop playsinline width="100%"></video>
-
-_A real browser recording of the interactive demo: create a room, invoke Planner, and turn the discussion into durable context._
-
-[Open the demo video directly](docs/assets/commonroom-demo.webm)
+The fastest way to see it is the live app or the local demo room (see Try the demo below).
 
 ## Why CommonRoom
 
@@ -43,14 +35,16 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
 - **Private chats and sharing** — message a family member privately, or attach a photo/file to a room message.
 - **Familiar message controls** — owners can pin important messages; everyone can save messages, forward them within the room, preview images, and inspect edit history.
-- **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background.
+- **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background. Re-entering a room jumps to the first unread message with a divider, and a Latest messages button appears while reading history so new messages never yank you away.
+- **Frictionless room creation** — new rooms open an in-page dialog instead of a browser prompt, so creating a room works the same for people and automation.
+- **Visible sharing** — sharing a message shows the link under the message with a copy button (and a clear error if creation fails), and forwarded messages credit the original author.
 - **In-app notification center** — see mentions and replies in one place, jump back to the right room, and mark notifications read without relying on browser permissions.
 - **Family-friendly roles and read receipts** — owners can designate caregivers, while message senders see a simple sent/seen indicator without exposing exact reading times.
 - **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
 - **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
 - **Comfortable voice playback** — play voice notes inline, change playback speed from 1× to 2×, or download the original audio.
 - **Conversation noise reduction** — ask the room helper to compress the latest discussion into up to four useful bullets; it is user-triggered and bounded by the existing AI quota.
-- **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker.
+- **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker. The app is installable from the browser with home-screen icons.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
 - **Private local inference by default** — Qwen 3 through Ollama is the zero-configuration default, with optional OpenAI, Gemini, Claude, and OpenAI-compatible adapters.
@@ -65,13 +59,9 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 - **Data lifecycle controls** — room owners can choose 30/90/365-day message retention, users can export or delete their account, and room owners can delete a room.
 - **Production upload and backup safety** — uploads are forced-download and malware-scanned before acceptance; database dumps are restore-tested, upload archives are integrity-checked, and both are signed and encrypted before plaintext is removed.
 
-<p align="center">
-  <img src="docs/assets/commonroom-decisions.png" alt="CommonRoom decisions panel showing a proposed decision and approval action" width="100%">
-</p>
-
 ## Try the demo
 
-The public alpha is available at **[commonroomai.duckdns.org](https://commonroomai.duckdns.org)**. Create an account, start an empty room or the interactive demo, and add the self-hosted Ollama helper without supplying an API key.
+The public alpha is available at **[commonroomai.duckdns.org](https://commonroomai.duckdns.org)**. Production registration is invitation-only, so join with an invite there; to try it without an invite, run it locally (see Quick start) and register freely.
 
 The fastest path is deliberately no-cost:
 
@@ -81,7 +71,7 @@ The fastest path is deliberately no-cost:
 4. Send `@Planner propose three next steps`.
 5. Open **Remember**, **Plans**, **Next**, or **Vote** in the room panel.
 
-The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item. The web app also includes a mobile-friendly PWA manifest for adding the room to a phone home screen.
+The demo creates a ready-to-use room with Planner and Critic, an intentional shared memory, a proposed decision, and an action item. Planner and Critic run on the self-hosted Ollama default with no API key needed. The web app also includes a mobile-friendly PWA manifest for adding the room to a phone home screen.
 
 Voice recording requires a secure browser context (HTTPS or localhost) and microphone permission. When supported, transcription uses the browser's speech-recognition implementation; otherwise the audio note is still sent without a transcript. Offline queued messages are stored in the current browser profile and should not be used on shared devices.
 
@@ -106,7 +96,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), register, and choose **Try interactive demo**. API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
+Open [http://localhost:3000](http://localhost:3000), register, and choose **Try a shared plan**. API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 For PostgreSQL:
 
@@ -131,7 +121,7 @@ Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypte
 
 The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
 
-The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass backend, frontend, migration, container, browser, dependency, vulnerability, and secret checks before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
+The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass the backend, frontend, and security checks (including migration, container, and browser E2E steps) before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
 
 ## Architecture
 
