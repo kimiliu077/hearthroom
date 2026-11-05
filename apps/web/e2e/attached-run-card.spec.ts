@@ -15,8 +15,9 @@ test("run card attaches under its triggering message", async ({ page }) => {
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Attach Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Attach Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "Add helper" }).click();
   // A Failed card is used because it persists (a Generating pill with a
   // mock agent would vanish in milliseconds): an Ollama agent with no

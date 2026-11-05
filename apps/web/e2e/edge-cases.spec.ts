@@ -35,8 +35,9 @@ test("registration errors and login survive a page reload", async ({ page }) => 
 
 test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh", async ({ page }) => {
   await register(page);
-  page.once("dialog", (dialog) => dialog.accept("Edge Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Edge Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator("header").getByText("Edge Room")).toBeVisible();
 
   const composer = page.getByPlaceholder(/Share a thought/);

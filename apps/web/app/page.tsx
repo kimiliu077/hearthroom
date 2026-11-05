@@ -141,6 +141,8 @@ export default function Home() {
     Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string }>
   >({});
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
+  const [createRoomOpen, setCreateRoomOpen] = useState(false);
+  const [createRoomName, setCreateRoomName] = useState("");
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
   const [attachment, setAttachment] = useState<Obj | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -842,9 +844,13 @@ export default function Home() {
     } catch (e) { fail(e); }
   }
   function stopVoice() { recorder.current?.stop(); recorder.current=null; setRecording(false); }
-  async function createGroup(name?: string) {
-    const value = name || prompt(language === "zh" ? "房间名称" : "Room name");
-    if (!value) return;
+  async function createGroup(name?: string): Promise<boolean> {
+    // No native prompt(): an automated browser dismisses it before any name
+    // can be typed, which made room creation untestable. A bare call opens
+    // the in-page dialog instead; the dialog submits with an explicit name.
+    if (name === undefined) { setCreateRoomName(""); setCreateRoomOpen(true); return false; }
+    const value = name.trim();
+    if (!value) return false;
     try {
       const g = await call("/groups", token, {
         method: "POST",
@@ -852,8 +858,10 @@ export default function Home() {
       });
       await loadGroups();
       setGid(g.id);
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     }
   }
   async function bootstrap() {
@@ -1358,6 +1366,21 @@ export default function Home() {
       )}{" "}
       {directTarget && (
         <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} />
+      )}
+      {createRoomOpen && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
+          <form
+            className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
+            onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) return; if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); } }}
+          >
+            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)}>×</button></div>
+            <input autoFocus value={createRoomName} onChange={(e) => setCreateRoomName(e.target.value)} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" onClick={() => setCreateRoomOpen(false)}>{language === "zh" ? "取消" : "Cancel"}</button>
+              <button type="submit" className="small-primary">{language === "zh" ? "创建" : "Create"}</button>
+            </div>
+          </form>
+        </div>
       )}
     </main>
     </LanguageContext.Provider>

@@ -19,8 +19,9 @@ test("message typed while a send is in flight is not swallowed", async ({ page }
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Race Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Race Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
 
   const composer = page.getByPlaceholder(/Share a thought/);
   const sendBtn = page.getByRole("button", { name: "Send", exact: true });

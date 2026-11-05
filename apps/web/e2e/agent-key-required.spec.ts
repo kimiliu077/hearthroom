@@ -9,8 +9,9 @@ test("a key-needing provider cannot be created without an API key", async ({ pag
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Key Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Key Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "Add helper" }).click();
   await page.getByPlaceholder("Name, e.g. Planner").fill("KeylessGemini");
   await page.getByRole("button", { name: /Advanced settings/ }).click();

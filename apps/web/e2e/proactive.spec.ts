@@ -12,8 +12,9 @@ async function register(page: Page) {
 }
 
 async function createRoomAndHelper(page: Page) {
-  page.once("dialog", (dialog) => dialog.accept("Proactive Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Proactive Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();
   await page.route("**/agents/new", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
