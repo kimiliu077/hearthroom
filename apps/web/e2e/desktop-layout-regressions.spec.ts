@@ -81,3 +81,39 @@ test("helper strip hides in landscape phones so messages stay visible", async ({
   await expect(page.locator(".agent-strip")).toBeHidden();
   await expect(page.getByPlaceholder(/Share a thought/)).toBeVisible();
 });
+
+test("brand row fits the sidebar and collapse is clickable at its center at 1440px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await register(page, "Brand Tester");
+  await createRoom(page, "Brand Room");
+  await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
+  const collapse = page.locator("aside").getByRole("button", { name: "Collapse sidebar" });
+  const box = await collapse.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(250);
+  // Clicking the button's center must actually collapse (previously the
+  // center was covered by the room header and only a ~39px strip worked).
+  await collapse.click({ timeout: 10000 });
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeHidden();
+});
+
+test("header height does not jump by more than one row across the 1208px drawer threshold", async ({ page }) => {
+  await page.setViewportSize({ width: 1207, height: 844 });
+  await register(page, "Threshold Tester");
+  await createRoom(page, "Threshold Room");
+  await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
+  const headerH = async () => page.locator("header.room-header").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  const drawerPos = async () => page.locator(".context").evaluate((el) => getComputedStyle(el).position);
+  const h1207 = await headerH();
+  expect(await drawerPos()).toBe("fixed");
+  await page.setViewportSize({ width: 1208, height: 844 });
+  await page.waitForTimeout(300);
+  const h1208 = await headerH();
+  console.log(`threshold check: h1207=${h1207} h1208=${h1208}`);
+  expect(await drawerPos()).not.toBe("fixed");
+  // The boundary is font-sensitive: CI fonts render the action row wider,
+  // so the header can step by one row (42px) across it there. Allow one
+  // row, but no multi-row blowup.
+  expect(Math.abs(h1208 - h1207)).toBeLessThanOrEqual(45);
+  expect(h1208).toBeLessThanOrEqual(165);
+});

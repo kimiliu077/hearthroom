@@ -186,7 +186,7 @@ test("suggestion tray toggles from its own button and mobile search filters at 3
   await page.waitForResponse((r) => r.url().includes("/suggestions"));
   const chip = page.getByRole("button", { name: /Summarize this room/ });
   await expect(chip).toHaveCount(0);
-  const toggle = page.getByRole("button", { name: "Quick suggestions" });
+  const toggle = page.getByRole("button", { name: "Quick suggestions", exact: true });
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(chip).toBeVisible();
@@ -293,4 +293,55 @@ test("saved long unbroken string wraps inside the highlights panel", async ({ pa
   });
   expect(overflow).not.toBeNull();
   expect(overflow!.scrollWidth).toBeLessThanOrEqual(overflow!.clientWidth + 1);
+});
+
+test("message action row wraps so the more-actions button stays visible at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await register(page, "Actions Tester");
+  await createRoom(page, "Actions Room");
+  await page.getByPlaceholder(/Share a thought/).fill("actions probe message");
+  await page.getByRole("button", { name: "Send" }).click();
+  const article = page.locator("article").filter({ hasText: "actions probe message" }).first();
+  await expect(article).toBeVisible();
+  const more = article.getByRole("button", { name: "More actions" });
+  await expect(more).toBeVisible();
+  const box = await more.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+});
+
+test("tray toggle pins the tray until closed at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Pin Tester");
+  await createRoom(page, "Pin Room");
+  await page.waitForResponse((r) => r.url().includes("/suggestions"));
+  const chip = page.getByRole("button", { name: /Summarize this room/ });
+  await expect(chip).toHaveCount(0);
+  // Exact name: the tray's × button is named "Hide quick suggestions",
+  // which substring-matches "Quick suggestions" while the tray is open.
+  const toggle = page.getByRole("button", { name: "Quick suggestions", exact: true });
+  await toggle.click();
+  await expect(chip).toBeVisible();
+  // Moving the mouse away must NOT close a pinned tray.
+  await page.mouse.move(10, 10);
+  await expect(chip).toBeVisible();
+  // Clicking the toggle again unpins and closes it.
+  await toggle.click();
+  await expect(chip).toHaveCount(0);
+});
+
+test("drawer tab strip signals overflow at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await register(page, "TabStrip Tester");
+  await createRoom(page, "TabStrip Room");
+  await page.getByRole("button", { name: "Room info" }).click();
+  const strip = page.locator(".context .tab-strip");
+  await expect(strip).toBeVisible();
+  const mask = await strip.evaluate((el) => getComputedStyle(el).maskImage);
+  expect(mask).not.toBe("none");
+  // The last tab is reachable by scrolling the strip, and the collapse
+  // button stays visible throughout.
+  await page.locator(".context").getByRole("button", { name: "Events" }).click();
+  await expect(page.getByPlaceholder("Event name")).toBeVisible();
+  await expect(page.locator(".context").getByRole("button", { name: "Collapse side panel" })).toBeVisible();
 });
