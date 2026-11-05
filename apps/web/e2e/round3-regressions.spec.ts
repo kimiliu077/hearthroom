@@ -99,6 +99,32 @@ test("a reply shows the original once, with a clamped quote", async ({ page }) =
   expect(box!.height).toBeLessThanOrEqual(60);
 });
 
+test("a reply to a multi-paragraph message shows the original once", async ({ page }) => {
+  test.setTimeout(180_000);
+  await register(page, "MultiPara Tester");
+  await createRoom(page, "MultiPara Room");
+  // The blank line between paragraphs sits inside the first 160 chars, so
+  // the baked "> Replying to …" quote contains a blank line of its own.
+  // A non-greedy strip used to stop at that inner blank line and leave
+  // the rest of the quote rendered in the body (seen live 2026-11-05).
+  const original = "PARA-A-" + "a".repeat(70) + "\n\n" + "PARA-B-" + "b".repeat(70) + "\n\n" + "PARA-C-" + "c".repeat(70);
+  await sendMessage(page, original);
+  const source = page.locator("article[data-message-id]").filter({ hasText: "PARA-A-" }).first();
+  await source.hover();
+  await source.getByRole("button", { name: "Reply" }).click();
+  await sendMessage(page, "my multi-para reply");
+  const reply = page.locator("article[data-message-id]").filter({ hasText: "my multi-para reply" }).first();
+  await expect(reply).toBeVisible();
+  await expect(reply).not.toContainText("> Replying to");
+  const text = (await reply.textContent()) || "";
+  expect(text.split("PARA-B-").length - 1).toBe(1);
+  expect(text.split("PARA-C-").length - 1).toBe(1);
+  const quote = reply.locator("div.border-l-2");
+  const box = await quote.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeLessThanOrEqual(60);
+});
+
 test("live arrivals while reading history get an unread divider without yanking", async ({ browser }) => {
   test.setTimeout(300_000);
   const ctxA = await browser.newContext();

@@ -1628,13 +1628,32 @@ function Welcome({ onDemo, onCreate }: any) {
 function HighlightList({ title, items, empty, onChoose }: any) {
   return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2 break-words">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(item.created_at).toLocaleString()}</small></button>)}</section>;
 }
+// Strip the baked "> Replying to …" quote from a reply's stored content so
+// the original is shown once (in the ↪ block). The baked prefix is
+// "> Replying to {name}: {first 160 chars of the original}\n\n". A regex
+// cannot find its end reliably: the quoted 160 chars can themselves
+// contain a blank line (multi-paragraph original), and a non-greedy match
+// then stops early and leaves the rest of the quote in the body (seen live
+// 2026-11-05: replying to a multi-paragraph message re-rendered the quoted
+// paragraph in the body). Reconstruct the exact prefix from the reply
+// target instead; fall back to the regex for replies baked before the
+// original was edited.
+function stripBakedQuote(content: string, replyToContent?: string) {
+  const head = content.match(/^> Replying to [^\n]*?: /);
+  const quoted = (replyToContent || "").slice(0, 160);
+  if (head && quoted) {
+    const rest = content.slice(head[0].length);
+    if (rest.startsWith(quoted + "\n\n")) return rest.slice(quoted.length + 2);
+  }
+  return content.replace(/^> Replying to [\s\S]*?\n\n/, "");
+}
 function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
   // while the ↪ block renders the same original again. Display the body
   // without the baked prefix so the original is shown once; the stored
   // content (agents, search, history) is untouched.
-  const displayContent = m.reply_to ? m.content.replace(/^> Replying to [\s\S]*?\n\n/, "") : m.content;
+  const displayContent = m.reply_to ? stripBakedQuote(m.content, m.reply_to.content) : m.content;
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [imageUrl, setImageUrl] = useState("");
