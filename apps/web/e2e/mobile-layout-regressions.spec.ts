@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { collectRegisterResponses, dumpRegisterDiag } from "./helpers";
 
 async function register(page: any, name: string) {
+  const regResponses = collectRegisterResponses(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill(name);
@@ -8,9 +10,16 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  // CI runners occasionally take >15s for register (argon2 + cold runner):
-  // both PR #19 CI runs each lost exactly one test here, on different tests.
-  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  // CI runners occasionally take >15s for register (argon2 + cold runner).
+  // Since PR #21 the same test (mobile-and-language:43) has failed three
+  // runs in a row at 60s with the API alive and no server error, so on a
+  // timeout we now dump where the app was stuck (see e2e/helpers.ts).
+  try {
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  } catch (err) {
+    await dumpRegisterDiag(page, regResponses);
+    throw err;
+  }
 }
 
 async function createRoom(page: any, name: string) {

@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { collectRegisterResponses, dumpRegisterDiag } from "./helpers";
 
 async function register(page: any, name: string) {
+  const regResponses = collectRegisterResponses(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill(name);
@@ -8,7 +10,12 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  try {
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  } catch (err) {
+    await dumpRegisterDiag(page, regResponses);
+    throw err;
+  }
 }
 
 test("mobile room layout stays usable and language survives reload", async ({ page }) => {
