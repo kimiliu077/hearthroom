@@ -1,0 +1,83 @@
+import { test, expect } from "@playwright/test";
+
+async function register(page: any, name: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Need an account? Register" }).click();
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(`desk-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible();
+}
+
+async function createRoom(page: any, name: string) {
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByPlaceholder(/Share a thought/)).toBeVisible();
+}
+
+test("room title stays readable at 1024px with sidebar and drawer open", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await register(page, "Title Tester");
+  await createRoom(page, "Title Room");
+
+  // The context drawer is open by default above 850px; the title used to be
+  // squeezed to zero width by the action buttons.
+  await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const header = document.querySelector("header.room-header")!;
+    const titleDiv = header.querySelector("div.min-w-0")!;
+    const name = header.querySelector("b")!;
+    const search = header.querySelector("input.room-search")!;
+    const tr = titleDiv.getBoundingClientRect();
+    const nr = name.getBoundingClientRect();
+    const sr = search.getBoundingClientRect();
+    const overlapX = Math.max(0, Math.min(tr.right, sr.right) - Math.max(tr.left, sr.left));
+    const overlapY = Math.max(0, Math.min(tr.bottom, sr.bottom) - Math.max(tr.top, sr.top));
+    return { nameW: Math.round(nr.width), titleW: Math.round(tr.width), intersect: overlapX > 0 && overlapY > 0 };
+  });
+  expect(boxes.nameW).toBeGreaterThanOrEqual(80);
+  expect(boxes.intersect).toBe(false);
+});
+
+test("context drawer stays inside the viewport at 900px and can be closed", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 768 });
+  await register(page, "Drawer Tester");
+  await createRoom(page, "Drawer Room");
+
+  const drawer = page.locator(".context");
+  await expect(drawer).toBeVisible();
+  const box = await drawer.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { right: Math.round(r.right), width: Math.round(r.width), viewport: window.innerWidth };
+  });
+  expect(box.right).toBeLessThanOrEqual(box.viewport);
+  const collapse = page.locator(".context nav").getByRole("button", { name: "Collapse side panel" });
+  await expect(collapse).toBeVisible();
+  const cbox = await collapse.boundingBox();
+  expect(cbox!.x + cbox!.width).toBeLessThanOrEqual(box.viewport);
+  await collapse.click();
+  await expect(drawer).toHaveCount(0);
+  // The thread itself is intact, not squeezed out by the drawer column.
+  await expect(page.getByPlaceholder(/Share a thought/)).toBeVisible();
+});
+
+test("brand click returns to the welcome screen on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Brand Tester");
+  await createRoom(page, "Brand Room");
+
+  await page.getByRole("button", { name: "Back to home" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible();
+});
+
+test("helper strip hides in landscape phones so messages stay visible", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await register(page, "Landscape Tester");
+  await createRoom(page, "Landscape Room");
+
+  await expect(page.locator(".agent-strip")).toBeHidden();
+  await expect(page.getByPlaceholder(/Share a thought/)).toBeVisible();
+});
