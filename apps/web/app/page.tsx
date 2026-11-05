@@ -156,8 +156,21 @@ export default function Home() {
   // the view back down (the old effect scrolled on every messages/runs
   // change, and the 2s poll alone re-fired it constantly).
   const [stuck, setStuck] = useState(true);
+  // Mirror of `stuck` that updates synchronously: the follow effect can
+  // otherwise run with a stale `stuck=true` in the same tick a scroll
+  // already left the bottom, yanking the user back (P2-5).
+  const stuckRef = useRef(true);
+  const setStuckBoth = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(stuckRef.current) : v;
+    stuckRef.current = next;
+    setStuck(next);
+  };
   // "Where you left": first unread message + count, captured on room entry.
-  const [unread, setUnread] = useState<{ firstId: string; count: number } | null>(null);
+  const [unread, setUnread] = useState<{ firstId: string; count: number; jump?: boolean } | null>(null);
+  // Newest message id seen while at the bottom; the live-unread effect
+  // below uses it as the boundary for messages that arrived while the
+  // user reads history.
+  const lastSeenIdRef = useRef<string | null>(null);
   const lastMarkedIdRef = useRef<string | null>(null);
   const entryJumpDoneRef = useRef(false);
   // undefined = read-state not fetched yet for this room; null = never read.
@@ -339,8 +352,9 @@ export default function Home() {
     // the entry jump below can never compute against stale content.
     setMessages([]);
     setUnread(null);
-    setStuck(true);
+    setStuckBoth(true);
     lastMarkedIdRef.current = null;
+    lastSeenIdRef.current = null;
     entryJumpDoneRef.current = false;
   }, [gid]);
   const isNearBottom = () => {
@@ -374,7 +388,7 @@ export default function Home() {
   const handleScroll = () => {
     if (suppressScrollRef.current) { suppressScrollRef.current = false; return; }
     const near = isNearBottom();
-    setStuck((prev) => (prev === near ? prev : near));
+    setStuckBoth((prev) => (prev === near ? prev : near));
     if (near) catchUp();
   };
   const refresh = async () => {
@@ -450,7 +464,7 @@ export default function Home() {
   // exactly where it is. Before the entry jump, don't scroll or mark at
   // all: the jump owns the initial position.
   useEffect(() => {
-    if (!stuck) return;
+    if (!stuckRef.current) return;
     if (!entryJumpDoneRef.current) return;
     scrollToBottom();
     maybeMarkRead();
@@ -466,20 +480,47 @@ export default function Home() {
     if (entryReadAtRef.current === undefined) return;
     entryJumpDoneRef.current = true;
     const boundary = entryReadAtRef.current;
-    if (!boundary) { scrollToBottom(); setStuck(true); maybeMarkRead(); return; }
+    if (!boundary) { scrollToBottom(); setStuckBoth(true); maybeMarkRead(); return; }
     const bt = new Date(boundary).getTime();
     const unreadOthers = messages.filter((m) => m.sender_id !== me.id && new Date(m.created_at).getTime() > bt);
-    if (!unreadOthers.length) { scrollToBottom(); setStuck(true); maybeMarkRead(); return; }
+    if (!unreadOthers.length) { scrollToBottom(); setStuckBoth(true); maybeMarkRead(); return; }
     const first = unreadOthers[0];
-    setUnread({ firstId: first.id, count: unreadOthers.length });
-    setStuck(false);
+    setUnread({ firstId: first.id, count: unreadOthers.length, jump: true });
+    setStuckBoth(false);
   }, [messages, me, search]);
   useEffect(() => {
     if (!unread) return;
+    // Live arrivals set jump: false and must not yank the view; only the
+    // entry jump scrolls to the divider.
+    if (unread.jump === false) return;
     suppressScrollRef.current = true;
     document.querySelector("[data-unread-divider]")?.scrollIntoView({ behavior: "auto", block: "start" });
     window.setTimeout(() => { suppressScrollRef.current = false; }, 1000);
   }, [unread]);
+  // Live unread divider: while the user reads history (not stuck), new
+  // messages from others get a divider where they start, without yanking
+  // the view (jump: false skips the entry scroll-into-view above).
+  // While stuck at the bottom the boundary just advances to the latest
+  // message, since those are read immediately.
+  useEffect(() => {
+    if (!entryJumpDoneRef.current) return;
+    if (!messages.length) return;
+    if (stuckRef.current) {
+      lastSeenIdRef.current = messages[messages.length - 1].id;
+      return;
+    }
+    const boundary = lastSeenIdRef.current;
+    if (!boundary) return;
+    const idx = messages.findIndex((m) => m.id === boundary);
+    const after = idx === -1 ? messages : messages.slice(idx + 1);
+    const newOthers = after.filter((m) => m.sender_id !== me?.id);
+    if (!newOthers.length) return;
+    setUnread((prev) =>
+      prev && prev.firstId === newOthers[0].id
+        ? (prev.count === newOthers.length ? prev : { ...prev, count: newOthers.length })
+        : { firstId: newOthers[0].id, count: newOthers.length, jump: false },
+    );
+  }, [messages, me]);
   useEffect(() => {
     if (!gid || !token) return;
     const ws = new WebSocket(
@@ -728,7 +769,7 @@ export default function Home() {
         );
         // Your own send takes you to the bottom; the stuck effect scrolls
         // there once the message lands.
-        setStuck(true);
+        setStuckBoth(true);
         // Attach each invoked agent's run under this message. If the
         // agent was already running when this message was sent, this
         // message is queued behind the current run, so remember it for
@@ -1075,7 +1116,7 @@ export default function Home() {
                 </p>
                 <div className="agent-strip mt-2 flex flex-wrap items-center gap-2">
                   <span className="agent-label">✦ {language === "zh" ? "AI 助手" : "AI helpers"}</span>
-                  {ctx.agents?.slice(0, 3).map((a: Obj) => (
+                  {ctx.agents?.map((a: Obj) => (
                     <button
                       key={a.id}
                       type="button"
@@ -1232,7 +1273,7 @@ export default function Home() {
                 <div className="sticky bottom-4 z-10 flex justify-center">
                   <button
                     type="button"
-                    onClick={() => { scrollToBottom(); setStuck(true); catchUp(); }}
+                    onClick={() => { scrollToBottom(); setStuckBoth(true); catchUp(); }}
                     className="rounded-full border border-[#30394b] bg-[#252b3b] px-4 py-2 text-sm text-[#b9b2ff] shadow-2xl"
                   >
                     ↓ {language === "zh" ? "最新消息" : "Latest messages"}
@@ -1346,6 +1387,12 @@ export default function Home() {
                   // During IME composition (e.g. picking a Chinese
                   // character with Enter), the key is for the IME, not
                   // for sending. isComposing / keyCode 229 cover that.
+                  if (e.key === "Escape" && (reply || editing)) {
+                    e.preventDefault();
+                    setReply(null);
+                    setEditing(null);
+                    return;
+                  }
                   if (e.key === "Enter" && !e.shiftKey && !composing) {
                     e.preventDefault();
                     void send(undefined, e.currentTarget.value);
@@ -1583,6 +1630,11 @@ function HighlightList({ title, items, empty, onChoose }: any) {
 }
 function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { language, t } = useI18n();
+  // Replies store the quote baked into the content ("> Replying to …"),
+  // while the ↪ block renders the same original again. Display the body
+  // without the baked prefix so the original is shown once; the stored
+  // content (agents, search, history) is untouched.
+  const displayContent = m.reply_to ? m.content.replace(/^> Replying to [\s\S]*?\n\n/, "") : m.content;
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -1623,6 +1675,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
           <time className="text-xs text-[#657189]">
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
+          {m.is_edited && <span className="text-xs text-[#657189]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
           {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className="relative ml-auto flex gap-1">
             <button onClick={onReply} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100">
@@ -1677,8 +1730,8 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         </div>
         <div className={`message-body prose max-w-none break-words text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
           {m.forwarded_from && <div className="mb-2 text-xs text-[#8d99ad]">↪ {language === "zh" ? "转发自" : "Forwarded from"} {m.forwarded_from.sender_name || (language === "zh" ? "原消息" : "original message")}</div>}
-          {m.reply_to && <div className="mb-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
-          <ReactMarkdown>{m.content}</ReactMarkdown>
+          {m.reply_to && <div title={m.reply_to.content} className="mb-2 line-clamp-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
+          <ReactMarkdown>{displayContent}</ReactMarkdown>
         </div>
         {shareInfo && (
           <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs">
@@ -1953,6 +2006,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
   const isOwner = me?.id === ctx.owner_id;
   const [savingAgent, setSavingAgent] = useState("");
   const [savedAgent, setSavedAgent] = useState("");
+  const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
   const updateAgent = async (a: Obj, changes: Obj) => {
     const next = {
       ...a,
@@ -2052,6 +2106,8 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
             </span>
             {(isOwner || a.owner_id === me?.id) && <button
               onClick={async () => {
+                if (confirmRemoveAgentId !== a.id) { setConfirmRemoveAgentId(a.id); return; }
+                setConfirmRemoveAgentId(null);
                 await call(`/groups/${gid}/agents/${a.id}`, token, {
                   method: "DELETE",
                 });
@@ -2059,7 +2115,9 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               }}
               className="text-xs text-red-300"
             >
-              {language === "zh" ? "移除" : "Remove"}
+              {confirmRemoveAgentId === a.id
+                ? (language === "zh" ? "确认移除？" : "Confirm remove?")
+                : (language === "zh" ? "移除" : "Remove")}
             </button>}
           </div>
           {isOwner && (
@@ -2297,6 +2355,11 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   return (
     <>
       <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
+      {!ctx.decisions?.length && (
+        <p className="mb-3 text-xs text-[#8d99ad]">
+          {language === "zh" ? "还没有计划。把讨论变成一个可以确认的计划，成员可以确认或补充细节。" : "No plans yet. Turn a discussion into a plan members can confirm or add details to."}
+        </p>
+      )}
       <form
         onSubmit={async (e) => {
           e.preventDefault();

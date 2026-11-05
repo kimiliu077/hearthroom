@@ -347,6 +347,10 @@ select:focus-visible {
   line-height: 1;
   padding: 0.42rem 0.62rem;
   white-space: nowrap;
+  max-width: 12rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .agent-chip:hover,
 .agent-add:hover {
@@ -703,8 +707,13 @@ select:focus-visible {
    off-viewport with its close button unreachable. The overlay runs to
    1207px because the header action row needs ~618px for one row: the
    grid middle column is viewport − 590px, so the grid layout only
-   yields a one-row header at viewport ≥ 1208px, and the header height
-   would otherwise jump (118px at 1199px, 160px at 1200px). */
+   yields a one-row header at viewport ≥ 1208px. The 1208 boundary is
+   font-sensitive — CI fonts render the action row wider, so the header
+   can still step by one row (42px) across it there; the regression test
+   therefore allows one row, not pixel perfection. The threshold must
+   stay below 1280: at 1280 the drawer has to sit in the grid, or its
+   overlay would cover the thread's right side (message actions, Room
+   info) at the most common laptop width. */
 @media (min-width: 851px) and (max-width: 1207px) {
   .layout {
     grid-template-columns: 250px minmax(0, 1fr) !important;
