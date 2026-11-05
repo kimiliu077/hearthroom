@@ -9,10 +9,11 @@ export default defineConfig({
   // failure; CI exercises backend concurrency against PostgreSQL separately.
   workers: externalBaseURL ? undefined : 1,
   // 120s per test: on CI the post-register step alone can exceed 30s on a
-  // cold runner (first compile of the main page + argon2), which used to
-  // kill one random test per run in the register helper before its own
-  // assertions ever ran. The register expects below get 60s; the extra
-  // headroom is for the test body after a slow register.
+  // cold runner (first compile of the main page + argon2). The register
+  // expects below get 60s; the extra headroom is for the test body after
+  // a slow register. (The register-step flake that used to kill one random
+  // test per run was the 20/minute registration rate limit 429'ing bursts,
+  // fixed by a generous test-environment cap in the API middleware.)
   timeout: 120_000,
   expect: { timeout: 15_000 },
   use: {

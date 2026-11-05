@@ -45,7 +45,15 @@ async def abuse_protection(request: Request, call_next):
         try:
             with SessionLocal() as db:
                 is_registration=request.url.path.endswith("/register")
-                require_limit(db, f"auth:{request.url.path}:{client_key(request)}", 20 if is_registration else 10, 60, "Too many authentication attempts")
+                # The E2E suite registers ~60 users in ~5 minutes from one
+                # IP. The production 20/minute registration cap uses fixed
+                # clock-minute windows, so a burst of fast tests tripped it
+                # and failed one random test per run at the register step
+                # with a 429 no timeout could outlast. The test environment
+                # has no abuse to stop, so it gets a generous cap;
+                # production keeps 20.
+                register_limit=200 if settings.environment.lower()=="test" else 20
+                require_limit(db, f"auth:{request.url.path}:{client_key(request)}", register_limit if is_registration else 10, 60, "Too many authentication attempts")
                 db.commit()
         except HTTPException as exc:
             with SessionLocal() as event_db:

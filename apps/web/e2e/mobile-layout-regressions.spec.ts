@@ -10,10 +10,9 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  // CI runners occasionally take >15s for register (argon2 + cold runner).
-  // Since PR #21 the same test (mobile-and-language:43) has failed three
-  // runs in a row at 60s with the API alive and no server error, so on a
-  // timeout we now dump where the app was stuck (see e2e/helpers.ts).
+  // On a timeout, dump where the app was stuck (see e2e/helpers.ts).
+  // Root cause of the old register flake, fixed in the API middleware:
+  // the 20/minute registration rate limit 429'd bursts of fast tests.
   try {
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
   } catch (err) {

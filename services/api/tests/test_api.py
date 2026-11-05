@@ -717,6 +717,15 @@ def test_persistent_rate_limit_survives_process_limiter_reset(client):
         with pytest.raises(Exception) as exc: require_limit(db,"durable:test",1,60)
         assert getattr(exc.value,"status_code",None)==429
 
+def test_registration_burst_allowed_in_test_environment(client):
+    # Regression test for the CI register flake: the E2E suite registers
+    # ~60 users in ~5 minutes from one IP, and the production 20/minute
+    # cap (fixed clock-minute windows) 429'd the 21st registration in a
+    # burst minute, failing one random test per run at the register step.
+    # The test environment allows a generous burst instead.
+    for i in range(25):
+        reg(client, f"burst-{i}@example.com", f"Burst {i}")
+
 def test_room_ai_budget_is_durable_and_token_bounded(client):
     from commonroom.db import SessionLocal
     from commonroom.limits import consume_ai_budget
