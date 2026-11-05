@@ -120,6 +120,8 @@ export default function Home() {
   const [highlights, setHighlights] = useState<Obj>({ pinned: [], saved: [] });
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
+  const [showTray, setShowTray] = useState(false);
+  const trayTimer = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
@@ -182,6 +184,7 @@ export default function Home() {
   const refreshInFlight = useRef(false);
   const refreshQueued = useRef(false);
   const contextVersion = useRef(0);
+  const autoSelectedRoom = useRef(false);
   const refreshParams = useRef({ gid, token, search });
   refreshParams.current = { gid, token, search };
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
@@ -268,7 +271,7 @@ export default function Home() {
     call("/groups", token)
       .then((x) => {
         setGroups(x);
-        if (!gid && x.length) setGid(x[0].id);
+        if (!gid && x.length && !autoSelectedRoom.current) { setGid(x[0].id); autoSelectedRoom.current = true; }
       })
       .catch(fail);
   useEffect(() => {
@@ -886,6 +889,7 @@ export default function Home() {
     setMe(null);
     setGroups([]);
     setGid("");
+    autoSelectedRoom.current = false;
     setMessages([]);
   }
   async function exportAccount() {
@@ -986,7 +990,7 @@ export default function Home() {
   return (
     <LanguageContext.Provider value={i18n}>
     <main
-      className={`layout grid h-dvh max-h-dvh grid-rows-[minmax(0,1fr)] ${showSidebar && showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : showSidebar ? "grid-cols-[250px_minmax(360px,1fr)]" : showContext ? "grid-cols-[48px_minmax(360px,1fr)_340px]" : "grid-cols-[48px_minmax(360px,1fr)]"} overflow-hidden`}
+      className={`layout grid h-dvh max-h-dvh grid-rows-[minmax(0,1fr)] ${showSidebar && showContext ? "grid-cols-[250px_minmax(360px,1fr)_340px]" : showSidebar ? "grid-cols-[250px_minmax(360px,1fr)]" : showContext ? "grid-cols-[48px_minmax(360px,1fr)_340px]" : "grid-cols-[48px_minmax(360px,1fr)]"} ${gid ? "room-open" : ""} overflow-hidden`}
     >
       <aside className="sidebar relative min-h-0 border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
         {!showSidebar && (
@@ -1008,6 +1012,13 @@ export default function Home() {
           className="mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
         >
           {t("room.new")}
+        </button>
+        <button
+          type="button"
+          onClick={() => void bootstrap()}
+          className="mobile-demo mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
+        >
+          ✦ {t("welcome.demo")}
         </button>
         <p className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">
           {t("room.title")}
@@ -1052,8 +1063,9 @@ export default function Home() {
         ) : (
           <>
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
+              <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="mobile-back" aria-label={language === "zh" ? "返回房间列表" : "Back to rooms"} title={language === "zh" ? "返回房间列表" : "Back to rooms"}>‹</button>
               <div className="min-w-0">
-                <b>{groups.find((g) => g.id === gid)?.name}</b>
+                <b className="block truncate">{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
                 </p>
@@ -1244,7 +1256,21 @@ export default function Home() {
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
-            {!!suggestions.length && !mentionOpen && !reply && !editing && <div className="mx-4 flex gap-2 overflow-x-auto text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}</div>}
+            <div
+              className="relative"
+              onMouseEnter={() => setShowTray(true)}
+              onMouseLeave={() => setShowTray(false)}
+              onTouchStart={(e) => {
+                const el = e.target as HTMLElement;
+                if (el.closest("textarea, input, button")) return;
+                if (trayTimer.current) window.clearTimeout(trayTimer.current);
+                trayTimer.current = window.setTimeout(() => setShowTray(true), 500);
+              }}
+              onTouchEnd={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
+              onTouchMove={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
+              onTouchCancel={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
+            >
+            {!!suggestions.length && !mentionOpen && !reply && !editing && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => setShowTray(false)} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -1325,6 +1351,7 @@ export default function Home() {
                 {editing ? t("message.save") : t("message.send")}
               </button>
             </form>
+            </div>
           </>
         )}
       </section>
@@ -1578,12 +1605,12 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             {new Date(m.created_at).toLocaleTimeString()}
           </time>
           {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
-          <span className="relative ml-auto flex gap-1 opacity-50 md:opacity-0 md:group-hover:opacity-100">
-            <button onClick={onReply} className="msg-action">
+          <span className="relative ml-auto flex gap-1">
+            <button onClick={onReply} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100">
               {t("message.reply")}
             </button>
-            {reactionOptions.map((emoji) => <button key={emoji} onClick={() => void onReact(emoji)} className="msg-action" aria-label={`React ${emoji}`}>{emoji}</button>)}
-            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}>⋯</button>
+            {reactionOptions.map((emoji) => <button key={emoji} onClick={() => void onReact(emoji)} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100" aria-label={`React ${emoji}`}>{emoji}</button>)}
+            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}>⋯</button>
             {menuOpen && (
               <>
                 <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
