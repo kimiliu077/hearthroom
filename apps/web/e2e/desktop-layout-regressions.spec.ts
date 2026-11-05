@@ -8,7 +8,7 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible();
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
 }
 
 async function createRoom(page: any, name: string) {
@@ -70,7 +70,7 @@ test("brand click returns to the welcome screen on desktop", async ({ page }) =>
   await createRoom(page, "Brand Room");
 
   await page.getByRole("button", { name: "Back to home" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
 });
 
 test("helper strip hides in landscape phones so messages stay visible", async ({ page }) => {

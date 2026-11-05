@@ -8,7 +8,12 @@ export default defineConfig({
   // so its database-wide writer lock does not masquerade as an application
   // failure; CI exercises backend concurrency against PostgreSQL separately.
   workers: externalBaseURL ? undefined : 1,
-  timeout: 30_000,
+  // 120s per test: on CI the post-register step alone can exceed 30s on a
+  // cold runner (first compile of the main page + argon2), which used to
+  // kill one random test per run in the register helper before its own
+  // assertions ever ran. The register expects below get 60s; the extra
+  // headroom is for the test body after a slow register.
+  timeout: 120_000,
   expect: { timeout: 15_000 },
   use: {
     baseURL: externalBaseURL ?? "http://127.0.0.1:3100",

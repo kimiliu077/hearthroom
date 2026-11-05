@@ -8,7 +8,7 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible();
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
 }
 
 test("mobile room layout stays usable and language survives reload", async ({ page }) => {

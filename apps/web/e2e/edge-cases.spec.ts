@@ -9,7 +9,7 @@ async function register(page: any) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   return { email, password: "safe-password-123" };
 }
 
@@ -27,10 +27,10 @@ test("registration errors and login survive a page reload", async ({ page }) => 
 
   await page.getByPlaceholder("Password (7+ characters)").fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await expect.poll(() => page.evaluate(() => localStorage.getItem("cr_access_token"))).toBeNull();
   await page.reload();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
 });
 
 test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh", async ({ page }) => {
