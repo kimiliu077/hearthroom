@@ -19,8 +19,9 @@ test("mobile room layout stays usable and language survives reload", async ({ pa
   await expect(page.getByText("一起做计划")).toBeVisible();
   await expect(page.getByRole("button", { name: "创建空房间" })).toBeVisible();
 
-  page.once("dialog", (dialog) => dialog.accept("手机房间"));
   await page.getByRole("button", { name: "创建空房间" }).click();
+  await page.getByPlaceholder("房间名称").fill("手机房间");
+  await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.locator("header").getByText("手机房间")).toBeVisible();
   await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
 
@@ -37,8 +38,9 @@ test("mobile room layout stays usable and language survives reload", async ({ pa
 
 test("a room can add a local demo helper from the header", async ({ page }) => {
   await register(page, "Helper Tester");
-  page.once("dialog", (dialog) => dialog.accept("Helper Room"));
   await page.getByRole("button", { name: "Create empty room" }).click();
+  await page.getByPlaceholder("Room name").fill("Helper Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator("header").getByText("Helper Room")).toBeVisible();
 
   await page.locator("header").getByRole("button", { name: /Add helper/ }).click();

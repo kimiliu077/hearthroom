@@ -12,8 +12,9 @@ async function register(page: any, name: string) {
 }
 
 async function createRoom(page: any, name: string) {
-  page.once("dialog", (dialog: any) => dialog.accept(name));
   await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator("header").getByText(name)).toBeVisible();
 }
 

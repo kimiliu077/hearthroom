@@ -21,8 +21,9 @@ test("an authorized member can add their own helper and the dialog closes", asyn
   try {
     await register(member,"Agent Member",memberEmail);
     await register(owner,"Room Owner",`agent-owner-${unique}@example.com`);
-    owner.once("dialog",dialog=>dialog.accept("Agent Permission Room"));
     await owner.getByRole("button",{name:"Create empty room"}).click();
+    await owner.getByPlaceholder("Room name").fill("Agent Permission Room");
+    await owner.getByRole("button", { name: "Create", exact: true }).click();
     await owner.getByRole("button",{name:"Invite people"}).click();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button",{name:"Invite",exact:true}).click();
@@ -49,8 +50,9 @@ test("an authorized member can add their own helper and the dialog closes", asyn
 
 test("ChatGPT authorization completion is detected without refreshing the form", async ({ page }) => {
   await register(page,"OAuth Owner",`oauth-owner-${Date.now()}@example.com`);
-  page.once("dialog",dialog=>dialog.accept("OAuth Room"));
   await page.getByRole("button",{name:"Create empty room"}).click();
+  await page.getByPlaceholder("Room name").fill("OAuth Room");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   let statusCalls=0;
   await page.route("**/model-connections/chatgpt",async route=>{
     if (route.request().method()==="DELETE") return route.fulfill({json:{disconnected:true,revocation_confirmed:true}});
