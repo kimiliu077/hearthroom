@@ -161,13 +161,12 @@ select:focus-visible {
   min-height: 2rem;
   padding: 0.4rem 0.5rem;
 }
-/* Keep the drawer collapse button reachable: it pins to the right edge
-   while the tab strip scrolls underneath it. */
-.context nav .drawer-collapse {
-  position: sticky;
-  right: 0;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
+/* Drawer tab strip: a fade at the right edge signals more tabs when the
+   strip actually scrolls; it only appears while scrollable, so a fully
+   visible tab row is never faded. */
+.context .tab-strip.can-scroll {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
 }
 .mobile-back,
 .mobile-demo {
@@ -641,6 +640,19 @@ select:focus-visible {
     white-space: nowrap;
     padding-inline: 0.65rem !important;
   }
+  /* Message action row: on narrow screens the 7 action buttons overflow
+     the bubble (the ⋯ menu ends up off-viewport with no affordance).
+     Wrap them onto their own right-aligned row instead. */
+  .msg-head {
+    flex-wrap: wrap;
+  }
+  .msg-head > span.relative {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.125rem;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
   /* Helper strip: one scrollable row instead of three wrapped rows. */
   .agent-strip {
     flex-wrap: nowrap;
@@ -686,10 +698,14 @@ select:focus-visible {
     border-radius: 1.35rem;
   }
 }
-/* Narrow desktop (851–949px): three columns (250 + 360 + 340) no longer
+/* Narrow desktop (851–1207px): three columns (250 + 360 + 340) no longer
    fit, so the drawer becomes an overlay instead of being clipped
-   off-viewport with its close button unreachable. */
-@media (min-width: 851px) and (max-width: 949px) {
+   off-viewport with its close button unreachable. The overlay runs to
+   1207px because the header action row needs ~618px for one row: the
+   grid middle column is viewport − 590px, so the grid layout only
+   yields a one-row header at viewport ≥ 1208px, and the header height
+   would otherwise jump (118px at 1199px, 160px at 1200px). */
+@media (min-width: 851px) and (max-width: 1207px) {
   .layout {
     grid-template-columns: 250px minmax(0, 1fr) !important;
   }

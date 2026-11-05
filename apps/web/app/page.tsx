@@ -121,6 +121,7 @@ export default function Home() {
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [showTray, setShowTray] = useState(false);
+  const [trayPinned, setTrayPinned] = useState(false);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const trayTimer = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
@@ -1002,11 +1003,11 @@ export default function Home() {
         )}
         {showSidebar && (<>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
-          <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="flex items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
+          <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="flex min-w-0 flex-1 items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
             <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
               C
             </b>
-            <span>{t("app.name")}</span>
+            <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
           <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
@@ -1274,7 +1275,7 @@ export default function Home() {
             <div
               className="relative"
               onMouseEnter={() => setShowTray(true)}
-              onMouseLeave={() => setShowTray(false)}
+              onMouseLeave={() => { if (!trayPinned) setShowTray(false); }}
               onTouchStart={(e) => {
                 const el = e.target as HTMLElement;
                 if (el.closest("textarea, input, button")) return;
@@ -1285,7 +1286,7 @@ export default function Home() {
               onTouchMove={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
               onTouchCancel={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
             >
-            {!!suggestions.length && !mentionOpen && !reply && !editing && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => setShowTray(false)} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
+            {!!suggestions.length && !mentionOpen && !reply && !editing && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); setTrayPinned(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => { setShowTray(false); setTrayPinned(false); }} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -1356,7 +1357,7 @@ export default function Home() {
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
               {!!suggestions.length && !mentionOpen && !reply && !editing && (
-                <button type="button" onClick={() => setShowTray(true)} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
+                <button type="button" onClick={() => { if (trayPinned) { setShowTray(false); setTrayPinned(false); } else { setShowTray(true); setTrayPinned(true); } }} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
               )}
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
               <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "recording-active" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
@@ -1617,7 +1618,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         {m.sender_type === "agent" ? "✦" : name[0]}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="msg-head flex items-center gap-2">
           <b>{name}</b>
           <time className="text-xs text-[#657189]">
             {new Date(m.created_at).toLocaleTimeString()}
@@ -1797,9 +1798,20 @@ function ContextPanel({
   onCollapse,
 }: any) {
   const { language, t } = useI18n();
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [stripScrollable, setStripScrollable] = useState(false);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const check = () => setStripScrollable(el.scrollWidth > el.clientWidth + 1);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [language]);
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
-      <nav className="sticky top-0 z-10 flex overflow-x-auto border-b border-[#252c3a] bg-[#10151f] p-2">
+      <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
+        <div ref={stripRef} className={`tab-strip flex min-w-0 flex-1 items-center overflow-x-auto ${stripScrollable ? "can-scroll" : ""}`}>
         {(["people", "memory", "decisions", "actions", "polls", "events"] as Panel[]).map((x) => (
           <button
             key={x}
@@ -1809,6 +1821,7 @@ function ContextPanel({
             {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: t("panel.events") }[x]}
           </button>
         ))}
+        </div>
         <button onClick={onCollapse} className="drawer-collapse shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
       </nav>
       <div className="p-4">
