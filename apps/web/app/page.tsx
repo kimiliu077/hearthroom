@@ -121,6 +121,7 @@ export default function Home() {
   const [digest, setDigest] = useState<Obj | null>(null);
   const [suggestions, setSuggestions] = useState<Obj[]>([]);
   const [showTray, setShowTray] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
   const trayTimer = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
@@ -1001,11 +1002,13 @@ export default function Home() {
         )}
         {showSidebar && (<>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
-          <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
-            C
-          </b>
-          <span>{t("app.name")}</span>
-          <button onClick={() => setShowSidebar(false)} className="ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
+          <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="flex items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
+            <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
+              C
+            </b>
+            <span>{t("app.name")}</span>
+          </button>
+          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
         <button
           onClick={() => createGroup()}
@@ -1091,6 +1094,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="room-primary-actions flex items-center gap-2">
+                <button type="button" onClick={() => setShowMobileSearch((v) => !v)} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}>🔍</button>
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1129,6 +1133,17 @@ export default function Home() {
                 </div>
               </div>
             </header>
+            {showMobileSearch && (
+              <div className="mobile-search-row">
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("message.search")}
+                  aria-label={t("message.search")}
+                />
+                <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}>×</button>
+              </div>
+            )}
             {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.slice(0, 8).map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString()}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
@@ -1340,6 +1355,9 @@ export default function Home() {
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
+              {!!suggestions.length && !mentionOpen && !reply && !editing && (
+                <button type="button" onClick={() => setShowTray(true)} onMouseEnter={(e) => e.stopPropagation()} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
+              )}
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
               <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "recording-active" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
               <button
@@ -1791,7 +1809,7 @@ function ContextPanel({
             {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: t("panel.events") }[x]}
           </button>
         ))}
-        <button onClick={onCollapse} className="shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
+        <button onClick={onCollapse} className="drawer-collapse shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
       </nav>
       <div className="p-4">
         {active === "people" && (

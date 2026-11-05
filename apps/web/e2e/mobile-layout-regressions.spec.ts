@@ -143,6 +143,84 @@ test("context drawer overlays the thread on mobile at 390px", async ({ page }) =
   await expect(drawer).toHaveCount(0);
 });
 
+test("helper strip stays one scrollable row with three helpers at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await register(page, "Strip Tester");
+  await createRoom(page, "Strip Room");
+
+  for (const h of ["HelperOne", "HelperTwo", "HelperThree"]) {
+    await page.getByRole("button", { name: /Add helper/ }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill(h);
+    await page.getByRole("button", { name: "Create and add", exact: true }).click();
+    await expect(page.locator("header").getByText(h)).toBeVisible();
+  }
+  const headerH = await page.locator("header.room-header").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(headerH).toBeLessThanOrEqual(230);
+  const tops = await page.locator("header.room-header .agent-strip").evaluate((el) => {
+    const chips = Array.from(el.querySelectorAll("button"));
+    return chips.map((c) => Math.round(c.getBoundingClientRect().top));
+  });
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+});
+
+test("room list truncates very long room names to one line at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Truncate Tester");
+  const longName = "这是一个非常非常长的房间名称用来测试列表截断行为是不是正常工作1234567890";
+  await createRoom(page, longName);
+  await page.getByRole("button", { name: "Back to rooms" }).click();
+
+  const btn = page.locator("aside").getByRole("button", { name: new RegExp(longName.slice(0, 8)) });
+  await expect(btn).toBeVisible();
+  const h = await btn.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(h).toBeLessThanOrEqual(50);
+});
+
+test("suggestion tray toggles from its own button and mobile search filters at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Toggle Tester");
+  await createRoom(page, "Toggle Room");
+
+  await page.waitForResponse((r) => r.url().includes("/suggestions"));
+  const chip = page.getByRole("button", { name: /Summarize this room/ });
+  await expect(chip).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Quick suggestions" });
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(chip).toBeVisible();
+  await page.getByRole("button", { name: "Hide quick suggestions" }).click();
+  await expect(chip).toHaveCount(0);
+
+  await page.getByPlaceholder(/Share a thought/).fill("searchable unique text xyz");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator("article").filter({ hasText: "searchable unique text xyz" })).toBeVisible();
+  await page.getByRole("button", { name: "Search messages" }).click();
+  const rowInput = page.locator(".mobile-search-row input");
+  await expect(rowInput).toBeVisible();
+  await rowInput.fill("xyz");
+  await expect(page.locator("article").filter({ hasText: "searchable unique text xyz" })).toBeVisible();
+  await rowInput.fill("nomatch-nothing-here");
+  await expect(page.getByText("No matching messages")).toBeVisible();
+  await page.locator(".mobile-search-row button").click();
+  await expect(page.locator(".mobile-search-row")).toHaveCount(0);
+  await expect(page.locator("article").filter({ hasText: "searchable unique text xyz" })).toBeVisible();
+});
+
+test("composer text is 16px and message action targets are at least 32px at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Target Tester");
+  await createRoom(page, "Target Room");
+
+  await page.getByPlaceholder(/Share a thought/).fill("target probe");
+  await page.getByRole("button", { name: "Send" }).click();
+  const article = page.locator("article").filter({ hasText: "target probe" }).first();
+  await expect(article).toBeVisible();
+  const fontSize = await page.getByPlaceholder(/Share a thought/).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+  const actionH = await article.getByRole("button", { name: "More actions" }).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(actionH).toBeGreaterThanOrEqual(32);
+});
+
 test("room list scrolls once it holds many rooms", async ({ page }) => {
   // The API caps room creation at 10 per 60s window, so create the first
   // 10, wait the window out, then add 5 more; 15 rooms overflow the list.
