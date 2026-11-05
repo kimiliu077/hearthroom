@@ -127,6 +127,16 @@ select:focus-visible {
 .msg-menu-item:hover {
   background: #dde5d6;
 }
+.mobile-back,
+.mobile-demo {
+  display: none;
+}
+.tray-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
 .layout {
   background: var(--bg);
 }
@@ -497,79 +507,82 @@ select:focus-visible {
   }
   .layout {
     grid-template-columns: 1fr !important;
-    grid-template-rows: minmax(0, 1fr) auto !important;
+    grid-template-rows: minmax(0, 1fr) !important;
   }
-  .sidebar {
-    grid-row: 2;
-    min-width: 0;
-    height: 68px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.75rem;
-    overflow-x: auto;
-    padding: 0.65rem !important;
-    border-right: 0 !important;
-    border-top: 1px solid var(--line) !important;
-  }
-  .sidebar-collapsed {
-    flex-direction: row !important;
-  }
-  .room-list {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-bottom: 0;
-  }
-  .sidebar .brand {
-    margin: 0 !important;
-    flex: 0 0 auto;
-    padding: 0 !important;
-  }
-  .sidebar > button:first-of-type {
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    margin: 0 !important;
-    padding: 0 !important;
-    font-size: 0;
-  }
-  .sidebar > button:first-of-type::after {
-    content: "+";
-    font-size: 1.35rem;
-    color: var(--accent-strong);
-  }
-  .sidebar > p,
-  .sidebar .absolute {
+  /* Thread view: full screen, no room bar (standard messaging-app pattern). */
+  .layout.room-open .sidebar {
     display: none;
   }
-  .room-list > button {
-    width: auto;
-    min-width: 128px;
-    flex: 0 0 auto;
-    margin: 0 !important;
+  /* List view: full-screen room list; the thread section is hidden. */
+  .layout:not(.room-open) section {
+    display: none;
+  }
+  .layout:not(.room-open) .sidebar {
+    grid-row: 1;
+    min-width: 0;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    padding: 1rem !important;
+  }
+  .layout:not(.room-open) .room-list {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 0;
+  }
+  .layout:not(.room-open) .room-list > button {
+    width: 100%;
+    margin: 0.5rem 0 !important;
     padding: 0.75rem 1rem !important;
     border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--panel-raised) 78%, transparent);
+    text-align: left;
   }
-  .sidebar .nav-label {
-    display: inline;
+  .layout:not(.room-open) .sidebar .absolute {
+    position: static !important;
+    margin-top: 0.75rem;
+  }
+  .layout:not(.room-open) .sidebar .brand button {
+    display: none;
+  }
+  .layout:not(.room-open) .context {
+    display: none;
+  }
+  .mobile-back {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    font-size: 1.6rem;
+    line-height: 1;
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    color: var(--accent-strong);
+  }
+  .mobile-demo {
+    display: block;
   }
   .room-header {
     height: auto !important;
     min-height: 4.5rem;
+    flex-wrap: wrap;
     align-items: flex-start !important;
-    gap: 0.75rem;
-    overflow-x: auto;
+    gap: 0.5rem 0.75rem;
     padding: 0.85rem 1rem !important;
   }
-  .room-header > div:last-child {
-    margin-left: auto;
+  .room-header > div.min-w-0 {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .room-primary-actions {
+    flex: 1 1 100%;
+    margin-left: 0 !important;
     flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
   }
   .room-header input {
     display: none;
@@ -583,7 +596,7 @@ select:focus-visible {
     display: block;
     position: fixed;
     z-index: 40;
-    inset: 0 0 68px auto;
+    inset: 0 0 0 auto;
     width: min(92vw, 380px);
   }
   .welcome-card {

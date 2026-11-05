@@ -8,21 +8,22 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible();
 }
 
 test("mobile room layout stays usable and language survives reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await register(page, "Mobile Tester");
 
-  await page.getByRole("button", { name: "中文" }).click();
-  await expect(page.getByText("一起做计划")).toBeVisible();
-  await expect(page.getByRole("button", { name: "创建空房间" })).toBeVisible();
-
-  await page.getByRole("button", { name: "创建空房间" }).click();
-  await page.getByPlaceholder("房间名称").fill("手机房间");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
+  // Narrow screens show the room list, not the welcome screen.
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill("手机房间");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator("header").getByText("手机房间")).toBeVisible();
+
+  // Switch language from the room ⋯ menu.
+  await page.locator("header").getByRole("button", { name: "More room actions" }).click();
+  await page.getByRole("button", { name: /中文/ }).click();
   await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
 
   const dimensions = await page.evaluate(() => ({
@@ -32,8 +33,11 @@ test("mobile room layout stays usable and language survives reload", async ({ pa
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 
   await page.reload();
-  await expect(page.locator("aside").getByText("房间", { exact: true })).toBeVisible();
+  // After reload the user auto-enters the first room, still in Chinese.
   await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
+  // Back to the list, and the room is there.
+  await page.getByRole("button", { name: "返回房间列表" }).click();
+  await expect(page.locator("aside").getByRole("button", { name: /手机房间/ })).toBeVisible();
 });
 
 test("a room can add a local demo helper from the header", async ({ page }) => {

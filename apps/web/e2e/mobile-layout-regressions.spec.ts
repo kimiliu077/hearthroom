@@ -8,7 +8,7 @@ async function register(page: any, name: string) {
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible();
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible();
 }
 
 async function createRoom(page: any, name: string) {
@@ -33,26 +33,114 @@ test("room actions menu is fully inside the viewport at 390px", async ({ page })
   expect(box!.y).toBeGreaterThanOrEqual(0);
 });
 
-test("collapsed sidebar renders as a single row at 390px", async ({ page }) => {
+test("narrow thread view has a back button returning to the room list at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await register(page, "Collapse Tester");
-  await createRoom(page, "Collapse Room");
+  await register(page, "Back Tester");
+  await createRoom(page, "Back Room");
 
-  await page.locator("aside").getByRole("button", { name: "Collapse sidebar" }).click();
-  const collapsed = page.locator(".sidebar-collapsed");
-  await expect(collapsed).toBeVisible();
-  const box = await collapsed.boundingBox();
-  expect(box).not.toBeNull();
-  // A single row: the bar stays short, not a tall stacked column.
-  expect(box!.height).toBeLessThanOrEqual(70);
-  const expand = collapsed.getByRole("button", { name: "Expand sidebar" });
-  const expandBox = await expand.boundingBox();
-  const badgeBox = await collapsed.locator("b").boundingBox();
-  expect(expandBox).not.toBeNull();
-  expect(badgeBox).not.toBeNull();
-  const expandCenterY = expandBox!.y + expandBox!.height / 2;
-  const badgeCenterY = badgeBox!.y + badgeBox!.height / 2;
-  expect(Math.abs(expandCenterY - badgeCenterY)).toBeLessThan(12);
+  const back = page.getByRole("button", { name: "Back to rooms" });
+  await expect(back).toBeVisible();
+  await back.click();
+  // List view: the sidebar is the full screen, the thread section hides.
+  await expect(page.locator("aside").getByRole("button", { name: /Back Room/ })).toBeVisible();
+  await expect(page.locator("main > section")).toBeHidden();
+  // The 10s groups poll must not yank the user back into the thread.
+  await page.waitForTimeout(11_000);
+  await expect(page.locator("aside").getByRole("button", { name: /Back Room/ })).toBeVisible();
+  await expect(page.locator("main > section")).toBeHidden();
+  await page.locator("aside").getByRole("button", { name: /Back Room/ }).click();
+  await expect(page.locator("header").getByText("Back Room")).toBeVisible();
+});
+
+test("room header title and actions do not overlap at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Header Tester");
+  await createRoom(page, "Header Room");
+
+  // The Invite button only renders once room context (owner role) loads.
+  await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const header = document.querySelector("header.room-header")!;
+    const name = header.querySelector("b")!;
+    const invite = Array.from(header.querySelectorAll("button")).find((b) =>
+      (b.textContent || "").includes("Invite"),
+    )!;
+    const meta = header.querySelector("p")!;
+    const back = document.querySelector(".mobile-back")!;
+    const r1 = name.getBoundingClientRect();
+    const r2 = invite.getBoundingClientRect();
+    const rm = meta.getBoundingClientRect();
+    const rb = back.getBoundingClientRect();
+    const overlapX = Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left));
+    const overlapY = Math.max(0, Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top));
+    return {
+      headerH: header.getBoundingClientRect().height,
+      intersect: overlapX > 0 && overlapY > 0,
+      metaH: rm.height,
+      backCenterY: rb.top + rb.height / 2,
+      nameCenterY: r1.top + r1.height / 2,
+    };
+  });
+  expect(boxes.intersect).toBe(false);
+  expect(boxes.metaH).toBeLessThanOrEqual(24);
+  expect(boxes.headerH).toBeLessThanOrEqual(250);
+  expect(Math.abs(boxes.backCenterY - boxes.nameCenterY)).toBeLessThan(40);
+});
+
+test("message actions menu is fully opaque at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Menu Opacity Tester");
+  await createRoom(page, "Menu Room");
+
+  await page.getByPlaceholder(/Share a thought/).fill("menu opacity probe");
+  await page.getByRole("button", { name: "Send" }).click();
+  const article = page.locator("article").filter({ hasText: "menu opacity probe" }).first();
+  await expect(article).toBeVisible();
+  await article.getByRole("button", { name: "More actions" }).click();
+  const menu = page.locator(".msg-menu");
+  await expect(menu).toBeVisible();
+  const style = await menu.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { opacity: cs.opacity, bg: cs.backgroundColor };
+  });
+  expect(style.opacity).toBe("1");
+  expect(style.bg.startsWith("rgb(")).toBe(true);
+});
+
+test("suggestion tray is hidden until hover and does not shift the composer at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Tray Tester");
+  await createRoom(page, "Tray Room");
+
+  await page.waitForResponse((r) => r.url().includes("/suggestions"));
+  const chip = page.getByRole("button", { name: /Summarize this room/ });
+  await expect(chip).toHaveCount(0);
+  const sendYBefore = await page.getByRole("button", { name: "Send" }).evaluate((el) => el.getBoundingClientRect().y);
+  await page.hover("form.composer");
+  await expect(chip).toBeVisible();
+  const sendYAfter = await page.getByRole("button", { name: "Send" }).evaluate((el) => el.getBoundingClientRect().y);
+  expect(sendYAfter).toBe(sendYBefore);
+  await page.mouse.move(10, 10);
+  await expect(chip).toHaveCount(0);
+});
+
+test("context drawer overlays the thread on mobile at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Drawer Tester");
+  await createRoom(page, "Drawer Room");
+
+  await page.getByRole("button", { name: "Room info" }).click();
+  const drawer = page.locator(".context");
+  await expect(drawer).toBeVisible();
+  const style = await drawer.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { position: cs.position, width: r.width, viewport: window.innerWidth };
+  });
+  expect(style.position).toBe("fixed");
+  expect(style.width).toBeLessThanOrEqual(style.viewport);
+  await page.locator(".context nav").getByRole("button", { name: "Collapse side panel" }).click();
+  await expect(drawer).toHaveCount(0);
 });
 
 test("room list scrolls once it holds many rooms", async ({ page }) => {
