@@ -1,13 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-test("registration accepts a manually entered invitation code", async ({ page }) => {
+test("a manually entered dead invitation code is called out, not confirmed", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   const invitation = page.getByLabel("Invitation code");
   await expect(invitation).toBeVisible();
   await invitation.fill("a".repeat(48));
   await expect(invitation).toHaveValue("a".repeat(48));
-  await expect(page.getByText("Invitation loaded")).toBeVisible();
+  // A code that does not inspect successfully used to show a false
+  // "✓ Invitation loaded" confirmation (round-6 P1-2): the dead link
+  // must be called out instead, with no confirmation anywhere.
+  await expect(page.getByText("This invitation link is invalid or expired.")).toBeVisible();
+  await expect(page.getByText("Invitation loaded")).toHaveCount(0);
 });
 
 test("verified accounts return to sign in instead of registration", async ({ page }) => {

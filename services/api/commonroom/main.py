@@ -570,6 +570,13 @@ async def delete_account(x:DeleteAccount,response:Response,u:User=Depends(curren
         successor=db.query(Membership).filter(Membership.group_id==group_id,Membership.user_id!=u.id,Membership.active==True).first()
         if successor:
             successor.role="owner"
+            # The room's owner_id comes from Group.created_by: hand that to
+            # the successor too, or the room keeps showing the inert
+            # "Deleted user" placeholder as its owner (the blanket
+            # created_by rewrite below only touches rows still pointing
+            # at the departing user, so this survives it).
+            successor_group=db.get(Group,group_id)
+            if successor_group: successor_group.created_by=successor.user_id
         else:
             group=db.get(Group,group_id)
             if group:
@@ -734,6 +741,10 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         item=out(decision)
         _,item["confirmed_count"],_=active_decision_counts(db,decision)
         item["people_count"]=len(members)
+        # Who voted no, by display name: the Plans tab shows this next to
+        # the confirmed count, so a dissenting member is visible instead
+        # of silently outvoted.
+        item["objected_by"]=[row[0] for row in db.query(User.display_name).join(Approval,Approval.user_id==User.id).join(Membership,(Membership.user_id==Approval.user_id)&(Membership.group_id==gid)).filter(Approval.decision_id==decision.id,Approval.approved==False,Membership.active==True).all()]
         decisions.append(item)
     agent_payload=[]
     for agent in agents:
@@ -873,7 +884,7 @@ def direct_messages(tid:str,u:User=Depends(current_user),db:Session=Depends(get_
     thread=db.get(DirectThread,tid)
     if not thread: raise HTTPException(404,"Direct thread not found")
     thread_member(thread,u.id)
-    return [message_out(db,m) for m in db.query(DirectMessage).filter_by(thread_id=tid).order_by(DirectMessage.created_at).limit(500).all()]
+    return [message_out(db,m) for m in reversed(db.query(DirectMessage).filter_by(thread_id=tid).order_by(DirectMessage.created_at.desc()).limit(500).all())]
 
 @app.post("/direct-threads/{tid}/messages",status_code=201)
 def send_direct_message(tid:str,x:DirectMessageIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1110,7 +1121,7 @@ def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends
     if q:
         escaped=q[:200].replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
         query=query.filter(Message.content.ilike(f"%{escaped}%",escape="\\"))
-    return messages_out_for_user(db,query.order_by(Message.created_at).limit(500).all(),u.id)
+    return messages_out_for_user(db,list(reversed(query.order_by(Message.created_at.desc()).limit(500).all())),u.id)
 @app.get("/groups/{gid}/pinned")
 def pinned_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); return messages_out_for_user(db,db.query(Message).filter_by(group_id=gid).filter(Message.pinned_at.is_not(None)).order_by(Message.pinned_at.desc()).all(),u.id)

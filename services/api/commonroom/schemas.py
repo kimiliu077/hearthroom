@@ -70,7 +70,7 @@ class DecisionIn(BaseModel): title:str=Field(min_length=1,max_length=240); descr
 class ApprovalIn(BaseModel): approved:bool=True
 class SupersedeIn(BaseModel): replacement_title:str=Field(min_length=1,max_length=240); replacement_description:str=Field(max_length=20000)
 class ActionIn(BaseModel): title:str=Field(min_length=1,max_length=240); owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
-class ActionPatch(BaseModel): status:str=Field(pattern="^(OPEN|DONE)$")
+class ActionPatch(BaseModel): status:str=Field(pattern="^(OPEN|IN_PROGRESS|DONE|CANCELLED)$")
 class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); options:list[PollLabel]=Field(min_length=2,max_length=10); allow_multiple:bool=False
 class PollVoteIn(BaseModel): option_ids:list[ShortId]=Field(min_length=1,max_length=10)
 class DirectThreadIn(BaseModel): user_id:ShortId

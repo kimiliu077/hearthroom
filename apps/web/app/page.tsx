@@ -25,6 +25,7 @@ const suggestionTitlesZh: Record<string, string> = {
   "Summarize this room": "总结这个房间",
   "Turn this into a plan": "做成计划",
   "Find the open question": "找出未决问题",
+  "Help answer the latest question": "回答最新问题",
 };
 const displaySuggestionTitle = (title: string, language: Language) =>
   language === "zh" ? suggestionTitlesZh[title] || title : title;
@@ -32,6 +33,7 @@ const suggestionPromptsZh: Record<string, string> = {
   summary: "请简要总结一下这个房间里的决定和下一步。",
   plan: "把最近的讨论变成三条切实可行的下一步。",
   question: "我们还有什么重要问题没回答？",
+  answer: "请用两个简单的选项帮家人回答最新问题。",
 };
 const displaySuggestionPrompt = (s: Obj, language: Language) =>
   language === "zh" ? suggestionPromptsZh[s.id] || s.prompt : s.prompt;
@@ -57,7 +59,11 @@ async function call(path: string, token: string, init: RequestInit = {}) {
       : Array.isArray(detail) ? detail.map((x: any) => (x && x.msg ? `${(x.loc || []).join(".")}: ${x.msg}` : JSON.stringify(x))).join("; ")
       : detail ? JSON.stringify(detail)
       : `Request failed (${r.status})`;
-    throw new Error(message);
+    const err: any = new Error(message);
+    // Callers that retry (e.g. send on a transient 5xx) need the status;
+    // the message alone does not carry it.
+    err.status = r.status;
+    throw err;
   }
   return r.status === 204 ? null : r.json();
 }
@@ -156,6 +162,10 @@ export default function Home() {
   const [registering, setRegistering] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
+  // The inspect call for the ?invite= token failed (revoked or expired):
+  // without this the form still shows "✓ Invitation loaded" for a dead
+  // link, because inviteToken alone used to imply success.
+  const [inviteInvalid, setInviteInvalid] = useState(false);
   const [authEmail, setAuthEmail] = useState("");
   const [prefillPassword, setPrefillPassword] = useState("");
   const [search, setSearch] = useState("");
@@ -178,6 +188,14 @@ export default function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [createRoomOpen]);
+  // Same for the invite / add-helper dialogs (both share the `dialog`
+  // state): Escape must dismiss them, like the create-room dialog.
+  useEffect(() => {
+    if (!dialog) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDialog(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dialog]);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
   const [attachment, setAttachment] = useState<Obj | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -224,6 +242,14 @@ export default function Home() {
   const messagesRef = useRef<Obj[]>([]);
   const runsRef = useRef<typeof runs>({});
   const pendingMentionsRef = useRef<Record<string, string[]>>({});
+  // Stop-while-sending: Stop can only cancel a generation that already
+  // exists. If the message POST is still in flight there is nothing to
+  // cancel, so the stop is remembered here (agent id -> the in-flight
+  // send's client_request_id) and send() re-issues the cancel the moment
+  // the POST lands — otherwise the reply arrives after the card is gone.
+  // pendingSendRef tracks @-sends still in flight by the same key.
+  const pendingSendRef = useRef<Record<string, string>>({});
+  const stoppedWhileSendingRef = useRef<Record<string, string>>({});
   messagesRef.current = messages;
   runsRef.current = runs;
   const readTimer = useRef<number | null>(null);
@@ -245,9 +271,10 @@ export default function Home() {
         .then((invitation) => {
           if (cancelled) return;
           setInviteEmail(invitation.email);
+          setInviteInvalid(false);
           setAuthEmail(invitation.email);
         })
-        .catch(() => { if (!cancelled) setInviteEmail(""); });
+        .catch(() => { if (!cancelled) { setInviteEmail(""); setInviteInvalid(true); } });
     },250);
     return () => { cancelled=true; window.clearTimeout(timer); };
   }, [inviteToken]);
@@ -612,6 +639,13 @@ export default function Home() {
       if (v.type === "message.deleted")
         setMessages((old) => old.filter((x) => x.id !== v.id));
       if (v.type === "agent.started") {
+        // A run stopped while its message was still in flight: the
+        // generation only just started, so cancel it again instead of
+        // resurrecting the card.
+        if (stoppedWhileSendingRef.current[v.agent_id]) {
+          void call(`/groups/${gid}/generations/${v.agent_id}`, token, { method: "DELETE" }).catch(() => {});
+          return;
+        }
         // Attach this run under the message it is replying to, so the
         // pill sits under that message instead of above the composer.
         // A run that already knows its message (fresh @ send, set when
@@ -639,7 +673,7 @@ export default function Home() {
           },
         }));
       }
-      if (v.type === "agent.chunk")
+      if (v.type === "agent.chunk" && !stoppedWhileSendingRef.current[v.agent_id])
         setRuns((x) => ({
           ...x,
           [v.agent_id]: {
@@ -669,28 +703,43 @@ export default function Home() {
             return next;
           }), 8_000);
       }
-      if (v.type === "agent.stopped")
+      if (v.type === "agent.stopped") {
+        // Do not clear a stop-while-sending flag while that send is
+        // still in flight: the first DELETE (issued when the user hit
+        // Stop) always emits agent.cancelled even with no server task,
+        // and that event would wipe the flag before the POST lands and
+        // the re-cancel can fire. Only a terminal event for a
+        // generation with no send in flight may clear it.
+        if (!pendingSendRef.current[v.agent_id]) delete stoppedWhileSendingRef.current[v.agent_id];
         setRuns((x) => {
           if (x[v.agent_id]?.status !== "Generating") return x;
           const n = { ...x };
           delete n[v.agent_id];
           return n;
         });
+      }
       // A stopped run leaves no card behind: the user asked for it to be
       // gone, not for a permanent "Stopped" card (unlike Failed, which
       // keeps its Retry button, and Quiet, which fades after 8s).
-      if (v.type === "agent.cancelled")
+      if (v.type === "agent.cancelled") {
+        // Same guard as agent.stopped: a no-op DELETE's own
+        // agent.cancelled must not wipe a stop-while-sending flag whose
+        // POST has not landed yet.
+        if (!pendingSendRef.current[v.agent_id]) delete stoppedWhileSendingRef.current[v.agent_id];
         setRuns((x) => {
           if (!x[v.agent_id]) return x;
           const n = { ...x };
           delete n[v.agent_id];
           return n;
         });
-      if (v.type === "agent.error")
+      }
+      if (v.type === "agent.error") {
+        if (!pendingSendRef.current[v.agent_id]) delete stoppedWhileSendingRef.current[v.agent_id];
         setRuns((x) => ({
           ...x,
           [v.agent_id]: { status: "Failed", content: "", error: v.error, messageId: x[v.agent_id]?.messageId },
         }));
+      }
     };
     ws.onerror = () =>
       setError(WS_INTERRUPTED);
@@ -749,7 +798,15 @@ export default function Home() {
         setRegistering(false);
         return;
       }
-      if (!registering && inviteToken) await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
+      // Accept the invitation after registration too: in open mode the
+      // backend skips the invite branch at register time, so without
+      // this the new member never joins the room. In invite_only mode
+      // registration already consumed the token (and joined them), so
+      // the accept 403s there — tolerated, the membership exists.
+      if (inviteToken) {
+        if (registering) await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})}).catch(() => {});
+        else await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
+      }
       localStorage.removeItem("cr_user");
       localStorage.removeItem("cr_access_token");
       setToken("cookie");
@@ -779,6 +836,12 @@ export default function Home() {
     if (reply)
       content = `> Replying to ${nameOf(reply)}: ${reply.content.slice(0, 160)}\n\n${content}`;
     setBusy(true);
+    // Agents @-mentioned by this send, and its client_request_id: the
+    // stop-while-sending bookkeeping in the catch below needs both after
+    // the POST settles.
+    let invoked: Obj[] = [];
+    let requestId = "";
+    let postLanded = false;
     try {
       if (editing) {
         await call(`/groups/${gid}/messages/${editing.id}`, token, {
@@ -787,7 +850,7 @@ export default function Home() {
         });
         setEditing(null);
       } else {
-        const invoked = (ctx.agents || []).filter((agent: Obj) =>
+        invoked = (ctx.agents || []).filter((agent: Obj) =>
           new RegExp(`@${agent.name}\\b`, "i").test(content),
         );
         const startedAt = Date.now();
@@ -835,15 +898,30 @@ export default function Home() {
             }, 180_000);
           });
         }
-        const sent = await call(`/groups/${gid}/messages`, token, {
+        requestId = crypto.randomUUID();
+        invoked.forEach((agent: Obj) => { pendingSendRef.current[agent.id] = requestId; });
+        const postBody = {
           method: "POST",
           body: JSON.stringify({
             content,
-            client_request_id: crypto.randomUUID(),
+            client_request_id: requestId,
             attachment_id: attachment?.id || null,
             reply_to_id: reply?.id || null,
           }),
-        });
+        };
+        let sent;
+        try {
+          sent = await call(`/groups/${gid}/messages`, token, postBody);
+        } catch (e) {
+          // A 5xx may mean the message never landed (e.g. a transient
+          // pool timeout under load). Retrying once with the same
+          // client_request_id is safe: the server dedupes on
+          // (group, sender, client_request_id), so a first attempt that
+          // did land returns the same message instead of duplicating it.
+          if ((e as any)?.status >= 500) sent = await call(`/groups/${gid}/messages`, token, postBody);
+          else throw e;
+        }
+        postLanded = true;
         setMessages((old) =>
           old.some((message) => message.id === sent.id)
             ? old
@@ -858,6 +936,23 @@ export default function Home() {
         // the agent.started handler instead of overwriting the current
         // run's attachment.
         for (const agent of invoked) {
+          delete pendingSendRef.current[agent.id];
+          if (stoppedWhileSendingRef.current[agent.id] === requestId) {
+            // The user stopped this run while its message was still on
+            // its way: the POST has now created the generation
+            // server-side (the handler starts it before responding), so
+            // cancel it for real. The flag stays set until
+            // agent.cancelled/stopped clears it, so a late agent.started
+            // cannot resurrect the card.
+            await call(`/groups/${gid}/generations/${agent.id}`, token, { method: "DELETE" }).catch(() => {});
+            setRuns((current) => {
+              if (!current[agent.id]) return current;
+              const n = { ...current };
+              delete n[agent.id];
+              return n;
+            });
+            continue;
+          }
           const existing = runsRef.current[agent.id];
           if (existing?.status === "Generating" && existing.startedAt !== startedAt) {
             const queue = pendingMentionsRef.current[agent.id] || [];
@@ -888,6 +983,15 @@ export default function Home() {
       setReply((current) => (current?.id === reply?.id ? null : current));
       setAttachment((current) => (current?.id === attachment?.id ? null : current));
     } catch (e) {
+      if (!postLanded) {
+        // The POST never landed, so no generation will start for this
+        // send: drop any stop-while-sending flags it left behind, or a
+        // later run for the same agent would be suppressed.
+        invoked.forEach((agent: Obj) => {
+          delete pendingSendRef.current[agent.id];
+          if (stoppedWhileSendingRef.current[agent.id] === requestId) delete stoppedWhileSendingRef.current[agent.id];
+        });
+      }
       // Queue when the message never reached the server: the browser is
       // offline, or the request failed before any response (server down,
       // connection refused — fetch rejects with a TypeError). An HTTP
@@ -1098,6 +1202,7 @@ export default function Home() {
         inviteToken={inviteToken}
         setInviteToken={setInviteToken}
         inviteEmail={inviteEmail}
+        inviteInvalid={inviteInvalid}
         authEmail={authEmail}
         setAuthEmail={setAuthEmail}
         prefillPassword={prefillPassword}
@@ -1116,8 +1221,13 @@ export default function Home() {
       name={ctx.agents?.find((a: Obj) => a.id === aid)?.name || "Agent"}
       provider={ctx.agents?.find((a: Obj) => a.id === aid)?.provider}
       run={r}
-      onStop={() =>
-        call(`/groups/${gid}/generations/${aid}`, token, {
+      onStop={() => {
+        // If this run's message is still on its way to the server, there
+        // is no generation to cancel yet: remember the stop so send()
+        // cancels the generation the moment the POST lands.
+        const pending = pendingSendRef.current[aid];
+        if (pending) stoppedWhileSendingRef.current[aid] = pending;
+        return call(`/groups/${gid}/generations/${aid}`, token, {
           method: "DELETE",
         })
           .then(() =>
@@ -1128,8 +1238,8 @@ export default function Home() {
               return n;
             }),
           )
-          .catch(fail)
-      }
+          .catch(fail);
+      }}
       onRetry={() =>
         send(
           undefined,
@@ -1212,7 +1322,7 @@ export default function Home() {
       </aside>
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         {!gid ? (
-          <Welcome onDemo={bootstrap} onCreate={() => createGroup()} />
+          <Welcome onDemo={bootstrap} onCreate={() => createGroup()} error={error} onClearError={() => setError("")} />
         ) : (
           <>
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
@@ -1594,7 +1704,7 @@ export default function Home() {
   );
 }
 
-function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, authEmail, setAuthEmail, prefillPassword, onSubmit, error, notice }: any) {
+function Auth({ registering, setRegistering, inviteToken, setInviteToken, inviteEmail, inviteInvalid, authEmail, setAuthEmail, prefillPassword, onSubmit, error, notice }: any) {
   const { language, setLanguage, t } = useI18n();
   const passwordRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -1672,7 +1782,9 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
             <p id="invitation-help" className="mt-1.5 text-xs leading-relaxed text-[var(--muted)]">
               {inviteEmail
                 ? `✓ ${t("auth.invite.loaded")} · ${inviteEmail}`
-                : inviteToken ? `✓ ${t("auth.invite.loaded")}` : t("auth.invite.help")}
+                : inviteInvalid
+                  ? (language === "zh" ? "邀请链接无效或已过期。" : "This invitation link is invalid or expired.")
+                  : t("auth.invite.help")}
             </p>
           </div>
         )}
@@ -1705,11 +1817,19 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
     </main>
   );
 }
-function Welcome({ onDemo, onCreate }: any) {
+function Welcome({ onDemo, onCreate, error, onClearError }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
     <div className="welcome-shell grid h-full place-items-center p-5 sm:p-8">
       <div className="welcome-card max-w-xl p-7 text-center sm:p-10">
+        {error && (
+          <div className="app-error mb-4 rounded-lg p-2 text-left text-sm" role="alert">
+            {error}
+            <button onClick={onClearError} className="float-right">
+              ×
+            </button>
+          </div>
+        )}
         <div className="welcome-kicker">{language === "zh" ? "共享空间" : "A shared space"}</div>
         <button
           type="button"
@@ -1873,6 +1993,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             ) : (
               <>
                 <p className="break-all text-[#b9b2ff]">{shareInfo.url}</p>
+                <p className="mt-1 text-[#8d99ad]">{language === "zh" ? "链接 72 小时后过期" : "This link expires in 72 hours"}</p>
                 <button onClick={async () => { try { await navigator.clipboard?.writeText(shareInfo.url); setShareInfo({ url: shareInfo.url, copied: true }); } catch { setShareInfo({ url: shareInfo.url, copied: false }); } }} className="mt-1 text-[#b9b2ff]">{shareInfo.copied ? (language === "zh" ? "已复制" : "Copied") : (language === "zh" ? "复制链接" : "Copy link")}</button>
               </>
             )}
@@ -1885,7 +2006,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
               {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1">↓</button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? "Hide image" : "Preview image"}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -2116,6 +2237,26 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     });
     return prefsSaveQueue.current;
   };
+  // Upcoming events first (soonest first), then past ones (most recent
+  // first) with an expired tag: the server returns starts_at ascending,
+  // so without this a stale event sits at the top of the list looking
+  // exactly like a future one.
+  // "now" lives in state, refreshed by an effect + a 60s timer: calling
+  // Date.now() during render trips the React Compiler lint in CI (the
+  // RunCard component uses the same pattern for its elapsed timer).
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const sortedEvents = [...(ctx.events || [])].sort((a: Obj, b: Obj) => {
+    const aPast = new Date(a.starts_at).getTime() < now;
+    const bPast = new Date(b.starts_at).getTime() < now;
+    if (aPast !== bPast) return aPast ? 1 : -1;
+    const d = new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
+    return aPast ? -d : d;
+  });
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
     <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); form.reset(); refresh(); } catch (err) { fail(err); } }}>
@@ -2124,7 +2265,7 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
       <input name="location" className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
       <button className="small-primary w-full">{language === "zh" ? "添加提醒" : "Add reminder"}</button>
     </form>
-    <div className="mt-4 space-y-2">{(ctx.events || []).map((event: Obj) => <Card key={event.id}><div className="flex justify-between gap-2"><div><b>{event.title}</b><small className="block text-[#8d99ad]">{new Date(event.starts_at).toLocaleString()} {event.location ? `· ${event.location}` : ""}</small></div><button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></Card>)}</div>
+    <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}><div className="flex justify-between gap-2"><div><b>{event.title}</b>{new Date(event.starts_at).getTime() < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(event.starts_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US")} {event.location ? `· ${event.location}` : ""}</small></div><button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_messages !== false} onChange={(e) => updateNotifications({notify_messages:e.target.checked})} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
     <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_mentions !== false} onChange={(e) => updateNotifications({notify_mentions:e.target.checked})} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
@@ -2223,8 +2364,8 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
-          <div><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role}</small></div>
-          <div className="flex items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">member</option><option value="caregiver">caregiver</option></select>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
+          <div className="flex items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
@@ -2372,7 +2513,7 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
             <p className="m-0">{m.content}</p>
             <div className="mt-2 flex justify-between text-xs text-[#657189]">
               <span>
-                v{m.version} · {m.validity}
+                v{m.version} · {m.validity === "current" ? (language === "zh" ? "当前" : "current") : m.validity}
               </span>
               <button
                 onClick={async () => {
@@ -2435,6 +2576,9 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
           className="field mt-2 min-h-20"
           required
         />
+        <p className="mt-1 text-[11px] text-[#8d99ad]">
+          {language === "zh" ? "每行一个选项，最少 2 个、最多 10 个。" : "One option per line, 2–10 options."}
+        </p>
         <button className="small-primary">{language === "zh" ? "发起投票" : "Start a vote"}</button>
       </form>
       {(ctx.polls || []).map((poll: Obj) => {
@@ -2443,7 +2587,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
           <Card key={poll.id}>
             <div className="flex items-start justify-between gap-2">
               <b>{poll.question}</b>
-              <span className="text-[10px] text-[#8d99ad]">{poll.total_voters || 0} voted</span>
+              <span className="text-[10px] text-[#8d99ad]">{poll.total_voters || 0} {language === "zh" ? "人已投" : "voted"}</span>
             </div>
             <div className="mt-3 space-y-2">
               {poll.options.map((option: Obj) => (
@@ -2535,7 +2679,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           <div className="flex items-start justify-between gap-2">
             <b>{d.title}</b>
             <span className="rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
-              {d.confirmed_count || 0}/{d.people_count || 0} confirmed
+              {d.confirmed_count || 0}/{d.people_count || 0} {language === "zh" ? "人已确认" : "confirmed"}
             </span>
           </div>
           <p className="my-1 text-xs text-[#aab3c4]">{d.description}</p>
@@ -2555,6 +2699,25 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
             >
               {language === "zh" ? "我同意" : "I agree"}
             </button>
+          )}
+          {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
+            <button
+              onClick={async () => {
+                await call(`/decisions/${d.id}/approve`, token, {
+                  method: "POST",
+                  body: JSON.stringify({ approved: false }),
+                });
+                refresh();
+              }}
+              className="ml-2 text-xs text-red-300"
+            >
+              {language === "zh" ? "我不同意" : "I disagree"}
+            </button>
+          )}
+          {d.objected_by?.length > 0 && (
+            <span className="ml-2 text-[10px] text-red-300">
+              {language === "zh" ? "反对：" : "Objected: "}{d.objected_by.join("、")}
+            </span>
           )}
           {d.state !== "SUPERSEDED" && (
             <button
@@ -2600,7 +2763,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
 }
 function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const { language } = useI18n();
-  const [v, setV] = useState(""), [dueAt, setDueAt] = useState("");
+  const [v, setV] = useState(""), [dueAt, setDueAt] = useState(""), [ownerId, setOwnerId] = useState(me.id);
   return (
     <>
       <PanelTitle title={language === "zh" ? "下一步" : "Next steps"} />
@@ -2612,12 +2775,13 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               method: "POST",
               body: JSON.stringify({
                 title: v,
-                owner_id: me.id,
+                owner_id: ownerId || me.id,
                 due_at: dueAt ? new Date(dueAt).toISOString() : null,
               }),
             });
             setV("");
             setDueAt("");
+            setOwnerId(me.id);
             refresh();
           } catch (e) {
             fail(e);
@@ -2632,6 +2796,12 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           className="field"
           required
         />
+        <label className="mt-2 block text-xs text-[#8d99ad]">
+          {language === "zh" ? "负责人" : "Owner"}
+          <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="field mt-1">
+            {(ctx.members || []).map((m: Obj) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+          </select>
+        </label>
         <label className="mt-2 block text-xs text-[#8d99ad]">
           {language === "zh" ? "可选提醒时间" : "Optional reminder"}
           <input
@@ -2648,6 +2818,11 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           <div className="flex items-start justify-between gap-2">
             <span>
               {a.status === "DONE" ? "✓" : "○"} {a.title}
+              {a.owner_id && (ctx.members || []).find((m: Obj) => m.id === a.owner_id) && (
+                <small className="mt-1 block text-[#8d99ad]">
+                  {(ctx.members || []).find((m: Obj) => m.id === a.owner_id).display_name}
+                </small>
+              )}
               {a.due_at && (
                 <small className={`mt-1 block ${a.status !== "DONE" && new Date(a.due_at) < new Date() ? "text-red-300" : "text-[#8d99ad]"}`}>
                   {a.status !== "DONE" && new Date(a.due_at) < new Date() ? (language === "zh" ? "已逾期 · " : "Overdue · ") : (language === "zh" ? "截止 · " : "Due · ")}
@@ -2658,11 +2833,21 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
             <select
               value={a.status}
               onChange={async (e) => {
-                await call(`/actions/${a.id}`, token, {
-                  method: "PATCH",
-                  body: JSON.stringify({ status: e.target.value }),
-                });
-                refresh();
+                try {
+                  await call(`/actions/${a.id}`, token, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: e.target.value }),
+                  });
+                  refresh();
+                } catch (err) {
+                  // The select is controlled by server state, but without
+                  // a re-render the browser keeps the user's pick: on a
+                  // failed PATCH the card and the dropdown would disagree.
+                  // Show the error and re-render from the server so the
+                  // dropdown snaps back to the real status.
+                  fail(err);
+                  refresh();
+                }
               }}
               className="bg-transparent text-xs text-[#b9b2ff]"
             >
@@ -2707,7 +2892,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         }}
       >
         <p className="text-sm text-[#8d99ad]">
-          {language === "zh" ? "已注册用户会直接加入；新用户会生成一个 7 天有效的专属邀请链接。" : "Registered people join immediately; new people get a private link valid for 7 days."}
+          {language === "zh" ? "已注册用户会收到邀请链接，点开即加入；新用户会生成一个 7 天有效的专属邀请链接。" : "Registered people get an invitation link to accept; new people get a private link valid for 7 days."}
         </p>
         <input
           name="email"
@@ -2719,13 +2904,23 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         <button className="small-primary">{language === "zh" ? "邀请" : "Invite"}</button>
         {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p><button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
       </form>
-      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.email}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {new Date(item.expires_at).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }
 function DirectDialog({ token, me, target, close, fail }: any) {
   const { language } = useI18n();
   const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
+  const [attachment, setAttachment] = useState<Obj | null>(null);
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  const filePicker = useRef<HTMLInputElement | null>(null);
+  const roleLabel = !target.role ? "" : target.role === "owner" ? (language === "zh" ? "房主" : "Owner") : target.role === "member" ? (language === "zh" ? "成员" : "Member") : target.role;
+  // Escape closes the dialog, like the invite / add-helper modals.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const load = async (id: string) => setMessages(await call(`/direct-threads/${id}/messages`, token));
   useEffect(() => {
     let active = true;
@@ -2741,24 +2936,47 @@ function DirectDialog({ token, me, target, close, fail }: any) {
     const interval = window.setInterval(() => void load(thread.id).catch(fail), 2500);
     return () => window.clearInterval(interval);
   }, [thread?.id]);
+  async function uploadAttachment(file: File) {
+    if (!thread) return;
+    const form = new FormData();
+    form.append("file", file);
+    form.append("thread_id", thread.id);
+    const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
+    if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
+    setAttachment(await response.json());
+  }
+  async function openAttachment(id: string) {
+    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
+    if (!response.ok) throw new Error("Unable to play attachment");
+    return URL.createObjectURL(await response.blob());
+  }
+  async function downloadAttachment(id: string, name: string) {
+    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
+    if (!response.ok) return fail(new Error("Unable to download attachment"));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
+  }
   async function send(e: FormEvent) {
     e.preventDefault();
     if (!thread || !text.trim()) return;
     setBusy(true);
     try {
-      const message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify({ content: text.trim(), client_request_id: crypto.randomUUID() }) });
-      setMessages((old) => [...old, message]); setText("");
+      const message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify({ content: text.trim(), client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null }) });
+      setMessages((old) => [...old, message]); setText(""); setAttachment(null);
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{target.role ? ` (${target.role})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
+        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}>{m.content}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(m.created_at).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } try { const url = await openAttachment(m.attachment.id); setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => void downloadAttachment(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
+        {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span>📎 {attachment.name}</span><button type="button" onClick={() => setAttachment(null)}>×</button></div>}
         <form onSubmit={send} className="mt-3 flex gap-2">
+          <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
+          <button type="button" disabled={!thread} onClick={() => filePicker.current?.click()} aria-label={language === "zh" ? "添加附件" : "Add attachment"}>📎</button>
           <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder={language === "zh" ? "写一条私聊消息" : "Write a private message"} required />
           <button disabled={busy} className="small-primary mt-0">{language === "zh" ? "发送" : "Send"}</button>
         </form>

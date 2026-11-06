@@ -10,7 +10,10 @@ def setup_group(c):
     a=reg(c,"a@example.com","Alice"); b=reg(c,"b@example.com","Bob")
     g=c.post("/groups",headers=auth(a),json={"name":"Launch"}).json()
     invitation=c.post(f"/groups/{g['id']}/members",headers=auth(a),json={"email":"b@example.com"}).json()
-    assert c.post("/groups/invites/accept",headers=auth(b),json={"invite_token":invitation["invite_token"]}).status_code==200
+    # Registered users join directly now (pending:false, no token); only
+    # a pending invite needs the accept call.
+    if invitation.get("pending"):
+        assert c.post("/groups/invites/accept",headers=auth(b),json={"invite_token":invitation["invite_token"]}).status_code==200
     return a,b,g
 
 def test_auth_and_group_isolation(client):
@@ -352,6 +355,16 @@ def test_superseded_decision_is_not_current(client):
 def test_action_items(client):
     a,b,g=setup_group(client); item=client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"Book hotel","owner_id":b["user"]["id"]}).json()
     assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":"DONE"}).json()["status"]=="DONE"
+
+def test_action_items_accept_all_four_statuses(client):
+    # The frontend status dropdown offers OPEN/IN_PROGRESS/DONE/CANCELLED
+    # and the update handler accepts all four, but the request schema
+    # used to allow only OPEN|DONE, so IN_PROGRESS and CANCELLED 422'd
+    # and the dropdown silently disagreed with the card.
+    a,b,g=setup_group(client); item=client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"Book hotel","owner_id":b["user"]["id"]}).json()
+    for status in ["IN_PROGRESS","CANCELLED","OPEN","DONE"]:
+        assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":status}).json()["status"]==status
+    assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":"BOGUS"}).status_code==422
 
 def test_action_and_agent_memory_cannot_cross_group_boundaries(client):
     a,b,g=setup_group(client); c=reg(client,"other-group@example.com","Other")
@@ -919,3 +932,78 @@ def test_bounded_generate_times_out_and_releases_slot(monkeypatch):
     with pytest.raises(main_module.ProviderError):
         asyncio.run(main_module.bounded_generate(HangingAdapter()))
     assert asyncio.run(main_module.bounded_generate(FastAdapter())) == "ok"
+
+def test_message_list_returns_newest_500_in_chronological_order(client):
+    # A room past 500 messages used to return the OLDEST 500, so the newest
+    # messages (and the unread divider, which lives outside that window)
+    # were invisible forever. The window must be the newest 500, still
+    # returned oldest-first for rendering.
+    from datetime import datetime, timedelta, timezone
+    a, _b, g = setup_group(client)
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        for i in range(1, 601):
+            db.add(Message(group_id=g["id"], sender_type="human", sender_id=a["user"]["id"], content=f"msg-{i:04d}", created_at=base + timedelta(seconds=i)))
+        db.commit()
+    rows = client.get(f"/groups/{g['id']}/messages", headers=auth(a)).json()
+    assert len(rows) == 500
+    assert rows[0]["content"] == "msg-0101"
+    assert rows[-1]["content"] == "msg-0600"
+    assert [r["content"] for r in rows] == [f"msg-{i:04d}" for i in range(101, 601)]
+
+def test_message_list_boundary_501_keeps_the_newest(client):
+    from datetime import datetime, timedelta, timezone
+    a, _b, g = setup_group(client)
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        for i in range(1, 502):
+            db.add(Message(group_id=g["id"], sender_type="human", sender_id=a["user"]["id"], content=f"m-{i:04d}", created_at=base + timedelta(seconds=i)))
+        db.commit()
+    rows = client.get(f"/groups/{g['id']}/messages", headers=auth(a)).json()
+    assert len(rows) == 500
+    assert rows[0]["content"] == "m-0002"
+    assert rows[-1]["content"] == "m-0501"
+
+def test_direct_message_list_returns_newest_500(client):
+    from datetime import datetime, timedelta, timezone
+    from commonroom.models import DirectMessage
+    a = reg(client, "dm-a@example.com", "DM A")
+    b = reg(client, "dm-b@example.com", "DM B")
+    thread = client.post("/direct-threads", headers=auth(a), json={"user_id": b["user"]["id"]}).json()
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        for i in range(1, 511):
+            db.add(DirectMessage(thread_id=thread["id"], sender_id=a["user"]["id"], content=f"dm-{i:04d}", created_at=base + timedelta(seconds=i)))
+        db.commit()
+    rows = client.get(f"/direct-threads/{thread['id']}/messages", headers=auth(a)).json()
+    assert len(rows) == 500
+    assert rows[0]["content"] == "dm-0011"
+    assert rows[-1]["content"] == "dm-0510"
+
+def test_delete_account_transfers_room_ownership_to_successor(client):
+    # The successor's membership role was already promoted to owner, but
+    # Group.created_by (which /context reports as owner_id) was rewritten
+    # to the inert "Deleted user" placeholder, so the room kept showing a
+    # deleted user as its owner.
+    a, b, g = setup_group(client)
+    r = client.request("DELETE", "/auth/account", headers=auth(a), json={"password": "safe-password-123"})
+    assert r.status_code == 200, r.text
+    ctx = client.get(f"/groups/{g['id']}/context", headers=auth(b)).json()
+    assert ctx["owner_id"] == b["user"]["id"]
+    assert ctx["my_role"] == "owner"
+    assert [m["id"] for m in ctx["members"]] == [b["user"]["id"]]
+
+def test_invite_registered_user_stays_pending_until_accept(client):
+    # Joining a room needs the invitee's own accept, even for registered
+    # users (see test_existing_user_must_accept_invitation). The invite
+    # dialog used to promise direct join; the API must keep returning a
+    # pending token so the dialog copy stays honest.
+    a = reg(client, "inv-a@example.com", "Inviter")
+    c = reg(client, "inv-c@example.com", "Invitee")
+    g = client.post("/groups", headers=auth(a), json={"name": "Pending Invite"}).json()
+    r = client.post(f"/groups/{g['id']}/members", headers=auth(a), json={"email": "inv-c@example.com"})
+    assert r.status_code == 200, r.text
+    assert r.json()["pending"] is True and "invite_token" in r.json()
+    assert client.get(f"/groups/{g['id']}/messages", headers=auth(c)).status_code == 403
+    assert client.post("/groups/invites/accept", headers=auth(c), json={"invite_token": r.json()["invite_token"]}).status_code == 200
+    assert client.get(f"/groups/{g['id']}/messages", headers=auth(c)).status_code == 200
