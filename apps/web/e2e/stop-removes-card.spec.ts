@@ -12,6 +12,13 @@ test("stopping a Thinking run removes its card", async ({ page }) => {
   await page.getByRole("button", { name: "Try a shared plan" }).click();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
 
+  // The run card is only created when the @-mention matches a loaded agent,
+  // and ctx.agents arrives with the first /context refresh after room
+  // entry. Sending before that loads silently drops the mention (no card
+  // ever appears) — on a slow runner the test raced the fetch and flaked
+  // on the toHaveCount(1) below. Wait for the Planner chip first.
+  await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+
   // Hold the message POST so the optimistic Thinking card stays up
   // long enough to Stop it; the DELETE cancel endpoint always succeeds
   // and emits agent.cancelled even with no server task yet.
