@@ -349,6 +349,11 @@ select:focus-visible {
   white-space: nowrap;
   max-width: 12rem;
   min-width: 0;
+  /* Never squash to fit the strip: at 320px the chips used to compress
+     to ~23px wide (just the ✦ glyph) and every helper name vanished.
+     With shrink disabled they wrap to the next row instead, and the
+     max-width + ellipsis still caps long names. */
+  flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

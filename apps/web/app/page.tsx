@@ -133,6 +133,23 @@ export default function Home() {
     typeof window === "undefined" ? true : window.innerWidth > 850
   );
   const [showSidebar, setShowSidebar] = useState(true);
+  // The drawer is in-grid at ≥1208px but a fixed overlay below it. If the
+  // window shrinks across that boundary with the drawer open (a desktop
+  // browser dragged narrow, DevTools responsive mode), the overlay covers
+  // the thread and intercepts clicks. Auto-close on the downward crossing
+  // only, so a drawer the user deliberately opened on a narrow screen
+  // stays open through later small resizes.
+  const prevWidthRef = useRef(typeof window === "undefined" ? 0 : window.innerWidth);
+  useEffect(() => {
+    const onResize = () => {
+      const w = window.innerWidth;
+      if (prevWidthRef.current > 1207 && w <= 1207) setShowContext(false);
+      prevWidthRef.current = w;
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const [registering, setRegistering] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -144,6 +161,10 @@ export default function Home() {
   const [runs, setRuns] = useState<
     Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string }>
   >({});
+  // A generation is in progress: while one runs, the suggestion tray must
+  // stay out of the way — it is an absolute overlay above the composer and
+  // covers the run card's Stop button exactly when the user most wants it.
+  const runActive = Object.values(runs).some((r) => r.status === "Generating");
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [createRoomName, setCreateRoomName] = useState("");
@@ -688,6 +709,12 @@ export default function Home() {
     e?.preventDefault();
     let content = (override ?? composer.current?.value ?? text).trim();
     if (!content || !gid) return;
+    // Sending closes the suggestion tray: it is an overlay above the
+    // composer and would otherwise cover the run card's Stop button for
+    // the @-mention just sent. (runActive also gates it from reopening
+    // while the generation runs.)
+    setShowTray(false);
+    setTrayPinned(false);
     // What the user actually typed, before the reply quote is prepended
     // below. The clear guard must compare against this, not the final
     // content: for a reply the final content carries the quote prefix,
@@ -1315,19 +1342,19 @@ export default function Home() {
             )}
             <div
               className="relative"
-              onMouseEnter={() => setShowTray(true)}
+              onMouseEnter={() => { if (!runActive) setShowTray(true); }}
               onMouseLeave={() => { if (!trayPinned) setShowTray(false); }}
               onTouchStart={(e) => {
                 const el = e.target as HTMLElement;
                 if (el.closest("textarea, input, button")) return;
                 if (trayTimer.current) window.clearTimeout(trayTimer.current);
-                trayTimer.current = window.setTimeout(() => setShowTray(true), 500);
+                trayTimer.current = window.setTimeout(() => { if (!runActive) setShowTray(true); }, 500);
               }}
               onTouchEnd={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
               onTouchMove={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
               onTouchCancel={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
             >
-            {!!suggestions.length && !mentionOpen && !reply && !editing && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); setTrayPinned(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => { setShowTray(false); setTrayPinned(false); }} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
+            {!!suggestions.length && !mentionOpen && !reply && !editing && !runActive && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); setTrayPinned(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => { setShowTray(false); setTrayPinned(false); }} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
