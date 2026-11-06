@@ -61,6 +61,9 @@ async function call(path: string, token: string, init: RequestInit = {}) {
   }
   return r.status === 204 ? null : r.json();
 }
+// Shown when the realtime socket drops; cleared when a socket reconnects
+// or a refresh succeeds, by exact match so other error text is untouched.
+const WS_INTERRUPTED = "Realtime connection interrupted. Messages still work; reconnecting shortly.";
 function isQuietTime(preferences: Obj) {
   const quiet = preferences?.quiet_hours;
   if (!quiet?.start || !quiet?.end) return false;
@@ -168,6 +171,13 @@ export default function Home() {
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [createRoomName, setCreateRoomName] = useState("");
+  const [createRoomError, setCreateRoomError] = useState("");
+  useEffect(() => {
+    if (!createRoomOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCreateRoomOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [createRoomOpen]);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
   const [attachment, setAttachment] = useState<Obj | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -241,20 +251,27 @@ export default function Home() {
     },250);
     return () => { cancelled=true; window.clearTimeout(timer); };
   }, [inviteToken]);
+  // Sends queued offline messages once the server is reachable again.
+  // Returns true when at least one queued message was sent. Runs on the
+  // online event, on room entry, and after every successful refresh — the
+  // last one matters when the server (not the browser) was down, because
+  // no online event fires for that recovery.
+  const flushOffline = async (): Promise<boolean> => {
+    if (!token || !me?.id || !navigator.onLine) return false;
+    let pending: Obj[]=[]; try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-100) : []; } catch { pending=[]; }
+    if (!pending.length) return false;
+    const remaining: Obj[]=[];
+    const now=Date.now();
+    for (const item of pending) {
+      if (!item.owner_id || now-Number(item.created_at || 0)>7*24*60*60*1000) continue;
+      if (item.owner_id!==me.id) { remaining.push(item); continue; }
+      try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); }
+    }
+    if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
+    return pending.length !== remaining.length;
+  };
   useEffect(() => {
-    const flush = async () => {
-      if (!token || !me?.id || !navigator.onLine) return;
-      let pending: Obj[]=[]; try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-100) : []; } catch { pending=[]; }
-      const remaining: Obj[]=[];
-      const now=Date.now();
-      for (const item of pending) {
-        if (!item.owner_id || now-Number(item.created_at || 0)>7*24*60*60*1000) continue;
-        if (item.owner_id!==me.id) { remaining.push(item); continue; }
-        try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); }
-      }
-      if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
-      if (pending.length !== remaining.length) void refresh();
-    };
+    const flush = () => { void flushOffline().then((sent) => { if (sent) void refresh(); }); };
     window.addEventListener("online",flush); void flush(); return () => window.removeEventListener("online",flush);
   }, [token, gid, me?.id]);
   useEffect(() => {
@@ -462,6 +479,12 @@ export default function Home() {
       });
       setCtx(c);
       setSuggestions(s);
+      // The server answered, so it is reachable again: flush anything
+      // queued while it was down, and clear a stale network-failure
+      // banner (a "Failed to fetch" that no longer applies). Any other
+      // error text is left alone.
+      void flushOffline().then((sent) => { if (sent) void refresh(); });
+      setError((cur) => (cur === "Failed to fetch" || cur === (language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.") || cur === WS_INTERRUPTED ? "" : cur));
     } catch (e) {
       if (navigator.onLine) fail(e);
     } finally {
@@ -542,12 +565,25 @@ export default function Home() {
         : { firstId: newOthers[0].id, count: newOthers.length, jump: false },
     );
   }, [messages, me]);
+  // Realtime socket lifecycle: the effect re-runs when wsNonce changes,
+  // which is how a dropped socket reconnects. wsClosedByUsRef tells the
+  // close handler the socket was closed on purpose (room change,
+  // unmount), so it must not schedule a reconnect for that one.
+  const [wsNonce, setWsNonce] = useState(0);
+  const wsClosedByUsRef = useRef(false);
+  const wsRetryRef = useRef(0);
+  const wsRetryTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (!gid || !token) return;
+    wsClosedByUsRef.current = false;
     const ws = new WebSocket(
       `${API.replace("http", "ws")}/ws/groups/${gid}`,
     );
-    ws.onopen = () =>
+    ws.onopen = () => {
+      wsRetryRef.current = 0;
+      // A reconnected socket clears the banner the disconnect set; any
+      // other error text (e.g. a failed action) is left alone.
+      setError((cur) => (cur === WS_INTERRUPTED ? "" : cur));
       // The backend's first-frame auth takes the token field only for
       // type "auth", and falls back to the cr_session cookie otherwise.
       // This app authenticates with cookies (token state is literally
@@ -558,6 +594,7 @@ export default function Home() {
       // first frame for cookie sessions so the backend uses the cookie;
       // keep the token frame for the (currently unused) JWT case.
       ws.send(JSON.stringify(token === "cookie" ? { type: "hello" } : { type: "auth", token }));
+    };
     ws.onmessage = (e) => {
       const v = JSON.parse(e.data);
       if (v.type === "message")
@@ -656,11 +693,29 @@ export default function Home() {
         }));
     };
     ws.onerror = () =>
-      setError(
-        "Realtime connection interrupted. Messages still work; reconnecting when the room reloads.",
-      );
-    return () => ws.close();
-  }, [gid, token, me]);
+      setError(WS_INTERRUPTED);
+    ws.onclose = (e) => {
+      // A mid-session drop fires close, not error (e.g. close 1012 when
+      // the server restarts) — without this handler the banner above
+      // never appeared and nothing ever reconnected: realtime silently
+      // died and only the 2s REST poll kept the room alive.
+      // The server closes every socket with 1008 when a room is deleted;
+      // reconnecting there would hammer a room that no longer exists.
+      if (wsClosedByUsRef.current || e.code === 1008) return;
+      setError(WS_INTERRUPTED);
+      // Give up after 10 tries (~5 minutes of backoff) and leave the
+      // banner up, instead of retrying forever against a dead session.
+      if (wsRetryRef.current >= 10) return;
+      const delay = Math.min(30000, 3000 * 2 ** wsRetryRef.current);
+      wsRetryRef.current += 1;
+      wsRetryTimerRef.current = window.setTimeout(() => setWsNonce((n) => n + 1), delay);
+    };
+    return () => {
+      wsClosedByUsRef.current = true;
+      if (wsRetryTimerRef.current) { window.clearTimeout(wsRetryTimerRef.current); wsRetryTimerRef.current = null; }
+      ws.close();
+    };
+  }, [gid, token, me, wsNonce]);
   useEffect(() => {
     if (!gid || !("Notification" in window) || Notification.permission !== "granted") return;
     const timers=(ctx.events || []).map((event: Obj) => {
@@ -833,10 +888,16 @@ export default function Home() {
       setReply((current) => (current?.id === reply?.id ? null : current));
       setAttachment((current) => (current?.id === attachment?.id ? null : current));
     } catch (e) {
-      if (!navigator.onLine && !editing) {
+      // Queue when the message never reached the server: the browser is
+      // offline, or the request failed before any response (server down,
+      // connection refused — fetch rejects with a TypeError). An HTTP
+      // error is different: the server answered, so the message may
+      // already be stored and re-sending could duplicate it. The
+      // attachment rides along when it was uploaded before the outage.
+      if (!editing && (!navigator.onLine || e instanceof TypeError)) {
         let pending: Obj[] = [];
         try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
-        pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: null, reply_to_id: reply?.id || null } });
+        pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null, reply_to_id: reply?.id || null } });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
         setText((current) => (current.trim() === typed ? "" : current));
         setReply((current) => (current?.id === reply?.id ? null : current));
@@ -921,7 +982,7 @@ export default function Home() {
     // No native prompt(): an automated browser dismisses it before any name
     // can be typed, which made room creation untestable. A bare call opens
     // the in-page dialog instead; the dialog submits with an explicit name.
-    if (name === undefined) { setCreateRoomName(""); setCreateRoomOpen(true); return false; }
+    if (name === undefined) { setCreateRoomName(""); setCreateRoomError(""); setCreateRoomOpen(true); return false; }
     const value = name.trim();
     if (!value) return false;
     try {
@@ -935,6 +996,26 @@ export default function Home() {
     } catch (e) {
       fail(e);
       return false;
+    }
+  }
+  async function deleteRoom() {
+    // Owner-only: the backend cascade-deletes messages, memories, polls,
+    // decisions and attachments, and closes every room socket with 1008.
+    try {
+      await call(`/groups/${gid}`, token, { method: "DELETE" });
+      setGid("");
+      await loadGroups();
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function leaveRoom() {
+    try {
+      await call(`/groups/${gid}/members/${me?.id}`, token, { method: "DELETE" });
+      setGid("");
+      await loadGroups();
+    } catch (e) {
+      fail(e);
     }
   }
   async function bootstrap() {
@@ -1198,6 +1279,11 @@ export default function Home() {
                     <button onClick={() => { setShowRoomMenu(false); void call(`/groups/${gid}/share-links`,token).then(async (links:Obj[]) => { const active=links.filter((link) => !link.revoked); if (!active.length) { setError(language === "zh" ? "没有可撤销的分享链接。" : "There are no active share links."); return; } if (confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) await Promise.all(active.map((link) => call(`/groups/${gid}/share-links/${link.id}`,token,{method:"DELETE"}))); }).catch(fail); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔒 {language === "zh" ? "撤销分享链接" : "Revoke share links"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
+                    {ctx.my_role === "owner" ? (
+                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🗑 {language === "zh" ? "删除房间" : "Delete room"}</button>
+                    ) : (
+                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "退出这个房间？之后需要重新邀请才能回来。" : "Leave this room? You will need a new invite to come back.")) void leaveRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🚪 {language === "zh" ? "退出房间" : "Leave room"}</button>
+                    )}
                   </div>}
                 </div>
               </div>
@@ -1491,10 +1577,11 @@ export default function Home() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
           <form
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
-            onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) return; if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); } }}
+            onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); setCreateRoomError(""); } }}
           >
             <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)}>×</button></div>
-            <input autoFocus value={createRoomName} onChange={(e) => setCreateRoomName(e.target.value)} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
+            <input autoFocus value={createRoomName} onChange={(e) => { setCreateRoomName(e.target.value); setCreateRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
+            {createRoomError && <p className="mt-2 text-xs text-red-300">{createRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => setCreateRoomOpen(false)}>{language === "zh" ? "取消" : "Cancel"}</button>
               <button type="submit" className="small-primary">{language === "zh" ? "创建" : "Create"}</button>
