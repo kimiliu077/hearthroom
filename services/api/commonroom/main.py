@@ -1074,7 +1074,7 @@ def update_agent(aid:str,x:AgentPatch,u:User=Depends(current_user),db:Session=De
     if not a or a.owner_id!=u.id: raise HTTPException(404,"Agent not found")
     if a.provider=="chatgpt_subscription" and x.api_key is not None:
         raise HTTPException(422,"ChatGPT Subscription does not accept API keys")
-    for key in ("name","role_description","system_instructions","temperature"):
+    for key in ("name","model","role_description","system_instructions","temperature"):
         value=getattr(x,key)
         if value is not None:setattr(a,key,value)
     if x.max_output_tokens is not None:a.max_output_tokens=min(x.max_output_tokens,4096)

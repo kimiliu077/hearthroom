@@ -196,6 +196,15 @@ export default function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog]);
+  // Same for the notifications panel: Escape must dismiss it too (the
+  // round-6 Escape pass covered the dialogs and menus, not this panel),
+  // or it stays floating over the thread behind whatever opens next.
+  useEffect(() => {
+    if (!showNotifications) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowNotifications(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showNotifications]);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
   const [attachment, setAttachment] = useState<Obj | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -231,6 +240,9 @@ export default function Home() {
   const suppressScrollRef = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  // Set by cancelVoice(): stopVoice() triggers onstop, which sends by
+  // default — the flag tells onstop to drop the take instead.
+  const discardVoiceRef = useRef(false);
   const voiceChunks = useRef<Blob[]>([]);
   const voiceRecognition = useRef<any>(null);
   const notificationPrefs = useRef<Obj>({});
@@ -292,7 +304,11 @@ export default function Home() {
     for (const item of pending) {
       if (!item.owner_id || now-Number(item.created_at || 0)>7*24*60*60*1000) continue;
       if (item.owner_id!==me.id) { remaining.push(item); continue; }
-      try { await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)}); } catch { remaining.push(item); }
+      try {
+        // Queued direct messages carry thread_id instead of gid.
+        if (item.thread_id) await call(`/direct-threads/${item.thread_id}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)});
+        else await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)});
+      } catch { remaining.push(item); }
     }
     if (remaining.length) localStorage.setItem("cr_offline_messages",JSON.stringify(remaining)); else localStorage.removeItem("cr_offline_messages");
     return pending.length !== remaining.length;
@@ -351,7 +367,17 @@ export default function Home() {
     call("/groups", token)
       .then((x) => {
         setGroups(x);
-        if (!gid && x.length && !autoSelectedRoom.current) { setGid(x[0].id); autoSelectedRoom.current = true; }
+        // Auto-select the first room on first load only. This must read
+        // the CURRENT room through the functional updater, not the `gid`
+        // captured when loadGroups was created: on an invite-link reload
+        // the invite accept can set the room before this promise
+        // resolves, and the stale closure would then override it back
+        // to the first room (the link is already consumed, so the user
+        // could not retry).
+        if (x.length && !autoSelectedRoom.current) {
+          autoSelectedRoom.current = true;
+          setGid((cur: string) => cur || x[0].id);
+        }
       })
       .catch(fail);
   useEffect(() => {
@@ -521,6 +547,14 @@ export default function Home() {
         void refresh();
       }
     }
+  };
+  // Suggestions are computed from the latest message, so a tray opened
+  // right after sending a question would otherwise show the pre-send
+  // list (no answer chip) until the 2s poll runs. Deliberate tray opens
+  // re-fetch them on the spot.
+  const loadSuggestions = () => {
+    if (!gid || !token) return;
+    void call(`/groups/${gid}/suggestions`, token).then(setSuggestions).catch(() => {});
   };
   useEffect(() => {
     void refresh();
@@ -1077,11 +1111,14 @@ export default function Home() {
       let transcript="";
       if (SpeechRecognition) { const recognition=new SpeechRecognition(); recognition.continuous=true; recognition.interimResults=false; recognition.lang=language === "zh" ? "zh-CN" : "en-US"; recognition.onresult=(event:any) => { for (let i=event.resultIndex;i<event.results.length;i++) if (event.results[i].isFinal) transcript += `${event.results[i][0].transcript} `; }; recognition.start(); voiceRecognition.current={recognition,getTranscript:() => transcript}; }
       media.ondataavailable=(event) => { if (event.data.size) voiceChunks.current.push(event.data); };
-      media.onstop=() => { stream.getTracks().forEach((track) => track.stop()); const result=voiceRecognition.current; result?.recognition?.stop(); const file=new File([new Blob(voiceChunks.current,{type:media.mimeType || "audio/webm"})],`voice-${Date.now()}.webm`,{type:media.mimeType || "audio/webm"}); void sendVoice(file,result?.getTranscript?.() || ""); voiceRecognition.current=null; };
+      media.onstop=() => { stream.getTracks().forEach((track) => track.stop()); const result=voiceRecognition.current; result?.recognition?.stop(); voiceRecognition.current=null; if (discardVoiceRef.current) { discardVoiceRef.current=false; return; } const file=new File([new Blob(voiceChunks.current,{type:media.mimeType || "audio/webm"})],`voice-${Date.now()}.webm`,{type:media.mimeType || "audio/webm"}); void sendVoice(file,result?.getTranscript?.() || ""); };
       media.start(); setRecording(true);
     } catch (e) { fail(e); }
   }
   function stopVoice() { recorder.current?.stop(); recorder.current=null; setRecording(false); }
+  // Stopping a recording sends it; cancelling drops it instead. The
+  // flag is read by onstop, which fires from recorder.stop().
+  function cancelVoice() { discardVoiceRef.current = true; stopVoice(); }
   async function createGroup(name?: string): Promise<boolean> {
     // No native prompt(): an automated browser dismisses it before any name
     // can be typed, which made room creation untestable. A bare call opens
@@ -1348,7 +1385,7 @@ export default function Home() {
                       ✦ {a.name}
                     </button>
                   ))}
-                  {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add" onClick={() => setDialog("agent")}>
+                  {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add" onClick={() => { setDialog("agent"); setShowNotifications(false); }}>
                     ＋ {language === "zh" ? "添加助手" : "Add helper"}
                   </button>}
                 </div>
@@ -1362,7 +1399,7 @@ export default function Home() {
                   className="room-search w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
                 />
                 {ctx.my_role === "owner" && <button
-                  onClick={() => setDialog("invite")}
+                  onClick={() => { setDialog("invite"); setShowNotifications(false); }}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
                   {t("room.invite")}
@@ -1544,7 +1581,7 @@ export default function Home() {
                 const el = e.target as HTMLElement;
                 if (el.closest("textarea, input, button")) return;
                 if (trayTimer.current) window.clearTimeout(trayTimer.current);
-                trayTimer.current = window.setTimeout(() => { if (!runActive) setShowTray(true); }, 500);
+                trayTimer.current = window.setTimeout(() => { if (!runActive) { setShowTray(true); loadSuggestions(); } }, 500);
               }}
               onTouchEnd={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
               onTouchMove={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
@@ -1627,9 +1664,10 @@ export default function Home() {
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAttachment(e.target.files[0]).catch(fail)} />
               {!!suggestions.length && !mentionOpen && !reply && !editing && (
-                <button type="button" onClick={() => { if (trayPinned) { setShowTray(false); setTrayPinned(false); } else { setShowTray(true); setTrayPinned(true); } }} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
+                <button type="button" onClick={() => { if (trayPinned) { setShowTray(false); setTrayPinned(false); } else { setShowTray(true); setTrayPinned(true); loadSuggestions(); } }} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
               )}
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
+              {recording && <button type="button" onClick={() => cancelVoice()} className="self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button>}
               <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "recording-active" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
               <button
                 type="button"
@@ -2212,6 +2250,12 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
       quiet_hours: prefsRef.current.quiet_hours || null,
       ...changes,
     };
+    // A fresh preference row stores quiet_hours as {} (the backend writes
+    // {} for null), and {} is truthy — without this, every save echoes
+    // {} back and the server 422s (QuietHours requires start/end), so no
+    // preference can ever be changed until quiet hours are set once.
+    // Only a complete start+end pair is a real quiet-hours setting.
+    if (next.quiet_hours && !(next.quiet_hours.start && next.quiet_hours.end)) next.quiet_hours = null;
     const version = ++prefsSaveVersion.current;
     prefsDirty.current=true;
     prefsRef.current=next;
@@ -2237,10 +2281,6 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     });
     return prefsSaveQueue.current;
   };
-  // Upcoming events first (soonest first), then past ones (most recent
-  // first) with an expired tag: the server returns starts_at ascending,
-  // so without this a stale event sits at the top of the list looking
-  // exactly like a future one.
   // "now" lives in state, refreshed by an effect + a 60s timer: calling
   // Date.now() during render trips the React Compiler lint in CI (the
   // RunCard component uses the same pattern for its elapsed timer).
@@ -2250,6 +2290,10 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
   }, []);
+  // Upcoming events first (soonest first), then past ones (most recent
+  // first) with an expired tag: the server returns starts_at ascending,
+  // so without this a stale event sits at the top of the list looking
+  // exactly like a future one.
   const sortedEvents = [...(ctx.events || [])].sort((a: Obj, b: Obj) => {
     const aPast = new Date(a.starts_at).getTime() < now;
     const bPast = new Date(b.starts_at).getTime() < now;
@@ -2281,6 +2325,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
   const [savingAgent, setSavingAgent] = useState("");
   const [savedAgent, setSavedAgent] = useState("");
   const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
+  const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState<string | null>(null);
   const updateAgent = async (a: Obj, changes: Obj) => {
     const next = {
       ...a,
@@ -2365,7 +2410,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex items-center justify-between gap-2">
           <div><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="flex items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
@@ -2510,7 +2555,7 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
         .filter((x: Obj) => x.visibility === "group")
         .map((m: Obj) => (
           <Card key={m.id}>
-            <p className="m-0">{m.content}</p>
+            <p className="m-0 break-words">{m.content}</p>
             <div className="mt-2 flex justify-between text-xs text-[#657189]">
               <span>
                 v{m.version} · {m.validity === "current" ? (language === "zh" ? "当前" : "current") : m.validity}
@@ -2960,10 +3005,36 @@ function DirectDialog({ token, me, target, close, fail }: any) {
     e.preventDefault();
     if (!thread || !text.trim()) return;
     setBusy(true);
+    const content = text.trim();
+    const postBody = { content, client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null };
     try {
-      const message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify({ content: text.trim(), client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null }) });
+      let message;
+      try {
+        message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify(postBody) });
+      } catch (err) {
+        // A 5xx may mean the message never landed. Retrying once with the
+        // same client_request_id is safe: the server dedupes on
+        // (thread, sender, client_request_id), so a first attempt that did
+        // land returns the same message instead of duplicating it.
+        // (Room sends already retry this way since round 6; DMs did not.)
+        if ((err as any)?.status >= 500) message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify(postBody) });
+        else throw err;
+      }
       setMessages((old) => [...old, message]); setText(""); setAttachment(null);
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    } catch (e) {
+      // Queue when the message never reached the server (browser offline,
+      // or the request failed before any response): flushOffline picks
+      // these up by thread_id, like room messages by gid. An HTTP error
+      // is different — the server answered, so re-sending could duplicate.
+      if (!navigator.onLine || e instanceof TypeError) {
+        let pending: Obj[] = [];
+        try { const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending = Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
+        pending.push({ owner_id: me?.id, created_at: Date.now(), thread_id: thread.id, payload: postBody });
+        localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
+        setText(""); setAttachment(null);
+        fail(new Error(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online."));
+      } else fail(e);
+    } finally { setBusy(false); }
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>

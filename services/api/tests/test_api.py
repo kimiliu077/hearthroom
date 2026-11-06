@@ -1007,3 +1007,19 @@ def test_invite_registered_user_stays_pending_until_accept(client):
     assert client.get(f"/groups/{g['id']}/messages", headers=auth(c)).status_code == 403
     assert client.post("/groups/invites/accept", headers=auth(c), json={"invite_token": r.json()["invite_token"]}).status_code == 200
     assert client.get(f"/groups/{g['id']}/messages", headers=auth(c)).status_code == 200
+
+
+def test_agent_patch_model_is_applied_not_silently_ignored(client):
+    # PATCH /agents with a model used to return 200 while leaving the
+    # model unchanged: AgentPatch had no model field, so Pydantic
+    # dropped it silently.
+    a, b, g = setup_group(client)
+    agent = client.post("/agents", headers=auth(a), json={"name": "Modelly", "provider": "ollama", "model": "qwen3:1.7b"}).json()
+    r = client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"model": "qwen3:8b"})
+    assert r.status_code == 200, r.text
+    assert r.json()["model"] == "qwen3:8b"
+    agents = client.get("/agents", headers=auth(a)).json()
+    assert [x for x in agents if x["id"] == agent["id"]][0]["model"] == "qwen3:8b"
+    # Other fields still patch, and a non-owner still gets 404.
+    assert client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"name": "Renamed"}).json()["name"] == "Renamed"
+    assert client.patch(f"/agents/{agent['id']}", headers=auth(b), json={"model": "x"}).status_code == 404
