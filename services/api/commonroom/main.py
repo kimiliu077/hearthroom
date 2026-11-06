@@ -712,7 +712,12 @@ def revoke_invite(gid:str,invite_id:str,u:User=Depends(current_user),db:Session=
 @app.delete("/groups/{gid}/members/{user_id}")
 async def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid)
-    if m.role!="owner": raise HTTPException(403,"Owner role required")
+    # Owners can remove any non-owner member; a member can also remove
+    # themselves (leave the room) — previously the UI had no leave path at
+    # all because this endpoint required the owner role for everyone.
+    # The room owner can never be removed, including by themselves: they
+    # delete the room instead.
+    if m.role!="owner" and user_id!=u.id: raise HTTPException(403,"Owner role required")
     target=require_member(db,user_id,gid)
     if target.role=="owner": raise HTTPException(422,"The room owner cannot be removed")
     target.active=False; recompute_room_decisions(db,gid,u.id); audit(db,u.id,"member.removed",target); db.commit(); cancel_generations_for_user(user_id,gid)
@@ -1141,7 +1146,10 @@ async def forward_message(gid,mid,x:ForwardIn,u:User=Depends(current_user),db:Se
     require_member(db,u.id,gid); original=db.get(Message,mid)
     if not original or original.group_id!=gid: raise HTTPException(404,"Message not found")
     prefix=f"{x.content_prefix.strip()}\n\n" if x.content_prefix and x.content_prefix.strip() else ""
-    message=Message(group_id=gid,sender_type="human",sender_id=u.id,content=f"{prefix}↪ {original.content}",forwarded_from_id=mid,client_request_id=f"forward:{u.id}:{mid}:{secrets.token_hex(8)}")
+    # Carry the attachment across: forwarding a photo used to drop it
+    # (the copy rendered with no Preview button and no hint anything was
+    # lost). Voice messages are attachments too, so they ride along.
+    message=Message(group_id=gid,sender_type="human",sender_id=u.id,content=f"{prefix}↪ {original.content}",forwarded_from_id=mid,attachment_id=original.attachment_id,client_request_id=f"forward:{u.id}:{mid}:{secrets.token_hex(8)}")
     db.add(message); db.commit(); payload=message_out(db,message); await hub.emit(gid,{"type":"message","data":payload}); return payload
 @app.patch("/groups/{gid}/messages/{mid}")
 async def edit_message(gid,mid,x:MessagePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):

@@ -577,6 +577,26 @@ def test_message_productivity_features_are_scoped(client):
     forwarded=client.post(f"/groups/{g['id']}/messages/{m['id']}/forward",headers=auth(b),json={"content_prefix":"For reference"}).json()
     assert forwarded["forwarded_from"]["id"]==m["id"]
 
+def test_forwarding_a_message_carries_its_attachment(client):
+    a,b,g=setup_group(client)
+    attachment=client.post("/attachments",headers=auth(a),data={"group_id":g["id"]},files={"file":("photo.png",b"\x89PNG\r\n\x1a\n","image/png")}).json()
+    m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Our new place","attachment_id":attachment["id"]}).json()
+    assert m["attachment"]["id"]==attachment["id"]
+    forwarded=client.post(f"/groups/{g['id']}/messages/{m['id']}/forward",headers=auth(b),json={}).json()
+    assert forwarded["forwarded_from"]["id"]==m["id"]
+    assert forwarded["attachment"]["id"]==attachment["id"]
+
+def test_member_can_leave_a_room_themselves_but_not_remove_others(client):
+    a,b,g=setup_group(client)
+    # A member cannot remove another member (still owner-only).
+    assert client.delete(f"/groups/{g['id']}/members/{a['user']['id']}",headers=auth(b)).status_code==403
+    # ...but they can leave the room themselves.
+    assert client.delete(f"/groups/{g['id']}/members/{b['user']['id']}",headers=auth(b)).status_code==200
+    assert client.get(f"/groups/{g['id']}/messages",headers=auth(b)).status_code==403
+    # The owner can never be removed, including by themselves: they delete
+    # the room instead.
+    assert client.delete(f"/groups/{g['id']}/members/{a['user']['id']}",headers=auth(a)).status_code==422
+
 def test_message_reactions_toggle_and_remember_are_room_scoped(client):
     a,b,g=setup_group(client)
     m=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Grandma's soup recipe"}).json()
