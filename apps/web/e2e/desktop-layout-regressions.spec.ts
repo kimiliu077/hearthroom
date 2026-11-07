@@ -42,12 +42,17 @@ test("room title stays readable at 1024px with sidebar and drawer open", async (
   expect(boxes.intersect).toBe(false);
 });
 
-test("context drawer stays inside the viewport at 900px and can be closed", async ({ page }) => {
+test("context drawer starts closed at 900px, opens inside the viewport and can be closed", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 768 });
   await register(page, "Drawer Tester");
   await createRoom(page, "Drawer Room");
 
   const drawer = page.locator(".context");
+  // Below 1208px the drawer is a fixed overlay, so it starts closed on a
+  // fresh load (an open overlay hid Send and the tray toggle). It still
+  // opens on demand and must fit inside the viewport when it does.
+  await expect(drawer).toHaveCount(0);
+  await page.getByRole("button", { name: "Room info" }).click();
   await expect(drawer).toBeVisible();
   const box = await drawer.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -104,6 +109,12 @@ test("header height does not jump by more than one row across the 1208px drawer 
   await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
   const headerH = async () => page.locator("header.room-header").evaluate((el) => Math.round(el.getBoundingClientRect().height));
   const drawerPos = async () => page.locator(".context").evaluate((el) => getComputedStyle(el).position);
+  // Below 1208px the drawer starts closed on a fresh load, so open it
+  // first: the threshold check is about the drawer being a fixed overlay
+  // at 1207 and in-grid at 1208, not about the fresh-load default.
+  await expect(page.locator(".context")).toHaveCount(0);
+  await page.getByRole("button", { name: "Room info" }).click();
+  await expect(page.locator(".context")).toBeVisible();
   const h1207 = await headerH();
   expect(await drawerPos()).toBe("fixed");
   await page.setViewportSize({ width: 1208, height: 844 });

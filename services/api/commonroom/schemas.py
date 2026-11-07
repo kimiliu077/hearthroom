@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Annotated
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 ShortId = Annotated[str, Field(min_length=1,max_length=160)]
 PollLabel = Annotated[str, Field(min_length=1,max_length=160)]
 class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=7,max_length=128); invite_token:str|None=Field(default=None,max_length=256); accept_terms:bool
@@ -16,7 +16,14 @@ class InviteIn(BaseModel): email:EmailStr
 class InviteAccept(BaseModel): invite_token:str=Field(min_length=20,max_length=256)
 class RolePatch(BaseModel): role:str=Field(pattern="^(member|caregiver)$")
 class AgentIn(BaseModel): name:str=Field(min_length=1,max_length=80); provider:str=Field(default="ollama",max_length=40); model:str=Field(default="qwen3:1.7b",max_length=160); role_description:str=Field(default="Collaborator",max_length=500); system_instructions:str=Field(default="Be helpful and concise.",max_length=12000); max_output_tokens:int=Field(default=512,ge=32,le=4096); temperature:float=Field(default=0.2,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
-class AgentPatch(BaseModel): name:str|None=Field(default=None,min_length=1,max_length=80); model:str|None=Field(default=None,max_length=160); role_description:str|None=Field(default=None,max_length=500); system_instructions:str|None=Field(default=None,max_length=12000); max_output_tokens:int|None=Field(default=None,ge=32,le=4096); temperature:float|None=Field(default=None,ge=0,le=2); api_key:str|None=Field(default=None,max_length=4096)
+class AgentPatch(BaseModel):
+    # Reject unknown fields instead of dropping them silently: PATCH with
+    # e.g. {"provider": "gemini"} used to return 200 while leaving the
+    # provider unchanged (and applying the model), building an
+    # ollama-agent-with-a-gemini-model state. Provider switching is not a
+    # supported PATCH operation; callers get a 422, not a half-applied 200.
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=80); model: str | None = Field(default=None, max_length=160); role_description: str | None = Field(default=None, max_length=500); system_instructions: str | None = Field(default=None, max_length=12000); max_output_tokens: int | None = Field(default=None, ge=32, le=4096); temperature: float | None = Field(default=None, ge=0, le=2); api_key: str | None = Field(default=None, max_length=4096)
 class ChatGPTCredentialImport(BaseModel):
     import_code:str=Field(min_length=32,max_length=256)
     client_id:str=Field(min_length=1,max_length=512)

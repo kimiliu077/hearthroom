@@ -410,6 +410,31 @@ def test_account_export_excludes_credentials_and_account_delete_preserves_other_
     threads=client.get("/direct-threads",headers=auth(b)).json()
     assert threads[0]["other_user"]["display_name"]=="Deleted user"
 
+def test_account_export_includes_received_direct_messages_and_events(client):
+    # Export used to include only DMs the user sent (sender_id filter) and
+    # no events at all: half of a DM conversation and all of the user's
+    # events were missing from their own data export.
+    a, b, g = setup_group(client)
+    event = client.post(f"/groups/{g['id']}/events", headers=auth(a), json={"title": "Family dinner", "starts_at": "2030-01-01T18:00:00Z"})
+    assert event.status_code == 201
+    thread = client.post("/direct-threads", headers=auth(a), json={"user_id": b["user"]["id"]}).json()
+    client.post(f"/direct-threads/{thread['id']}/messages", headers=auth(a), json={"content": "Alice private DM"})
+    client.post(f"/direct-threads/{thread['id']}/messages", headers=auth(b), json={"content": "Bob replies privately"})
+    exported = client.get("/auth/export", headers=auth(a))
+    assert exported.status_code == 200, exported.text
+    data = exported.json()
+    assert "events" in data
+    assert [e["title"] for e in data["events"]] == ["Family dinner"]
+    dm_contents = [m["content"] for m in data["direct_messages"]]
+    assert "Alice private DM" in dm_contents
+    assert "Bob replies privately" in dm_contents
+    # The other side sees the same conversation, not just their own sends.
+    exported_b = client.get("/auth/export", headers=auth(b))
+    assert exported_b.status_code == 200, exported_b.text
+    dm_b = [m["content"] for m in exported_b.json()["direct_messages"]]
+    assert "Alice private DM" in dm_b and "Bob replies privately" in dm_b
+
+
 def test_auth_responses_never_expose_password_hash_or_session_version(client):
     registered=reg(client,"safe-output@example.com","Safe")
     assert "password_hash" not in registered["user"] and "token_version" not in registered["user"]
@@ -1023,3 +1048,17 @@ def test_agent_patch_model_is_applied_not_silently_ignored(client):
     # Other fields still patch, and a non-owner still gets 404.
     assert client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"name": "Renamed"}).json()["name"] == "Renamed"
     assert client.patch(f"/agents/{agent['id']}", headers=auth(b), json={"model": "x"}).status_code == 404
+
+
+def test_agent_patch_unknown_fields_are_rejected_not_silently_ignored(client):
+    # PATCH /agents with {"provider": "gemini"} used to return 200 while
+    # leaving the provider unchanged (and applying the model), building an
+    # ollama agent with a gemini model name. Unknown fields are 422 now.
+    a, b, g = setup_group(client)
+    agent = client.post("/agents", headers=auth(a), json={"name": "Switchy", "provider": "ollama", "model": "qwen3:1.7b"}).json()
+    r = client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"provider": "gemini", "model": "gemini-3.5-flash-lite"})
+    assert r.status_code == 422, r.text
+    # The half-apply must not have happened either: the model is unchanged.
+    agents = client.get("/agents", headers=auth(a)).json()
+    assert [x for x in agents if x["id"] == agent["id"]][0]["model"] == "qwen3:1.7b"
+    assert client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"bogus_field": 1}).status_code == 422
