@@ -1,0 +1,157 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+
+// Room digest (round 10 round 25): the ••• menu's Today digest card
+// aggregates the room without any AI call — message count, open
+// actions, upcoming events, and the latest highlights. No spec
+// covered this flow before. (The AI "Reduce noise" card is a
+// different feature and its persistence is a product decision, out of
+// scope here.)
+
+async function register(page: Page, name: string, email: string) {
+  await page.goto("/");
+  await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+  if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+    await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+  }
+  await expect(page.getByPlaceholder("Display name")).toBeVisible();
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(email);
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  // The welcome hero is hidden by CSS at phone widths, so the landing
+  // signal is the sidebar's "New room" button (round 46).
+  await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+}
+
+async function createRoom(page: Page, name: string) {
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("header").getByText(name)).toBeVisible();
+}
+
+async function sendMessage(page: Page, text: string) {
+  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator("article[data-message-id]", { hasText: text })).toBeVisible({ timeout: 15000 });
+}
+
+test("the Today digest card aggregates messages, actions and events (round 10 round 25)", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Digest Owner", `r25-digest-${Date.now()}@example.com`);
+  await createRoom(page, "Digest Room");
+  await sendMessage(page, "Digest message one");
+  await sendMessage(page, "Digest message two");
+  const panel = page.locator(".context");
+  await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+  await panel.getByPlaceholder("What needs to happen next?").fill("Digest action");
+  await panel.getByRole("button", { name: "Add next step" }).click();
+  await expect(panel.getByText(/○ Digest action/)).toBeVisible({ timeout: 15000 });
+  await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+  await panel.getByPlaceholder("Event name").fill("Digest event");
+  await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+  await panel.getByRole("button", { name: "Add reminder" }).click();
+  await expect(panel.getByText("Digest event")).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: "More room actions" }).click();
+  await page.getByRole("button", { name: "Today digest" }).click();
+  const card = page.locator(".insight-card-digest");
+  await expect(card).toBeVisible({ timeout: 15000 });
+  await expect(card.getByText("2 messages · 1 open actions")).toBeVisible();
+  await expect(card.getByText("Digest event")).toBeVisible();
+  await expect(card.getByText("Digest message two")).toBeVisible();
+  await card.getByRole("button", { name: "×" }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test("a long event title in the digest card wraps at 390px (round 66)", async ({ browser }) => {
+  // Round 66: the digest card's upcoming-events line is a bare <p>
+  // with no break-words — the last unprotected user-text surface from
+  // the long-text sweep. The card is a block in the message list, so
+  // the risk is visual overflow only; verify a 60-char unbroken event
+  // title stays inside the 393px viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest Mobile", `r66-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest Mobile Room");
+    await sendMessage(page, "Digest mobile message");
+    const panel = page.locator(".context");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    const longTitle = "G".repeat(60);
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    // The open drawer overlays the header at 390px, so the ••• room
+    // menu button sits underneath it: collapse the drawer first
+    // (round 52 — the drawer closes via its own button, not Escape).
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const viewport = page.viewportSize()!;
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "digest card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "digest card right edge").toBeLessThanOrEqual(viewport.width);
+    const eventLine = card.getByText(new RegExp(longTitle.slice(0, 20)));
+    // A block <p>'s border box stays inside the card even when its text
+    // overflows, so the box alone proves nothing: compare scrollWidth
+    // (text) against clientWidth (box) instead.
+    const overflow = await eventLine.evaluate((el: any) => ({ clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }));
+    expect(overflow.scrollWidth, "upcoming-events line text must not overflow its box").toBeLessThanOrEqual(overflow.clientWidth);
+    const lineBox = await eventLine.boundingBox();
+    expect(lineBox, "upcoming-events line box").toBeTruthy();
+    expect(lineBox!.x, "line left").toBeGreaterThanOrEqual(0);
+    expect(lineBox!.x + lineBox!.width, "upcoming-events line right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a long event title in the digest card wraps at 320px (round 70)", async ({ browser }) => {
+  // Round 70: the round-66 break-words fix re-checked at 320px, where
+  // the message list is only ~288px wide.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest Narrow", `r70-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest Narrow Room");
+    await sendMessage(page, "Digest narrow message");
+    const panel = page.locator(".context");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    const longTitle = "G".repeat(60);
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const viewport = page.viewportSize()!;
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "digest card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "digest card right edge").toBeLessThanOrEqual(viewport.width);
+    const eventLine = card.getByText(new RegExp(longTitle.slice(0, 20)));
+    const overflow = await eventLine.evaluate((el: any) => ({ clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }));
+    expect(overflow.scrollWidth, "upcoming-events line text must not overflow its box").toBeLessThanOrEqual(overflow.clientWidth);
+    const lineBox = await eventLine.boundingBox();
+    expect(lineBox, "upcoming-events line box").toBeTruthy();
+    expect(lineBox!.x, "line left").toBeGreaterThanOrEqual(0);
+    expect(lineBox!.x + lineBox!.width, "upcoming-events line right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});

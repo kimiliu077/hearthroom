@@ -16,10 +16,10 @@ async function register(page: any) {
 test("registration errors and login survive a page reload", async ({ page }) => {
   const account = await register(page);
   await page.getByRole("button", { name: "Sign out" }).click();
-  // Sign out does not reset the auth mode: after registering, the form is
-  // still in Create account mode, so switch to Sign in explicitly.
-  await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
-  await page.getByText("Already registered? Sign in").click();
+  // Sign out resets the auth mode to sign-in (round 10 round 42): after
+  // registering, the form must NOT stay in Create account mode.
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
   await page.getByPlaceholder("Email").fill(account.email);
   await page.getByPlaceholder("Password (7+ characters)").fill("wrong-password");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -42,7 +42,11 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
 
   const composer = page.getByPlaceholder(/Share a thought/);
   await composer.fill("   ");
-  await page.getByRole("button", { name: "Send" }).click();
+  // Whitespace-only input shows the mic, not Send (mic/Send share one
+  // slot since the 2026-11-08 composer rework): there is nothing to
+  // send, so no message can be created.
+  await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
   await expect(page.getByText("Start the conversation")).toBeVisible();
 
   await composer.fill("Original edge message");
@@ -117,7 +121,11 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
   await page.getByRole("button", { name: "Add next step" }).click();
   const action = page.getByText("Move me to done");
   await expect(action).toBeVisible();
-  await page.getByRole("combobox").last().selectOption("DONE");
+  // The card carries two selects since round 12 (status first, owner
+  // second): .last() used to be the status select and now picks the
+  // owner one, which has no DONE option and times out. Scope to the
+  // card's first select, like action-status.spec.ts does.
+  await page.locator(".context").locator(".rounded-xl", { hasText: "Move me to done" }).locator("select").first().selectOption("DONE");
   await expect(action.locator("..").getByText("✓")).toBeVisible();
 
   await page.getByRole("button", { name: "Room info" }).click();

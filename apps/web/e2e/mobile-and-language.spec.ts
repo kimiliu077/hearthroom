@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { collectRegisterResponses, dumpRegisterDiag } from "./helpers";
 
 async function register(page: any, name: string) {
@@ -75,4 +75,61 @@ test("a room can add a local demo helper from the header", async ({ page }) => {
   // textarea still holding the text (strict-mode violation).
   await expect(page.locator("article").getByText("@KindHelper Say hello", { exact: true })).toBeVisible();
   await expect(page.getByText(/I received your request/)).toBeVisible();
+});
+
+test("language can be switched on the auth form at 390px and survives registration (round 93)", async ({ browser }) => {
+  // Round 93: the auth form's own language switch re-checked at 390px.
+  // The existing test switches language from inside a room; this one
+  // switches before registering, so the form itself must render in
+  // Chinese and the choice must stick after sign-up and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言窄用户");
+    await page.getByPlaceholder("邮箱").fill(`r93-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("language can be switched on the auth form at 320px and survives registration (round 119)", async ({ browser }) => {
+  // Round 119: the round-93 flow re-checked at 320px. The auth form
+  // must render in Chinese and the choice must stick after sign-up
+  // and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("昵称").fill("语言窄用户");
+    await page.getByPlaceholder("邮箱").fill(`r119-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
 });

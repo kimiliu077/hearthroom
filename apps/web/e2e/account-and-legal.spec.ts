@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 
 test("a manually entered dead invitation code is called out, not confirmed", async ({ page }) => {
   await page.goto("/");
@@ -64,4 +64,56 @@ test("admin page is denied to a normal signed-in user", async ({ page }) => {
   await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.goto("/admin");
   await expect(page.getByText("Administrator access is required.", { exact: true })).toBeVisible();
+});
+
+test("forgot password request works at 390px (round 92)", async ({ browser }) => {
+  // Round 92: the forgot-password request flow re-checked at 390px.
+  // The form lives on its own /forgot-password page (not inside the
+  // hidden Welcome section), so the link, the input and the Send
+  // button must all fit and the non-disclosing status must appear.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await page.waitForLoadState("networkidle");
+    const viewport = page.viewportSize()!;
+    const sendBtn = page.getByRole("button", { name: "Send reset link" });
+    await expect(sendBtn).toBeVisible({ timeout: 15000 });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send button right edge").toBeLessThanOrEqual(viewport.width);
+    await page.locator('input[name="email"]').fill(`missing-${Date.now()}@example.com`);
+    await sendBtn.click();
+    await expect(page.getByRole("status")).toHaveText("If an account exists, a reset link has been sent.");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("forgot password request works at 320px (round 118)", async ({ browser }) => {
+  // Round 118: the round-92 flow re-checked at 320px. The form lives
+  // on its own /forgot-password page (not inside the hidden Welcome
+  // section), so the link, the input and the Send button must all fit
+  // and the non-disclosing status must appear.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await page.waitForLoadState("networkidle");
+    const viewport = page.viewportSize()!;
+    const sendBtn = page.getByRole("button", { name: "Send reset link" });
+    await expect(sendBtn).toBeVisible({ timeout: 15000 });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send button right edge").toBeLessThanOrEqual(viewport.width);
+    await page.locator('input[name="email"]').fill(`missing-${Date.now()}@example.com`);
+    await sendBtn.click();
+    await expect(page.getByRole("status")).toHaveText("If an account exists, a reset link has been sent.");
+  } finally {
+    await ctx.close();
+  }
 });

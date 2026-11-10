@@ -1,0 +1,115 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+
+// Memory search (round 10 round 17): the memory tab rendered every group
+// memory with no way to find one. A search box now filters the list by
+// content substring (case-insensitive); it only appears once there is
+// more than one memory to search through.
+
+async function register(page: Page, name: string, email: string) {
+  await page.goto("/");
+  await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+  if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+    await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+  }
+  await expect(page.getByPlaceholder("Display name")).toBeVisible();
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(email);
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
+}
+
+async function createRoom(page: Page, name: string) {
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("header").getByText(name)).toBeVisible();
+}
+
+async function openMemory(page: Page) {
+  await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
+  await expect(page.getByPlaceholder("e.g. Mom does not eat spicy food")).toBeVisible({ timeout: 15000 });
+}
+
+async function addMemory(page: Page, text: string) {
+  const panel = page.locator(".context");
+  await panel.getByPlaceholder("e.g. Mom does not eat spicy food").fill(text);
+  await panel.getByRole("button", { name: "Add memory" }).click();
+  await expect(panel.getByText(text)).toBeVisible({ timeout: 15000 });
+}
+
+test("searching memories narrows the list and clearing restores it (round 10 round 17)", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Memory Searcher", `r17-search-${Date.now()}@example.com`);
+  await createRoom(page, "Memory Search Room");
+  await openMemory(page);
+  const panel = page.locator(".context");
+  // With a single memory there is nothing to search: no search box.
+  await addMemory(page, "Aunt May loves gardening");
+  await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+  await addMemory(page, "Dad is allergic to peanuts");
+  await addMemory(page, "The spare key is under the blue pot");
+  const search = panel.getByLabel("Search memories");
+  await expect(search).toBeVisible();
+  // Case-insensitive substring match.
+  await search.fill("peanut");
+  await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+  await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+  await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+  await search.fill("PEANUT");
+  await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+  // No match shows the empty state, and clearing restores all three.
+  await search.fill("zzz-no-such-memory");
+  await expect(panel.getByText("No memories match.")).toBeVisible();
+  await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+  await search.fill("");
+  await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+  await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+  await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+});
+
+test("searching memories narrows the list and clearing restores it at 390px (round 137)", async ({ browser }) => {
+  // Round 137: the round-17 flow re-checked at 390px, where the drawer
+  // is only 361px wide and the search box sits above the list. Phone-safe
+  // registration (round 46) and "Room info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Narrow Searcher");
+    await page.getByPlaceholder("Email").fill(`r137-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Narrow Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

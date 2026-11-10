@@ -139,7 +139,19 @@ select:focus-visible {
 }
 .room-primary-actions {
   min-width: 0;
-  flex-wrap: wrap;
+  /* One scrollable row at every width (user 2026-11-08): at desktop
+     widths with the drawer open the six actions wrapped to two rows
+     (1280px probe: ~590px of buttons in a 485px column) — the same
+     wrap the ≤850px rule already removed on phones. nowrap +
+     overflow-x keeps every action reachable without a second row,
+     the same pattern as the helper strip. The scrollbar is hidden:
+     the row is scrolled by swipe / wheel, not by a visible bar. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.room-primary-actions::-webkit-scrollbar {
+  display: none;
 }
 .room-primary-actions .room-search {
   min-width: 0;
@@ -228,14 +240,14 @@ select:focus-visible {
 }
 .auth-card > button[type="submit"],
 .welcome-card button:first-of-type,
-.composer button:last-child {
+.composer .send-btn {
   background: var(--accent) !important;
   color: var(--accent-contrast);
   transition: transform 160ms ease, background 160ms ease;
 }
 .auth-card > button[type="submit"]:hover,
 .welcome-card button:first-of-type:hover,
-.composer button:last-child:hover:not(:disabled) {
+.composer .send-btn:hover:not(:disabled) {
   background: var(--accent-strong) !important;
   transform: translateY(-1px);
 }
@@ -328,8 +340,18 @@ select:focus-visible {
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--panel) 75%, transparent);
 }
+/* Helper strip: one scrollable row at every width, same reason as the
+   action row above — at desktop widths with the drawer open the chips
+   wrapped and the header height jumped around (1280px probe: 108px
+   empty, 118px while typing). */
 .agent-strip {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+}
+.agent-strip::-webkit-scrollbar {
+  display: none;
 }
 .agent-label {
   color: var(--muted);
@@ -386,6 +408,22 @@ select:focus-visible {
   background: var(--panel) !important;
   border-color: var(--line) !important;
   color: var(--text);
+}
+/* The notification and Highlights panels are `fixed right-4 top-20`
+   (80px). At 768/1024px the header wraps taller and the 🔔 toggle sits
+   below 80px, so an open panel covered its own toggle: the bell could
+   not be clicked to close it (only Escape worked). Drop the panels
+   below the header at each width band where they would overlap it
+   (round 9 round 3). At ≥1208px the bell sits left of the panel, so
+   the 80px default stays. */
+@media (max-width: 480px) {
+  .floating-panel { top: 232px !important; }
+}
+@media (min-width: 481px) and (max-width: 850px) {
+  .floating-panel { top: 180px !important; }
+}
+@media (min-width: 851px) and (max-width: 1207px) {
+  .floating-panel { top: 132px !important; }
 }
 .insight-card,
 .agent-run-card {
@@ -627,8 +665,8 @@ select:focus-visible {
     min-height: 4.5rem;
     flex-wrap: wrap;
     align-items: flex-start !important;
-    gap: 0.5rem 0.75rem;
-    padding: 0.85rem 1rem !important;
+    gap: 0.4rem 0.75rem;
+    padding: 0.6rem 1rem !important;
   }
   .room-header > div.min-w-0 {
     flex: 1 1 0;
@@ -637,9 +675,8 @@ select:focus-visible {
   .room-primary-actions {
     flex: 1 1 100%;
     margin-left: 0 !important;
-    flex-wrap: wrap;
-    overflow-x: visible;
-    max-width: 100%;
+    /* nowrap + overflow-x now live in the base rule (every width);
+       this block only puts the row on its own line below the title. */
   }
   .room-header input {
     display: none;
@@ -662,12 +699,7 @@ select:focus-visible {
     margin-left: 0;
     justify-content: flex-end;
   }
-  /* Helper strip: one scrollable row instead of three wrapped rows. */
-  .agent-strip {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    max-width: 100%;
-  }
+  /* Helper strip: nowrap + overflow-x now live in the base rule. */
   /* iOS Safari zooms the page when focusing text below 16px; the composer
      already inherits 16px, this pins it. The bottom margin clears the
      iPhone home indicator. */

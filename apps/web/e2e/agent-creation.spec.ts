@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 
 async function register(page: Page, name: string, email: string) {
   await page.goto("/");
@@ -45,6 +45,46 @@ test("an authorized member can add their own helper and the dialog closes", asyn
   } finally {
     await ownerContext.close();
     await memberContext.close();
+  }
+});
+
+test("the room owner can create a helper at 390px (round 136)", async ({ browser }) => {
+  // Round 136: the owner-side creation flow re-checked at 390px, where
+  // the Add helper dialog and the room helper strip are narrower. The
+  // helper must land in the strip and in the People panel, and survive
+  // a reload. Phone-safe registration (round 46).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Create Narrow Owner");
+    await page.getByPlaceholder("Email").fill(`r136-create-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Agent Narrow Create Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Agent Narrow Create Room")).toBeVisible();
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("NarrowHelper");
+    await page.getByPlaceholder("What should this helper help with?").fill("Help plan family activities");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByText("Add a helpful AI")).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: /NarrowHelper/ }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("NarrowHelper")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent Narrow Create Room")).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: /NarrowHelper/ }).first()).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
   }
 });
 

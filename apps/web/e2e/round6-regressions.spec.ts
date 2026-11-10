@@ -148,7 +148,9 @@ test("stopping a run while its message is still sending cancels the reply", asyn
   const card = page.locator(".agent-run-card");
   await expect(card).toHaveCount(1);
   await expect(card.getByText("Thinking")).toBeVisible();
-  await page.getByRole("button", { name: "Stop" }).click();
+  // Scoped to the run card: the sidebar display-name button is
+  // "◎ Stop While Sending Tester", which a bare { name: "Stop" } matches.
+  await card.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(card).toHaveCount(0);
   expect(deletes.length).toBeGreaterThanOrEqual(1);
   // No unroute: the delayed POST lands on its own at ~15s, and send()
@@ -185,11 +187,11 @@ test("past events sort below upcoming ones and carry a Past tag", async ({ page 
   // order put it at the top of the list, indistinguishable from a
   // future event.
   await drawer.getByPlaceholder("Event name").fill("R6 past event");
-  await drawer.locator('input[type="datetime-local"]').fill(toLocalInput(past));
+  await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
   await drawer.getByRole("button", { name: "Add reminder" }).click();
   await expect(drawer.getByText("R6 past event")).toBeVisible();
   await drawer.getByPlaceholder("Event name").fill("R6 future event");
-  await drawer.locator('input[type="datetime-local"]').fill(toLocalInput(future));
+  await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
   await drawer.getByRole("button", { name: "Add reminder" }).click();
   await expect(drawer.getByText("R6 future event")).toBeVisible();
   // Upcoming first, past after — and the past one is marked.
@@ -347,7 +349,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     // copy used to promise direct join; the fix was to correct the copy.
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires/)).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -356,7 +358,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r6-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires/)).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();

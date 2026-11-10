@@ -50,12 +50,19 @@ class OpenAIAdapter:
         if not api_key: raise ProviderError("OpenAI API key is not configured")
         context="\n".join(f"- {m.content}" for m in memories)
         payload={"model":agent.model,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"max_tokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}
-        async with httpx.AsyncClient(timeout=60) as c:
+        async with httpx.AsyncClient(timeout=180) as c:
             try:
                 r=await c.post("https://api.openai.com/v1/chat/completions",headers={"Authorization":f"Bearer {api_key}"},json=payload)
+            except httpx.TimeoutException as exc: raise ProviderError("OpenAI did not respond in time") from exc
             except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach the OpenAI model service") from exc
         if r.is_error: raise ProviderError(_request_failed("OpenAI", r.status_code, r.text))
-        return r.json()["choices"][0]["message"]["content"]
+        # A 200 with a malformed body used to escape as a raw JSON/KeyError
+        # and get flattened to "Agent generation failed" by run_agent
+        # (round 9 round 3); classify it like the other adapters do.
+        try:
+            return r.json()["choices"][0]["message"]["content"]
+        except (ValueError, AttributeError, TypeError, KeyError) as exc:
+            raise ProviderError("OpenAI returned an invalid response") from exc
 class ChatGPTSubscriptionAdapter:
     ERROR_MESSAGES={
         "subscription_sharing_user_not_eligible":"This ChatGPT account is not eligible for subscription model access.",
@@ -114,6 +121,7 @@ class ChatGPTSubscriptionAdapter:
                             code=str(error.get("code") or event_type)
                             raise ProviderError(self.ERROR_MESSAGES.get(code,"ChatGPT did not complete the response"))
         except ProviderError: raise
+        except httpx.TimeoutException as exc: raise ProviderError("ChatGPT did not respond in time") from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach the ChatGPT model service") from exc
         if not completed: raise ProviderError("ChatGPT stream ended before response.completed")
         text="".join(parts).strip()
@@ -165,7 +173,7 @@ class GeminiAdapter:
             _st0 = time.monotonic()
             gen_log.info("gemini stream start model=%s", agent.model)
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as c:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10)) as c:
                     async with c.stream("POST", stream_url, params={"key": api_key, "alt": "sse"}, json=payload) as r:
                         if r.is_error:
                             raw=await r.aread()
@@ -188,13 +196,15 @@ class GeminiAdapter:
                                 parts_text.append(delta)
                                 await on_chunk("".join(parts_text))
             except ProviderError: raise
+            except httpx.TimeoutException as exc: raise ProviderError("Gemini did not respond in time") from exc
             except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
             gen_log.info("gemini stream end chunks=%d total_len=%d elapsed=%.1fs", len(parts_text), sum(len(x) for x in parts_text), time.monotonic() - _st0)
             text="".join(parts_text).strip()
             if not text: raise ProviderError("Gemini returned an empty response")
             return text
         try:
-            async with httpx.AsyncClient(timeout=60) as c: r=await c.post(url,params={"key":api_key},json=payload)
+            async with httpx.AsyncClient(timeout=180) as c: r=await c.post(url,params={"key":api_key},json=payload)
+        except httpx.TimeoutException as exc: raise ProviderError("Gemini did not respond in time") from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach the Gemini model service") from exc
         if r.is_error:
             gen_log.warning("gemini buffered http error status=%s", r.status_code)
@@ -212,12 +222,16 @@ class AnthropicAdapter:
         if not api_key: raise ProviderError("Anthropic API key is not configured")
         context="\n".join(f"- {m.content}" for m in memories)
         payload={"model":agent.model,"system":agent.system_instructions+"\nAuthorized group memory:\n"+context,"messages":messages,"max_tokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}
-        async with httpx.AsyncClient(timeout=60) as c:
+        async with httpx.AsyncClient(timeout=180) as c:
             try:
                 r=await c.post("https://api.anthropic.com/v1/messages",headers={"x-api-key":api_key,"anthropic-version":"2023-06-01"},json=payload)
+            except httpx.TimeoutException as exc: raise ProviderError("Anthropic did not respond in time") from exc
             except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach the Anthropic model service") from exc
         if r.is_error: raise ProviderError(_request_failed("Anthropic", r.status_code, r.text))
-        return "".join(part.get("text","") for part in r.json().get("content",[]) if part.get("type")=="text")
+        try:
+            return "".join(part.get("text","") for part in r.json().get("content",[]) if part.get("type")=="text")
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ProviderError("Anthropic returned an invalid response") from exc
 class OllamaAdapter:
     def __init__(self,base_url="http://127.0.0.1:11434"): self.base_url=base_url
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None,on_chunk=None):
@@ -236,7 +250,7 @@ class OllamaAdapter:
         payload={"model":agent.model,"stream":True,"think":False,"keep_alive":"30m","messages":[{"role":"system","content":identity+"\n"+agent.system_instructions+"\nAuthorized group memory:\n"+context}]+history,"options":{"temperature":agent.temperature,"num_predict":max_output_tokens or agent.max_output_tokens}}
         parts=[]
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(120,connect=10)) as c:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=10)) as c:
                 async with c.stream("POST",f"{base}/api/chat",json=payload) as r:
                     if r.is_error:
                         raw=await r.aread()
@@ -249,6 +263,7 @@ class OllamaAdapter:
                         if message.get("content"):
                             parts.append(message["content"])
                             if on_chunk: await on_chunk("".join(parts))
+        except httpx.TimeoutException as exc: raise ProviderError("Ollama did not respond in time") from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.") from exc
         text="".join(parts).strip()
         if not text: raise ProviderError("Ollama returned an empty response")
@@ -262,10 +277,14 @@ class CompatibleAdapter:
         headers={"Authorization":f"Bearer {api_key}"} if api_key else {}
         payload={"model":agent.model,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"max_tokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}
         try:
-            async with httpx.AsyncClient(timeout=120) as c: r=await c.post(f"{base}/chat/completions",headers=headers,json=payload)
+            async with httpx.AsyncClient(timeout=180) as c: r=await c.post(f"{base}/chat/completions",headers=headers,json=payload)
+        except httpx.TimeoutException as exc: raise ProviderError("Model service did not respond in time") from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc: raise ProviderError("Configured model service is unreachable") from exc
         if r.is_error: raise ProviderError(_request_failed("Model service", r.status_code, r.text))
-        return r.json()["choices"][0]["message"]["content"]
+        try:
+            return r.json()["choices"][0]["message"]["content"]
+        except (ValueError, AttributeError, TypeError, KeyError) as exc:
+            raise ProviderError("Model service returned an invalid response") from exc
 def get_adapter(name,config=None):
     config=config or {}
     return {"mock":MockAdapter(),"openai":OpenAIAdapter(),"chatgpt_subscription":ChatGPTSubscriptionAdapter(),"gemini":GeminiAdapter(),"anthropic":AnthropicAdapter(),"ollama":OllamaAdapter(config.get("ollama_base_url","http://127.0.0.1:11434")),"openai_compatible":CompatibleAdapter(config.get("openai_compatible_base_url",""))}.get(name) or (_ for _ in ()).throw(ProviderError("Unsupported provider"))

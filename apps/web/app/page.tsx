@@ -23,7 +23,7 @@ const copy: Record<string, string> = {
 };
 const suggestionTitlesZh: Record<string, string> = {
   "Summarize this room": "总结这个房间",
-  "Turn this into a plan": "做成计划",
+  "Ask for next steps": "问下一步建议",
   "Find the open question": "找出未决问题",
   "Help answer the latest question": "回答最新问题",
 };
@@ -40,6 +40,14 @@ const displaySuggestionPrompt = (s: Obj, language: Language) =>
 const displayRoleDescription = (role: string, language: Language) =>
   language === "zh" && role === "Collaborator" ? "协作者" : role;
 function useI18n() { return useContext(LanguageContext); }
+// The API stores instants in UTC, but sqlite drops the timezone on read,
+// so the server can return a datetime with no offset ("2026-11-08T08:10:24")
+// that `new Date` would read as LOCAL time — 8h late in a US browser, which
+// is why event reminders never fired (the timer's fireAt landed hours in the
+// future). A missing offset is a UTC instant; one already present is kept.
+function parseServerTime(s: string): number {
+  return new Date(/([+-]\d{2}:?\d{2}|Z)$/.test(s) ? s : `${s}Z`).getTime();
+}
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
     ...init,
@@ -69,7 +77,22 @@ async function call(path: string, token: string, init: RequestInit = {}) {
 }
 // Shown when the realtime socket drops; cleared when a socket reconnects
 // or a refresh succeeds, by exact match so other error text is untouched.
-const WS_INTERRUPTED = "Realtime connection interrupted. Messages still work; reconnecting shortly.";
+// Both languages: the stored text is whichever language was active when
+// the socket dropped (round 9 round 8 — before this the banner was
+// English-only in zh mode, unlike the offline-saved confirmation below).
+const WS_INTERRUPTED_EN = "Realtime connection interrupted. Messages still work; reconnecting shortly.";
+const WS_INTERRUPTED_ZH = "实时连接已中断。消息仍可发送，正在重新连接。";
+// The offline-queue confirmation, in both languages (the stored text is
+// whichever language was active when the message was queued).
+const OFFLINE_SAVED_EN = "Saved on this device and will send when you are back online.";
+const OFFLINE_SAVED_ZH = "已保存到本机，网络恢复后自动发送。";
+// Banner priority (round 9 round 7): WS_INTERRUPTED and the offline-saved
+// confirmation say something more specific than a poll's generic
+// "Failed to fetch". During an outage the 2s poll kept overwriting them,
+// so the banner flapped between three texts and the saved confirmation
+// was only visible for ~1.5s. Poll failures and WS events must not
+// clobber a priority banner; a successful refresh clears it instead.
+const isPriorityBanner = (cur: string) => cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH || cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH;
 function isQuietTime(preferences: Obj) {
   const quiet = preferences?.quiet_hours;
   if (!quiet?.start || !quiet?.end) return false;
@@ -184,9 +207,28 @@ export default function Home() {
   // covers the run card's Stop button exactly when the user most wants it.
   const runActive = Object.values(runs).some((r) => r.status === "Generating");
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
+  const [shareLinksOpen, setShareLinksOpen] = useState(false);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [createRoomName, setCreateRoomName] = useState("");
   const [createRoomError, setCreateRoomError] = useState("");
+  const [renameRoomOpen, setRenameRoomOpen] = useState(false);
+  const [renameRoomName, setRenameRoomName] = useState("");
+  const [renameRoomError, setRenameRoomError] = useState("");
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [displayNameEditing, setDisplayNameEditing] = useState(false);
+  const [displayNameDraft, setDisplayNameDraft] = useState("");
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLightbox(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightbox]);
+  useEffect(() => {
+    if (!renameRoomOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setRenameRoomOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [renameRoomOpen]);
   useEffect(() => {
     if (!createRoomOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCreateRoomOpen(false); };
@@ -210,6 +252,14 @@ export default function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showNotifications]);
+  // Same for the Highlights panel: every other floating panel closes
+  // on Escape; Highlights did not (round 9 round 3).
+  useEffect(() => {
+    if (!showHighlights) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowHighlights(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showHighlights]);
   // Same for the quick-suggestions tray: every other floating panel
   // (notifications, room menu, dialogs, DM) closes on Escape, the tray
   // did not — it could only be closed with its × button or the ✦ toggle.
@@ -276,6 +326,13 @@ export default function Home() {
   // cannot just take the latest human message for them).
   const messagesRef = useRef<Obj[]>([]);
   const runsRef = useRef<typeof runs>({});
+  // Current language for the long-lived WebSocket effect, which otherwise
+  // sees the language from room entry: the disconnect banner must be in
+  // the language active when the socket drops, not when it opened
+  // (round 9 round 8 — otherwise switching to zh mid-room still yields
+  // the English banner). Mirrored at render like messagesRef/runsRef.
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const pendingMentionsRef = useRef<Record<string, string[]>>({});
   // Stop-while-sending: Stop can only cancel a generation that already
   // exists. If the message POST is still in flight there is nothing to
@@ -328,8 +385,32 @@ export default function Home() {
       if (!item.owner_id || now-Number(item.created_at || 0)>7*24*60*60*1000) continue;
       if (item.owner_id!==me.id) { remaining.push(item); continue; }
       try {
-        // Queued direct messages carry thread_id instead of gid.
-        if (item.thread_id) await call(`/direct-threads/${item.thread_id}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)});
+        // Queued direct messages carry thread_id instead of gid. A DM
+        // voice take also carries its audio as a base64 data URL: like
+        // the room voice branch below, re-upload it first (into the
+        // thread, not a room) and post with the new attachment id —
+        // without this the take's payload posts with attachment_id null
+        // and the audio is silently dropped (round 10 round 4).
+        if (item.thread_id && item.voice) {
+          const blob = await (await fetch(item.voice.dataUrl)).blob();
+          const file = new File([blob], item.voice.name || "voice.webm", { type: item.voice.type || "audio/webm" });
+          const form = new FormData(); form.append("file", file); form.append("thread_id", item.thread_id);
+          const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
+          if (!response.ok) throw new Error("Upload failed");
+          const attachment = await response.json();
+          await call(`/direct-threads/${item.thread_id}/messages`,token,{method:"POST",body:JSON.stringify({ ...item.payload, attachment_id: attachment.id })});
+        }
+        else if (item.thread_id) await call(`/direct-threads/${item.thread_id}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)});
+        else if (item.voice) {
+          // A queued voice take carries its audio as a base64 data URL:
+          // re-upload it first (into the take's own room, without
+          // touching the composer's upload state), then post the
+          // message with the new attachment id (round 9 round 8).
+          const blob = await (await fetch(item.voice.dataUrl)).blob();
+          const file = new File([blob], item.voice.name || "voice.webm", { type: item.voice.type || "audio/webm" });
+          const attachment = await uploadAttachment(file, item.gid, false);
+          await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify({ ...item.payload, attachment_id: attachment.id })});
+        }
         else await call(`/groups/${item.gid}/messages`,token,{method:"POST",body:JSON.stringify(item.payload)});
       } catch { remaining.push(item); }
     }
@@ -402,7 +483,7 @@ export default function Home() {
           setGid((cur: string) => cur || x[0].id);
         }
       })
-      .catch(fail);
+      .catch((e) => { if (navigator.onLine) failUnlessPriority(e); });
   useEffect(() => {
     if (!token || !me?.id || !inviteToken) return;
     void call("/groups/invites/accept",token,{method:"POST",body:JSON.stringify({invite_token:inviteToken})})
@@ -411,7 +492,10 @@ export default function Home() {
   }, [token,me?.id,inviteToken]);
   const loadNotifications = async () => {
     if (!token) return;
-    try { setNotifications(await call("/notifications", token)); } catch (e) { fail(e); }
+    // While offline the poll would fail and clobber a more specific
+    // banner (e.g. the WS-interrupted banner) with a generic
+    // "Failed to fetch" — same guard as refresh() (round 9 round 4).
+    try { setNotifications(await call("/notifications", token)); } catch (e) { if (navigator.onLine) failUnlessPriority(e); }
   };
   const loadHighlights = async () => {
     if (!gid || !token) return;
@@ -546,7 +630,7 @@ export default function Home() {
               (message: Obj) =>
                 message.sender_type === "agent" &&
                 message.sender_id === agentId &&
-                new Date(message.created_at).getTime() >= run.startedAt!,
+                parseServerTime(message.created_at) >= run.startedAt!,
             )
           )
             delete next[agentId];
@@ -560,9 +644,9 @@ export default function Home() {
       // banner (a "Failed to fetch" that no longer applies). Any other
       // error text is left alone.
       void flushOffline().then((sent) => { if (sent) void refresh(); });
-      setError((cur) => (cur === "Failed to fetch" || cur === (language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.") || cur === WS_INTERRUPTED ? "" : cur));
+      setError((cur) => (cur === "Failed to fetch" || cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH || cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH ? "" : cur));
     } catch (e) {
-      if (navigator.onLine) fail(e);
+      if (navigator.onLine) failUnlessPriority(e);
     } finally {
       refreshInFlight.current = false;
       if (refreshQueued.current) {
@@ -609,8 +693,8 @@ export default function Home() {
     entryJumpDoneRef.current = true;
     const boundary = entryReadAtRef.current;
     if (!boundary) { scrollToBottom(); setStuckBoth(true); maybeMarkRead(); return; }
-    const bt = new Date(boundary).getTime();
-    const unreadOthers = messages.filter((m) => m.sender_id !== me.id && new Date(m.created_at).getTime() > bt);
+    const bt = parseServerTime(boundary);
+    const unreadOthers = messages.filter((m) => m.sender_id !== me.id && parseServerTime(m.created_at) > bt);
     if (!unreadOthers.length) { scrollToBottom(); setStuckBoth(true); maybeMarkRead(); return; }
     const first = unreadOthers[0];
     setUnread({ firstId: first.id, count: unreadOthers.length, jump: true });
@@ -650,6 +734,27 @@ export default function Home() {
     suppressScrollRef.current = true;
     el.scrollIntoView({ behavior: "auto", block: "center" });
   }, [notifScrollTarget, messages, gid]);
+  // Highlight click: same instant + suppress pattern as the notification
+  // scroll. The old smooth scroll was cancelled by the 2s poll's follow
+  // effect whenever a poll landed in the first ~200ms of the animation
+  // (stuck was still true, so scrollToBottom fired before the first
+  // frame), pinning the view at the bottom on ~8% of clicks.
+  const jumpToMessage = (id: string) => {
+    setShowHighlights(false);
+    setUnread(null);
+    setStuckBoth(false);
+    suppressScrollRef.current = true;
+    document.querySelector(`[data-message-id="${id}"]`)?.scrollIntoView({ behavior: "auto", block: "center" });
+  };
+  // Search result click: leave the filtered view and scroll to the
+  // message in the full list. Reuses the notification-scroll target so
+  // the jump waits for the unfiltered list to load; a message outside
+  // the newest-500 window expires after 10s, like a notification click.
+  const exitSearchAndJump = (id: string) => {
+    setSearch("");
+    setShowMobileSearch(false);
+    setNotifScrollTarget({ gid, messageId: id, at: Date.now() });
+  };
   // Live unread divider: while the user reads history (not stuck), new
   // messages from others get a divider where they start, without yanking
   // the view (jump: false skips the entry scroll-into-view above).
@@ -682,6 +787,7 @@ export default function Home() {
   const wsClosedByUsRef = useRef(false);
   const wsRetryRef = useRef(0);
   const wsRetryTimerRef = useRef<number | null>(null);
+  const lastPongRef = useRef(Date.now());
   useEffect(() => {
     if (!gid || !token) return;
     wsClosedByUsRef.current = false;
@@ -690,9 +796,10 @@ export default function Home() {
     );
     ws.onopen = () => {
       wsRetryRef.current = 0;
+      lastPongRef.current = Date.now();
       // A reconnected socket clears the banner the disconnect set; any
       // other error text (e.g. a failed action) is left alone.
-      setError((cur) => (cur === WS_INTERRUPTED ? "" : cur));
+      setError((cur) => (cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH ? "" : cur));
       // The backend's first-frame auth takes the token field only for
       // type "auth", and falls back to the cr_session cookie otherwise.
       // This app authenticates with cookies (token state is literally
@@ -706,6 +813,9 @@ export default function Home() {
     };
     ws.onmessage = (e) => {
       const v = JSON.parse(e.data);
+      // Heartbeat reply: the server answers a literal "ping" with
+      // {"type":"pong"} (round 9 round 4).
+      if (v.type === "pong") { lastPongRef.current = Date.now(); return; }
       if (v.type === "message")
         setMessages((old) =>
           old.some((x) => x.id === v.data.id) ? old : [...old, v.data],
@@ -817,14 +927,37 @@ export default function Home() {
       }
       if (v.type === "agent.error") {
         if (!pendingSendRef.current[v.agent_id]) delete stoppedWhileSendingRef.current[v.agent_id];
+        // Keep startedAt: the 180s fallback keeps it (spread), so a
+        // run that fails here used to lose its start timestamp while a
+        // timed-out one kept it — the Failed card's clock flickered
+        // between retries (round 9 round 6).
         setRuns((x) => ({
           ...x,
-          [v.agent_id]: { status: "Failed", content: "", error: v.error, messageId: x[v.agent_id]?.messageId },
+          [v.agent_id]: { status: "Failed", content: "", error: v.error, startedAt: x[v.agent_id]?.startedAt, messageId: x[v.agent_id]?.messageId },
         }));
       }
     };
     ws.onerror = () =>
-      setError(WS_INTERRUPTED);
+      // Don't clobber the offline-saved confirmation (round 9 round 7):
+      // it is the user's own action confirmation and outlives the socket.
+      setError((cur) => (cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH ? cur : (languageRef.current === "zh" ? WS_INTERRUPTED_ZH : WS_INTERRUPTED_EN)));
+    // The disconnect path, shared by onclose and the heartbeat: show
+    // the banner and schedule a reconnect (with the 10-try cap).
+    // Idempotent per socket — the heartbeat and a late close event
+    // for the same dead socket must not schedule two reconnects.
+    let disconnectHandled = false;
+    const handleDisconnect = () => {
+      if (disconnectHandled || wsClosedByUsRef.current) return;
+      disconnectHandled = true;
+      // Same guard as ws.onerror: keep the offline-saved confirmation.
+      setError((cur) => (cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH ? cur : (languageRef.current === "zh" ? WS_INTERRUPTED_ZH : WS_INTERRUPTED_EN)));
+      // Give up after 10 tries (~5 minutes of backoff) and leave the
+      // banner up, instead of retrying forever against a dead session.
+      if (wsRetryRef.current >= 10) return;
+      const delay = Math.min(30000, 3000 * 2 ** wsRetryRef.current);
+      wsRetryRef.current += 1;
+      wsRetryTimerRef.current = window.setTimeout(() => setWsNonce((n) => n + 1), delay);
+    };
     ws.onclose = (e) => {
       // A mid-session drop fires close, not error (e.g. close 1012 when
       // the server restarts) — without this handler the banner above
@@ -833,16 +966,31 @@ export default function Home() {
       // The server closes every socket with 1008 when a room is deleted;
       // reconnecting there would hammer a room that no longer exists.
       if (wsClosedByUsRef.current || e.code === 1008) return;
-      setError(WS_INTERRUPTED);
-      // Give up after 10 tries (~5 minutes of backoff) and leave the
-      // banner up, instead of retrying forever against a dead session.
-      if (wsRetryRef.current >= 10) return;
-      const delay = Math.min(30000, 3000 * 2 ** wsRetryRef.current);
-      wsRetryRef.current += 1;
-      wsRetryTimerRef.current = window.setTimeout(() => setWsNonce((n) => n + 1), delay);
+      handleDisconnect();
     };
+    // Heartbeat: a socket can die without firing close/error — the
+    // network drops but TCP stays half-open, and context.setOffline
+    // leaves an established socket open for 60s+ with no signal, so
+    // the room silently stops receiving live messages. Ping every 30s
+    // (the server already answers a literal "ping" with a pong) and
+    // drive the disconnect path when no pong arrives within 45s.
+    // NOTE: closing the socket is not enough on its own — over a dead
+    // network ws.close() leaves readyState stuck at CLOSING (2) and
+    // the close event never arrives (round 9 round 4 probe: stuck
+    // 85s+), so the banner + reconnect must be driven here directly
+    // instead of waiting for onclose.
+    const heartbeat = window.setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - lastPongRef.current > 45_000) {
+        try { ws.close(); } catch { /* already closing */ }
+        handleDisconnect();
+        return;
+      }
+      try { ws.send("ping"); } catch { try { ws.close(); } catch { /* already closing */ } handleDisconnect(); }
+    }, 30_000);
     return () => {
       wsClosedByUsRef.current = true;
+      window.clearInterval(heartbeat);
       if (wsRetryTimerRef.current) { window.clearTimeout(wsRetryTimerRef.current); wsRetryTimerRef.current = null; }
       ws.close();
     };
@@ -850,15 +998,24 @@ export default function Home() {
   useEffect(() => {
     if (!gid || !("Notification" in window) || Notification.permission !== "granted") return;
     const timers=(ctx.events || []).map((event: Obj) => {
-      const fireAt=new Date(event.starts_at).getTime() - Number(event.reminder_minutes || 0) * 60_000;
+      const fireAt=parseServerTime(event.starts_at) - Number(event.reminder_minutes || 0) * 60_000;
       const delay=fireAt-Date.now();
       if (delay <= 0 || delay > 2_147_000_000) return null;
-      return window.setTimeout(() => new Notification("CommonRoom", { body: "You have an upcoming room event.", tag: `commonroom-event-${event.id}` }), delay);
+      return window.setTimeout(() => new Notification("CommonRoom", { body: language === "zh" ? `活动提醒：${event.title}` : `Event reminder: ${event.title}`, tag: `commonroom-event-${event.id}` }), delay);
     }).filter(Boolean) as number[];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [gid, ctx.events]);
+  }, [gid, ctx.events, language]);
   function fail(e: any) {
     setError(e instanceof Error ? e.message : String(e));
+  }
+  // Poll failures (2s refresh, 10s groups, 15s notifications) must not
+  // clobber a priority banner (round 9 round 7): a failing poll's generic
+  // "Failed to fetch" adds nothing on top of the WS-interrupted state or
+  // the offline-saved confirmation, and overwriting them made the banner
+  // flap between three texts during an outage.
+  function failUnlessPriority(e: any) {
+    const msg = e instanceof Error ? e.message : String(e);
+    setError((cur) => (isPriorityBanner(cur) ? cur : msg));
   }
   async function auth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -886,7 +1043,21 @@ export default function Home() {
       // registration already consumed the token (and joined them), so
       // the accept 403s there — tolerated, the membership exists.
       if (inviteToken) {
-        if (registering) await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})}).catch(() => {});
+        if (registering) {
+          try {
+            await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
+          } catch (e) {
+            // An expired/invalid token in open mode leaves the new user
+            // logged in with no rooms and no explanation (round 9 round
+            // 5): the accept is the only join path there. Tell them —
+            // but only when they truly have no rooms (in invite_only
+            // mode the 403 just means registration already joined
+            // them). If the rooms check itself fails, stay silent
+            // rather than risk a false alarm.
+            const groups = await call("/groups","cookie").catch(() => null);
+            if (groups && !groups.length) fail(e);
+          }
+        }
         else await call("/groups/invites/accept","cookie",{method:"POST",body:JSON.stringify({invite_token:inviteToken})});
       }
       localStorage.removeItem("cr_user");
@@ -924,6 +1095,7 @@ export default function Home() {
     let invoked: Obj[] = [];
     let requestId = "";
     let postLanded = false;
+    let startedAt = 0;
     try {
       if (editing) {
         await call(`/groups/${gid}/messages/${editing.id}`, token, {
@@ -935,7 +1107,7 @@ export default function Home() {
         invoked = (ctx.agents || []).filter((agent: Obj) =>
           new RegExp(`@${agent.name}\\b`, "i").test(content),
         );
-        const startedAt = Date.now();
+        startedAt = Date.now();
         if (invoked.length) {
           setRuns((current) => ({
             ...current,
@@ -960,25 +1132,6 @@ export default function Home() {
                 ]),
             ),
           }));
-          // The server now caps every generation at 180s, but a dead
-          // WebSocket would still leave this card on Thinking forever.
-          // After the same ceiling, fail it locally so the user can retry.
-          invoked.forEach((agent: Obj) => {
-            window.setTimeout(() => {
-              setRuns((current) => {
-                const r = current[agent.id];
-                if (!r || r.status !== "Generating" || r.startedAt !== startedAt) return current;
-                return {
-                  ...current,
-                  [agent.id]: {
-                    ...r,
-                    status: "Failed",
-                    error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
-                  },
-                };
-              });
-            }, 180_000);
-          });
         }
         requestId = crypto.randomUUID();
         invoked.forEach((agent: Obj) => { pendingSendRef.current[agent.id] = requestId; });
@@ -1041,6 +1194,14 @@ export default function Home() {
             queue.push(sent.id);
             pendingMentionsRef.current[agent.id] = queue;
           } else if (existing) {
+            // This send's run: generation only starts now that the POST
+            // has landed, so restart its 180s clock from here instead
+            // of from the click (round 9 round 4: a slow POST used to
+            // eat into the frontend's 180s and could fail the card
+            // before the server's own 180s cap). The server caps every
+            // generation at 180s, but a dead WebSocket would still leave
+            // this card on Thinking forever, so the local fallback stays.
+            const genStartedAt = Date.now();
             setRuns((current) => {
               // Do not resurrect a run that died between reading the
               // ref and applying this update (e.g. a fast generation
@@ -1050,9 +1211,23 @@ export default function Home() {
               if (!current[agent.id]) return current;
               return {
                 ...current,
-                [agent.id]: { ...current[agent.id], messageId: sent.id },
+                [agent.id]: { ...current[agent.id], messageId: sent.id, startedAt: genStartedAt },
               };
             });
+            window.setTimeout(() => {
+              setRuns((current) => {
+                const r = current[agent.id];
+                if (!r || r.status !== "Generating" || r.startedAt !== genStartedAt) return current;
+                return {
+                  ...current,
+                  [agent.id]: {
+                    ...r,
+                    status: "Failed",
+                    error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
+                  },
+                };
+              });
+            }, 180_000);
           }
         }
       }
@@ -1073,6 +1248,16 @@ export default function Home() {
           delete pendingSendRef.current[agent.id];
           if (stoppedWhileSendingRef.current[agent.id] === requestId) delete stoppedWhileSendingRef.current[agent.id];
         });
+        // The generation never started, so drop this send's run cards
+        // too: the 180s fallback is only registered once the POST
+        // lands, so without this a failed POST would leave the card on
+        // Thinking forever (round 9 round 4). A later agent.started
+        // (e.g. from a flushed offline message) recreates the card.
+        setRuns((current) => {
+          const next = { ...current };
+          invoked.forEach((agent: Obj) => { if (next[agent.id]?.startedAt === startedAt) delete next[agent.id]; });
+          return next;
+        });
       }
       // Queue when the message never reached the server: the browser is
       // offline, or the request failed before any response (server down,
@@ -1087,22 +1272,26 @@ export default function Home() {
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
         setText((current) => (current.trim() === typed ? "" : current));
         setReply((current) => (current?.id === reply?.id ? null : current));
-        setError(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online.");
+        setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN);
       } else fail(e);
     } finally {
       setBusy(false);
     }
   }
-  async function uploadAttachment(file: File) {
-    setUploadingAttachment(true);
+  async function uploadAttachment(file: File, groupId: string = gid, setChip = true) {
+    // groupId/setChip exist for the offline-voice flush (round 9 round
+    // 8): a queued take is uploaded from a background flush, possibly
+    // after the user switched rooms, and must not touch the composer's
+    // upload state. Interactive uploads keep the defaults.
+    if (setChip) setUploadingAttachment(true);
     try {
       const form = new FormData();
       form.append("file", file);
-      form.append("group_id", gid);
+      form.append("group_id", groupId);
       const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
       if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
-      const uploaded=await response.json(); setAttachment(uploaded); return uploaded;
-    } finally { setUploadingAttachment(false); }
+      const uploaded=await response.json(); if (setChip) setAttachment(uploaded); return uploaded;
+    } finally { if (setChip) setUploadingAttachment(false); }
   }
   async function loadAttachment(id: string) {
     const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -1114,11 +1303,26 @@ export default function Home() {
     const permission = await Notification.requestPermission();
     if (permission !== "granted") setError(t("notify.blocked"));
   }
-  async function downloadAttachment(id: string, name: string) {
-    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
-    if (!response.ok) return fail(new Error("Unable to download attachment"));
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
+  async function downloadAttachment(id: string) {
+    // A dropped connection used to reject here with nothing catching
+    // it (call sites use `void downloadAttachment(...)`), so a failed
+    // download showed no banner at all (round 9 round 4).
+    // The file name must come from the server's RFC 5987
+    // Content-Disposition, not from a blob URL + `download` attribute:
+    // Chromium drops a non-ASCII `download` value for blob URLs and
+    // saves the file as "download" (round 9 round 4 probe). A HEAD
+    // pre-check keeps the "Unable to download attachment" banner for
+    // auth/404 failures; the real download is a plain anchor GET so
+    // the server names the file.
+    try {
+      const check = await fetch(`${API}/attachments/${id}`, { method: "HEAD", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
+      if (!check.ok) return fail(new Error("Unable to download attachment"));
+      const link = document.createElement("a");
+      link.href = `${API}/attachments/${id}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) { fail(e); }
   }
   async function translateMessage(text: string) {
     const agent = (ctx.agents || []).find((x: Obj) => x.provider !== "mock");
@@ -1146,12 +1350,50 @@ export default function Home() {
     try { setDigest(await call(`/groups/${gid}/digest?period=${period}`, token)); } catch (e) { fail(e); }
   }
   async function sendVoice(file: File, transcript: string) {
+    const content = transcript.trim() || "🎙️ Voice message";
+    const clientRequestId = crypto.randomUUID();
+    let attachmentId: string | null = null;
     try {
       const attachment = await uploadAttachment(file);
-      const sent = await call(`/groups/${gid}/messages`, token, { method: "POST", body: JSON.stringify({ content: transcript.trim() || "🎙️ Voice message", client_request_id: crypto.randomUUID(), attachment_id: attachment.id }) });
+      attachmentId = attachment.id;
+      const sent = await call(`/groups/${gid}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachment.id }) });
       setMessages((old) => old.some((message) => message.id === sent.id) ? old : [...old, sent]);
       setAttachment(null);
-    } catch (e) { fail(e); }
+    } catch (e) {
+      // Queue when the message never reached the server (browser offline,
+      // or the request failed before any response), like text sends: the
+      // audio rides along as a base64 data URL — before this, an offline
+      // voice take vanished silently with a generic "Failed to fetch"
+      // (round 9 round 8). If the upload already landed, the queued
+      // payload reuses its attachment id instead of re-uploading. An
+      // HTTP error is different — the server answered, so re-sending
+      // could duplicate.
+      if (!navigator.onLine || e instanceof TypeError) {
+        const queued = await queueVoiceOffline(file, content, clientRequestId, attachmentId);
+        if (queued) { setAttachment(null); setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN); }
+        else fail(e);
+      } else fail(e);
+    }
+  }
+  // Reads a voice take as a base64 data URL and appends it to the
+  // offline queue (localStorage cannot hold a File). Returns false when
+  // the take is too large to store (~5MB per origin) or storage is full,
+  // so the caller surfaces the original error instead of pretending the
+  // take was saved.
+  async function queueVoiceOffline(file: File, content: string, clientRequestId: string, attachmentId: string | null): Promise<boolean> {
+    try {
+      let voice: Obj | null = null;
+      if (!attachmentId) {
+        const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("Could not read recording")); reader.readAsDataURL(file); });
+        if (dataUrl.length > 1500000) return false;
+        voice = { dataUrl, name: file.name, type: file.type };
+      }
+      let pending: Obj[] = [];
+      try { const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending = Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
+      pending.push({ owner_id: me?.id, created_at: Date.now(), gid, payload: { content, client_request_id: clientRequestId, attachment_id: attachmentId }, ...(voice ? { voice } : {}) });
+      localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
+      return true;
+    } catch { return false; }
   }
   async function startVoice() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setError(language === "zh" ? "此浏览器不支持录音。" : "This browser does not support recording.");
@@ -1234,6 +1476,10 @@ export default function Home() {
     setGid("");
     autoSelectedRoom.current = false;
     setMessages([]);
+    // The auth screen defaults to sign-in; without this a user who
+    // registered (registering=true) signs out back into the register
+    // form and must switch to sign-in by hand.
+    setRegistering(false);
   }
   async function exportAccount() {
     try {
@@ -1307,6 +1553,54 @@ export default function Home() {
   // One run card, shared by the attached (under its message) and
   // unattached (end of list, while its POST is still in flight)
   // renderings below.
+  // Retry a failed generation without posting a new user message: the
+  // old Retry re-sent "@Agent Please retry the last request." as a
+  // fresh message, so every retry left a duplicate in the chat history
+  // (round 9 round 6). The server re-runs the generation for the
+  // room's latest human message; the prompt is the last 20 messages
+  // either way.
+  async function retryGeneration(aid: string) {
+    const agent = (ctx.agents || []).find((a: Obj) => a.id === aid);
+    const startedAt = Date.now();
+    // Show the new run immediately: the WS agent.started event
+    // follows, but the card (and its 180s fallback) must not depend
+    // on it.
+    setRuns((current) => ({
+      ...current,
+      [aid]: {
+        status: "Generating",
+        content: agent?.provider === "ollama" ? "Running locally on CPU — this can take 20–60 seconds." : "Waiting for the provider…",
+        startedAt,
+        messageId: current[aid]?.messageId,
+      },
+    }));
+    try {
+      await call(`/groups/${gid}/generations/${aid}/retry`, token, { method: "POST" });
+    } catch (e) {
+      // No generation started: drop the optimistic card and say so.
+      setRuns((current) => {
+        const n = { ...current };
+        if (n[aid]?.startedAt === startedAt) delete n[aid];
+        return n;
+      });
+      fail(e);
+      return;
+    }
+    window.setTimeout(() => {
+      setRuns((current) => {
+        const r = current[aid];
+        if (!r || r.status !== "Generating" || r.startedAt !== startedAt) return current;
+        return {
+          ...current,
+          [aid]: {
+            ...r,
+            status: "Failed",
+            error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
+          },
+        };
+      });
+    }, 180_000);
+  }
   const renderRunCard = (aid: string, r: any) => (
     <RunCard
       key={aid}
@@ -1332,12 +1626,7 @@ export default function Home() {
           )
           .catch(fail);
       }}
-      onRetry={() =>
-        send(
-          undefined,
-          `@${ctx.agents?.find((a: Obj) => a.id === aid)?.name} Please retry the last request.`,
-        )
-      }
+      onRetry={() => void retryGeneration(aid)}
     />
   );
   return (
@@ -1362,6 +1651,21 @@ export default function Home() {
           </button>
           <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
+        {/* List-view error banner. It used to live in the Welcome card,
+            but that card sits inside the <section>, which is
+            display:none in list view at <=850px — so a wrong-password
+            delete (or any list-view error) was invisible on phones.
+            The sidebar is visible in list view at every width; the
+            !gid gate keeps exactly one banner in the DOM (the room view
+            has its own), so bare error-text assertions still match once. */}
+        {error && !gid && (
+          <div className="app-error mb-3 rounded-lg p-2 text-left text-sm" role="alert">
+            {error}
+            <button onClick={() => setError("")} className="float-right">
+              ×
+            </button>
+          </div>
+        )}
         <button
           onClick={() => createGroup()}
           className="mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
@@ -1383,11 +1687,11 @@ export default function Home() {
           <button
             key={g.id}
             onClick={() => setGid(g.id)}
-            className={`my-2 w-full rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
+            className={`my-2 flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
           >
-            # <span className="nav-label">{g.name}</span>
+            <span className="nav-label min-w-0 flex-1 truncate"># {g.name}</span>
             {!!g.unread_count && (
-              <span className="float-right rounded-full bg-[#8b7cf6] px-1.5 text-xs text-white">
+              <span className="float-right shrink-0 rounded-full bg-[#8b7cf6] px-1.5 text-xs text-white">
                 {g.unread_count > 99 ? "99+" : g.unread_count}
               </span>
             )}
@@ -1395,9 +1699,21 @@ export default function Home() {
         ))}
         </div>
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
-          <span>
-            ◎ <span className="nav-label">{me?.display_name}</span>
-          </span>
+          {displayNameEditing ? (
+            <form
+              onSubmit={async (e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); setMe(updated); setDisplayNameEditing(false); await refresh(); } catch (err) { fail(err); } }}
+              className="flex min-w-0 flex-1 items-center gap-1"
+            >
+              <span>◎</span>
+              <input autoFocus value={displayNameDraft} onChange={(e) => setDisplayNameDraft(e.target.value)} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
+              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]">✓</button>
+              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1">×</button>
+            </form>
+          ) : (
+            <button onClick={() => { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(true); }} title={language === "zh" ? "点击修改显示名" : "Click to change your display name"} className="min-w-0 truncate text-left hover:text-[var(--text)]">
+              ◎ <span className="nav-label">{me?.display_name}</span>
+            </button>
+          )}
           <button
             onClick={signOut}
             className="rounded-lg px-2 py-1 text-[#b9b2ff] hover:bg-[#252b3b]"
@@ -1414,7 +1730,7 @@ export default function Home() {
       </aside>
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         {!gid ? (
-          <Welcome onDemo={bootstrap} onCreate={() => createGroup()} error={error} onClearError={() => setError("")} />
+          <Welcome onDemo={bootstrap} onCreate={() => createGroup()} />
         ) : (
           <>
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
@@ -1474,15 +1790,22 @@ export default function Home() {
                 <div className="relative">
                   <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
                   {showRoomMenu && <div ref={roomMenuRef} className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
-                    <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>
-                    <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>
+                    {/* Room summary and Reduce noise need a real
+                        (non-mock) helper: the endpoints 503 otherwise,
+                        and offering them in the demo room (mock helpers
+                        only) just errors out — or, for noise reduction,
+                        returns the mock's prompt echo truncated mid-word
+                        instead of a summary (round 9 round 7, round 9). */}
+                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>}
+                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>}
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🗓 {language === "zh" ? "本周周报" : "Week digest"}</button>
-                    <button onClick={() => { setShowRoomMenu(false); void call(`/groups/${gid}/share-links`,token).then(async (links:Obj[]) => { const active=links.filter((link) => !link.revoked); if (!active.length) { setError(language === "zh" ? "没有可撤销的分享链接。" : "There are no active share links."); return; } if (confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) await Promise.all(active.map((link) => call(`/groups/${gid}/share-links/${link.id}`,token,{method:"DELETE"}))); }).catch(fail); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔒 {language === "zh" ? "撤销分享链接" : "Revoke share links"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); setShareLinksOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔗 {language === "zh" ? "分享链接" : "Share links"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
                     {ctx.my_role === "owner" ? (
-                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🗑 {language === "zh" ? "删除房间" : "Delete room"}</button>
+                      <><button onClick={() => { setShowRoomMenu(false); setRenameRoomName(groups.find((g) => g.id === gid)?.name || ""); setRenameRoomError(""); setRenameRoomOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✏️ {language === "zh" ? "重命名房间" : "Rename room"}</button>
+                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🗑 {language === "zh" ? "删除房间" : "Delete room"}</button></>
                     ) : (
                       <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "退出这个房间？之后需要重新邀请才能回来。" : "Leave this room? You will need a new invite to come back.")) void leaveRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🚪 {language === "zh" ? "退出房间" : "Leave room"}</button>
                     )}
@@ -1501,18 +1824,18 @@ export default function Home() {
                 <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}>×</button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{item.preview}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(item.created_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
-              <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
-              <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => { setShowHighlights(false); document.querySelector(`[data-message-id="${item.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
+              <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
+              <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
             </div>}
             <div ref={messageScroll} onScroll={handleScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
               {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
               {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
               {quietSummaryLoading && <div className="insight-card insight-card-warm mb-4 p-3 text-sm" role="status"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b></div><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在整理…" : "Reducing noise…"}</p></div>}
-              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 break-words text-[var(--text-soft)]">• {h.content}</p>)}</div>}
+              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1 break-words">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 break-words text-[var(--text-soft)]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
                   icon="💬"
@@ -1526,6 +1849,9 @@ export default function Home() {
                   }
                 />
               )}{" "}
+              {search && messages.length === 500 && (
+                <p className="mb-3 text-center text-xs text-[#8d99ad]">{language === "zh" ? "仅显示前 500 条匹配结果，试试更具体的关键词。" : "Showing the first 500 matches. Try a more specific search."}</p>
+              )}
               {messages.map((m) => (
                 <Fragment key={m.id}>
                 {unread && m.id === unread.firstId && (
@@ -1559,11 +1885,17 @@ export default function Home() {
                   }}
                   onDownload={downloadAttachment}
                   onOpenAttachment={loadAttachment}
+                  onZoom={setLightbox}
+                  onBodyClick={search ? () => exitSearchAndJump(m.id) : undefined}
                   onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
                   onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); }}
                   onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }); }}
-                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token); alert(history.length ? history.map((item: Obj) => `${new Date(item.created_at).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
+                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token); alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
+                  // Translate needs a non-mock helper; without one the menu
+                  // item could never work (it always failed with an error
+                  // banner in rooms that only have the demo helper).
+                  canTranslate={(ctx.agents || []).some((x: Obj) => x.provider !== "mock")}
                   onTranslate={translateMessage}
                   onTranslateError={fail}
                   onReact={async (emoji: string) => {
@@ -1573,8 +1905,8 @@ export default function Home() {
                   onRemember={async () => {
                     await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) });
                   }}
-                  onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); }}
-                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); const url = `${API}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
+                  onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
+                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); const url = `${window.location.origin}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
                 />
                 {Object.entries(runs)
                   .filter(([, r]) => r.messageId === m.id)
@@ -1657,7 +1989,7 @@ export default function Home() {
                       onClick={() => chooseMention(a)}
                       onMouseEnter={() => setMentionIndex(i)}
                       aria-selected={i === mentionIndex}
-                      className={`block w-full rounded-lg p-2 text-left ${i === mentionIndex ? "bg-[#252b3b]" : ""} hover:bg-[#252b3b]`}
+                      className={`block w-full break-words rounded-lg p-2 text-left ${i === mentionIndex ? "bg-[#252b3b]" : ""} hover:bg-[#252b3b]`}
                     >
                       <b>✦ {a.name}</b>
                       <small className={`block ${i === mentionIndex ? "text-[#c8d2e0]" : "text-[#8d99ad]"}`}>
@@ -1727,15 +2059,39 @@ export default function Home() {
               )}
               <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
               {recording && <button type="button" onClick={() => cancelVoice()} className="self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button>}
-              <button type="button" onClick={() => recording ? stopVoice() : void startVoice()} className={`self-end rounded-xl px-3 py-2 text-lg ${recording ? "recording-active" : ""}`} title={language === "zh" ? "录音" : "Record voice"}>{recording ? "⏹️" : "🎙️"}</button>
-              <button
-                type="button"
-                onClick={() => void send(undefined, composer.current?.value)}
-                disabled={busy || uploadingAttachment}
-                className="self-end rounded-xl bg-[#8b7cf6] px-4 py-2 disabled:opacity-40"
-              >
-                {editing ? t("message.save") : t("message.send")}
-              </button>
+              {/* Mic and Send share one slot (WhatsApp/Telegram pattern):
+                  while typing the input takes the mic's ~44px and Send
+                  is the primary action; with an empty input the mic
+                  shows instead so voice stays one tap away. While
+                  recording the slot is the stop toggle — it keeps the
+                  "Record voice" title so the existing voice tests'
+                  toggle locator still matches it. */}
+              {recording ? (
+                <button type="button" onClick={() => stopVoice()} className="self-end rounded-xl px-3 py-2 text-lg recording-active" title={language === "zh" ? "录音" : "Record voice"}>⏹️</button>
+              ) : text.trim() || editing ? null : (
+                <button type="button" onClick={() => void startVoice()} className="self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "录音" : "Record voice"}>🎙️</button>
+              )}
+              {uploadingAttachment && <span className="self-end px-1 py-2 text-xs text-[#8d99ad]">{language === "zh" ? "正在上传…" : "Uploading…"}</span>}
+              {/* Send is an icon (➤ / ✓), not a text button: the text
+                  "发送" cost ~69px and squeezed the input to 186px at
+                  390px. The accessible name stays "Send"/"Save" via
+                  aria-label, so the existing getByRole("Send") tests
+                  still match. It shares the mic's slot: hidden with an
+                  empty input (nothing to send — the mic shows instead)
+                  and while recording (stopping the take is the primary
+                  action then). */}
+              {!recording && (text.trim() || editing) && (
+                <button
+                  type="button"
+                  onClick={() => void send(undefined, composer.current?.value)}
+                  disabled={busy || uploadingAttachment}
+                  title={uploadingAttachment ? (language === "zh" ? "正在上传附件…" : "Uploading attachment…") : undefined}
+                  aria-label={editing ? t("message.save") : t("message.send")}
+                  className="send-btn self-end rounded-xl bg-[#8b7cf6] px-3 py-2 text-lg disabled:opacity-40"
+                >
+                  {editing ? "✓" : "➤"}
+                </button>
+              )}
             </form>
             </div>
           </>
@@ -1777,11 +2133,20 @@ export default function Home() {
           fail={fail}
         />
       )}{" "}
+      {shareLinksOpen && (
+        <ShareLinksDialog
+          token={token}
+          gid={gid}
+          messages={messages}
+          close={() => setShareLinksOpen(false)}
+          fail={fail}
+        />
+      )}{" "}
       {directTarget && (
-        <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} />
+        <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} onZoom={setLightbox} />
       )}
       {createRoomOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
+        <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
           <form
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
             onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); setCreateRoomError(""); } }}
@@ -1794,6 +2159,28 @@ export default function Home() {
               <button type="submit" className="small-primary">{language === "zh" ? "创建" : "Create"}</button>
             </div>
           </form>
+        </div>
+      )}
+      {renameRoomOpen && (
+        <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setRenameRoomOpen(false)}>
+          <form
+            className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
+            onSubmit={async (e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } try { await call(`/groups/${gid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); setRenameRoomOpen(false); setRenameRoomName(""); setRenameRoomError(""); await refresh(); } catch (err) { fail(err); } }}
+          >
+            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)}>×</button></div>
+            <input autoFocus value={renameRoomName} onChange={(e) => { setRenameRoomName(e.target.value); setRenameRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
+            {renameRoomError && <p className="mt-2 text-xs text-red-300">{renameRoomError}</p>}
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" onClick={() => setRenameRoomOpen(false)}>{language === "zh" ? "取消" : "Cancel"}</button>
+              <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {lightbox && (
+        <div role="dialog" aria-label={language === "zh" ? "图片预览" : "Image preview"} className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLightbox(null)}>
+          <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] px-3 py-1 text-lg">×</button>
+          <img src={lightbox} alt="" className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain" />
         </div>
       )}
     </main>
@@ -1914,19 +2301,11 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
     </main>
   );
 }
-function Welcome({ onDemo, onCreate, error, onClearError }: any) {
+function Welcome({ onDemo, onCreate }: any) {
   const { language, setLanguage, t } = useI18n();
   return (
     <div className="welcome-shell grid h-full place-items-center p-5 sm:p-8">
       <div className="welcome-card max-w-xl p-7 text-center sm:p-10">
-        {error && (
-          <div className="app-error mb-4 rounded-lg p-2 text-left text-sm" role="alert">
-            {error}
-            <button onClick={onClearError} className="float-right">
-              ×
-            </button>
-          </div>
-        )}
         <div className="welcome-kicker">{language === "zh" ? "共享空间" : "A shared space"}</div>
         <button
           type="button"
@@ -1958,7 +2337,7 @@ function Welcome({ onDemo, onCreate, error, onClearError }: any) {
 }
 function HighlightList({ title, items, empty, onChoose }: any) {
   const { language } = useI18n();
-  return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2 break-words">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(item.created_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</small></button>)}</section>;
+  return <section className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#8d99ad]">{title}</h3>{items.length === 0 ? <p className="text-xs text-[#8d99ad]">{empty}</p> : items.map((item: Obj) => <button key={item.id} onClick={() => onChoose(item)} className="mb-2 block w-full rounded-lg border border-[#30394b] p-2 text-left text-sm hover:bg-[#252b3b]"><span className="line-clamp-2 break-words">{item.content}</span><small className="mt-1 block text-[#8d99ad]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</small></button>)}</section>;
 }
 // Strip the baked "> Replying to …" quote from a reply's stored content so
 // the original is shown once (in the ↪ block). The baked prefix is
@@ -1979,7 +2358,77 @@ function stripBakedQuote(content: string, replyToContent?: string) {
   }
   return content.replace(/^> Replying to [\s\S]*?\n\n/, "");
 }
-function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onPin, onSave, onForward, onHistory, canPin, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+// Backend run errors arrive in English (run.error is rendered verbatim)
+// while the run-card chrome is already translated, so in zh mode the
+// failure body was English. Map the known provider strings; the
+// provider's own detail after the colon in a "request failed" line is
+// kept as-is (round 9 round 3).
+function localizeRunError(err: string, language: string): string {
+  if (language !== "zh") return err;
+  const exact: Record<string, string> = {
+    "Cannot reach Ollama. Start Ollama and verify OLLAMA_BASE_URL.": "无法连接 Ollama，请启动 Ollama 并检查 OLLAMA_BASE_URL。",
+    "Cannot reach the Gemini model service": "无法连接 Gemini 模型服务",
+    "Cannot reach the OpenAI model service": "无法连接 OpenAI 模型服务",
+    "Cannot reach the Anthropic model service": "无法连接 Anthropic 模型服务",
+    "Cannot reach the ChatGPT model service": "无法连接 ChatGPT 模型服务",
+    "Configured model service is unreachable": "无法连接已配置的模型服务",
+    "Agent generation failed": "助手生成失败",
+    "Generation timed out; try again": "生成超时，请重试。",
+    "AI server is busy; try again shortly": "AI 服务器正忙，请稍后再试。",
+    "OpenAI API key is not configured": "未配置 OpenAI API 密钥",
+    "Gemini API key is not configured": "未配置 Gemini API 密钥",
+    "Anthropic API key is not configured": "未配置 Anthropic API 密钥",
+    "Ollama returned an empty response": "Ollama 返回了空回复",
+    "Gemini returned an empty response": "Gemini 返回了空回复",
+    "ChatGPT returned an empty response": "ChatGPT 返回了空回复",
+    "Ollama did not respond in time": "Ollama 未在规定时间内回复",
+    "OpenAI did not respond in time": "OpenAI 未在规定时间内回复",
+    "Gemini did not respond in time": "Gemini 未在规定时间内回复",
+    "Anthropic did not respond in time": "Anthropic 未在规定时间内回复",
+    "Model service did not respond in time": "模型服务未在规定时间内回复",
+    "ChatGPT did not respond in time": "ChatGPT 未在规定时间内回复",
+    "Ollama returned invalid streaming data": "Ollama 返回了无效的流式数据",
+    "Gemini returned an invalid response": "Gemini 返回了无效的回复",
+    "OpenAI returned an invalid response": "OpenAI 返回了无效的回复",
+    "Anthropic returned an invalid response": "Anthropic 返回了无效的回复",
+    "Model service returned an invalid response": "模型服务返回了无效的回复",
+    "ChatGPT returned invalid streaming data": "ChatGPT 返回了无效的流式数据",
+    "ChatGPT stream ended before response.completed": "ChatGPT 流式回复在完成前中断",
+    "ChatGPT did not complete the response": "ChatGPT 未完成回复",
+    "Invalid Gemini model": "Gemini 模型无效",
+    "No messages to respond to": "没有可回复的消息",
+    "Connect ChatGPT before using this Agent": "请先连接 ChatGPT 再使用该助手",
+    "OPENAI_COMPATIBLE_BASE_URL is not configured on the CommonRoom server": "服务器未配置 OPENAI_COMPATIBLE_BASE_URL",
+    "This ChatGPT account is not eligible for subscription model access.": "该 ChatGPT 账号不符合订阅模型访问条件。",
+    "Your ChatGPT plan usage limit has been reached. Check ChatGPT Settings → Usage.": "已达到 ChatGPT 套餐用量上限，请查看 ChatGPT 设置 → 用量。",
+    "ChatGPT plan usage is temporarily unavailable.": "ChatGPT 套餐用量暂时不可用。",
+    "ChatGPT plan usage limit has been reached.": "已达到 ChatGPT 套餐用量上限。",
+    "Reconnect your ChatGPT account.": "请重新连接 ChatGPT 账号。",
+    "Reconnect ChatGPT and approve plan usage.": "请重新连接 ChatGPT 并批准套餐用量。",
+    "This request uses a capability that ChatGPT Subscription does not support.": "该请求使用了 ChatGPT 订阅不支持的功能。",
+    "This model route is not available for ChatGPT Subscription.": "该模型路线不适用于 ChatGPT 订阅。",
+  };
+  if (exact[err]) return exact[err];
+  const m = err.match(/^(Ollama|Gemini|OpenAI|Anthropic|Model service|ChatGPT(?: Subscription)?) request failed \((\d+)\)(?:: (.*))?$/);
+  if (m) {
+    const provider = m[1] === "Model service" ? "模型服务" : m[1];
+    return `${provider}请求失败（${m[2]}）${m[3] ? `：${m[3]}` : ""}`;
+  }
+  return err;
+}
+// Notification previews are composed server-side in English
+// ("{label} mentioned you: {excerpt}"); the server never knows the
+// recipient's per-browser language, so localize at render time from
+// the notification kind (round 9 round 3).
+function localizeNotificationPreview(preview: string, kind: string, language: string): string {
+  if (language !== "zh") return preview;
+  const sep = kind === "reply" ? " replied to your message: " : " mentioned you: ";
+  const idx = preview.indexOf(sep);
+  if (idx < 0) return preview;
+  const verb = kind === "reply" ? "回复了你的消息：" : "提到了你：";
+  return `${preview.slice(0, idx)}${verb}${preview.slice(idx + sep.length)}`;
+}
+function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
   // while the ↪ block renders the same original again. Display the body
@@ -2018,7 +2467,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     return () => observer.disconnect();
   }, [m.id, mine]);
   return (
-    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className="group mb-5 flex gap-3">
+    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className={`group mb-5 flex gap-3${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined}>
       <div
         className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl font-semibold ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68] text-white"}`}
       >
@@ -2026,11 +2475,12 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
       </div>
       <div className="min-w-0 flex-1">
         <div className="msg-head flex items-center gap-2">
-          <b>{name}</b>
+          <b className="min-w-0 truncate">{name}</b>
           <time className="text-xs text-[#657189]">
-            {new Date(m.created_at).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US")}
+            {new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US")}
           </time>
           {m.is_edited && <span className="text-xs text-[#657189]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
+          {m.is_pinned && <span className="text-xs" title={language === "zh" ? "已置顶" : "Pinned"} aria-label={language === "zh" ? "已置顶" : "Pinned"}>📌</span>}
           {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className="relative ml-auto flex gap-1">
             <button onClick={onReply} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100">
@@ -2054,10 +2504,10 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
                   {canPin && <button onClick={() => { setMenuOpen(false); void onPin(); }} className="msg-menu-item">{m.is_pinned ? "📌" : "📍"} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
                   {m.sender_type === "agent" && <>
-                    <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{language === "zh" ? "有帮助" : "Helpful"}</button>
-                    <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{language === "zh" ? "没帮助" : "Not helpful"}</button>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{m.my_feedback === 5 ? "✓ " : ""}{language === "zh" ? "有帮助" : "Helpful"}</button>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{m.my_feedback === 1 ? "✓ " : ""}{language === "zh" ? "没帮助" : "Not helpful"}</button>
                   </>}
-                  <button
+                  {canTranslate && <button
                     onClick={async () => {
                       setMenuOpen(false);
                       setTranslating(true);
@@ -2067,7 +2517,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                     className="msg-menu-item"
                   >
                     {translating ? t("message.translating") : t("message.translate")}
-                  </button>
+                  </button>}
                   {mine && (
                     <>
                       <button onClick={() => { setMenuOpen(false); onEdit(); }} className="msg-menu-item">
@@ -2108,7 +2558,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
               {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1">↓</button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -2167,7 +2617,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="agent-run-icon" aria-hidden="true">✦</span>
-          <b>{name}</b>
+          <b className="min-w-0 truncate">{name}</b>
           <span className="agent-run-status">{labels[run.status] || run.status}</span>
           {run.startedAt && (
             <span className="text-xs text-[#8d99ad]">
@@ -2189,7 +2639,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
       {detail && (
         <p className="agent-run-detail mb-0 mt-2 text-sm">{detail}</p>
       )}
-      {run.error && <p className="agent-run-error mb-0 mt-2 text-sm">{run.error}</p>}
+      {run.error && <p className="agent-run-error mb-0 mt-2 text-sm">{localizeRunError(run.error, language)}</p>}
     </div>
   );
 }
@@ -2276,7 +2726,7 @@ function ContextPanel({
             fail={fail}
           />
         )}{" "}
-        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} refresh={refresh} fail={fail} />}{" "}
+        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} />}{" "}
         {active === "actions" && (
           <ActionPanel
             ctx={ctx}
@@ -2291,8 +2741,16 @@ function ContextPanel({
     </aside>
   );
 }
-function EventPanel({ ctx, token, gid, refresh, fail }: any) {
+function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const { language } = useI18n();
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  // datetime-local needs a local YYYY-MM-DDTHH:MM string; the server
+  // time is UTC (naive from sqlite), so parse it as UTC first.
+  const toLocalInput = (s: string) => {
+    const d = new Date(parseServerTime(s));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -2359,21 +2817,65 @@ function EventPanel({ ctx, token, gid, refresh, fail }: any) {
   // so without this a stale event sits at the top of the list looking
   // exactly like a future one.
   const sortedEvents = [...(ctx.events || [])].sort((a: Obj, b: Obj) => {
-    const aPast = new Date(a.starts_at).getTime() < now;
-    const bPast = new Date(b.starts_at).getTime() < now;
+    const aPast = parseServerTime(a.starts_at) < now;
+    const bPast = parseServerTime(b.starts_at) < now;
     if (aPast !== bPast) return aPast ? 1 : -1;
-    const d = new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
+    const d = parseServerTime(a.starts_at) - parseServerTime(b.starts_at);
     return aPast ? -d : d;
   });
+  // One wording for the reminder lead time, shared by the form select and
+  // the event card (round 10 round 3).
+  const fmtReminder = (mins: number) => {
+    if (mins <= 0) return language === "zh" ? "开始时提醒" : "Reminder at start";
+    if (mins < 60) return language === "zh" ? `提前 ${mins} 分钟提醒` : `Reminder ${mins} min before`;
+    if (mins % 60 === 0) {
+      const h = mins / 60;
+      if (h < 24) return language === "zh" ? `提前 ${h} 小时提醒` : `Reminder ${h} hour${h > 1 ? "s" : ""} before`;
+      const d = h / 24;
+      return language === "zh" ? `提前 ${d} 天提醒` : `Reminder ${d} day${d > 1 ? "s" : ""} before`;
+    }
+    return language === "zh" ? `提前 ${mins} 分钟提醒` : `Reminder ${mins} min before`;
+  };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),location:f.get("location")||null,reminder_minutes:60})}); form.reset(); refresh(); } catch (err) { fail(err); } }}>
+    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); form.reset(); refresh(); } catch (err) { fail(err); } }}>
       <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
       <input name="starts_at" type="datetime-local" className="field" required />
+      <input name="ends_at" type="datetime-local" className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
       <input name="location" className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
+      <select name="reminder_minutes" className="field" defaultValue="60" aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
+        <option value="5">{fmtReminder(5)}</option>
+        <option value="15">{fmtReminder(15)}</option>
+        <option value="30">{fmtReminder(30)}</option>
+        <option value="60">{fmtReminder(60)}</option>
+        <option value="1440">{fmtReminder(1440)}</option>
+      </select>
       <button className="small-primary w-full">{language === "zh" ? "添加提醒" : "Add reminder"}</button>
     </form>
-    <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}><div className="flex justify-between gap-2"><div><b>{event.title}</b>{new Date(event.starts_at).getTime() < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(event.starts_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US")} {event.location ? `· ${event.location}` : ""}</small></div><button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></Card>)}</div>
+    <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}>
+      {editingEventId === event.id ? (
+        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); setEditingEventId(null); refresh(); } catch (err) { fail(err); } }}>
+          <input name="title" defaultValue={event.title} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
+          <input name="starts_at" type="datetime-local" defaultValue={toLocalInput(event.starts_at)} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
+          <input name="ends_at" type="datetime-local" defaultValue={event.ends_at ? toLocalInput(event.ends_at) : ""} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
+          <input name="location" defaultValue={event.location || ""} className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} aria-label={language === "zh" ? "地点" : "Location"} />
+          <select name="reminder_minutes" className="field" defaultValue={String(event.reminder_minutes ?? 60)} aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
+            <option value="0">{fmtReminder(0)}</option>
+            <option value="5">{fmtReminder(5)}</option>
+            <option value="15">{fmtReminder(15)}</option>
+            <option value="30">{fmtReminder(30)}</option>
+            <option value="60">{fmtReminder(60)}</option>
+            <option value="1440">{fmtReminder(1440)}</option>
+          </select>
+          <div className="flex gap-2">
+            <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
+            <button type="button" onClick={() => setEditingEventId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]">🔔 {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}>✏️</button>}<button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></div>
+      )}
+    </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_messages !== false} onChange={(e) => updateNotifications({notify_messages:e.target.checked})} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
     <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_mentions !== false} onChange={(e) => updateNotifications({notify_mentions:e.target.checked})} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
@@ -2389,10 +2891,14 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
   const [savingAgent, setSavingAgent] = useState("");
   const [savedAgent, setSavedAgent] = useState("");
   const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
+  const [confirmDeleteAgentId, setConfirmDeleteAgentId] = useState<string | null>(null);
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState<string | null>(null);
+  const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null);
   const updateAgent = async (a: Obj, changes: Obj) => {
     const next = {
       ...a,
+      can_read_group_memory: changes.can_read_group_memory ?? a.can_read_group_memory !== false,
       proactive_enabled: changes.proactive_enabled ?? !!a.proactive_enabled,
       proactive_on_agent_messages: changes.proactive_on_agent_messages ?? !!a.proactive_on_agent_messages,
       proactive_cooldown_seconds: Number(changes.proactive_cooldown_seconds ?? a.proactive_cooldown_seconds ?? 300),
@@ -2409,7 +2915,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
         method: "POST",
         body: JSON.stringify({
           agent_id: a.id,
-          can_read_group_memory: a.can_read_group_memory !== false,
+          can_read_group_memory: next.can_read_group_memory,
           proactive_enabled: next.proactive_enabled,
           proactive_on_agent_messages: next.proactive_on_agent_messages,
           proactive_cooldown_seconds: next.proactive_cooldown_seconds,
@@ -2473,20 +2979,27 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="min-w-0 break-words"><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
+          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
       {ctx.agents.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex justify-between">
-            <span>
+            <span className="min-w-0 break-words">
               <b>✦ {a.name}</b>
               <small className="block text-[#8d99ad]">
                 {a.provider} · {displayRoleDescription(a.role_description, language)}
               </small>
             </span>
+            <div className="flex shrink-0 items-start gap-2">
+            {a.owner_id === me?.id && <button
+              onClick={() => setEditingAgentId(editingAgentId === a.id ? null : a.id)}
+              className="text-xs text-[#b9b2ff]"
+            >
+              {language === "zh" ? "编辑" : "Edit"}
+            </button>}
             {(isOwner || a.owner_id === me?.id) && <button
               onClick={async () => {
                 if (confirmRemoveAgentId !== a.id) { setConfirmRemoveAgentId(a.id); return; }
@@ -2502,9 +3015,81 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
                 ? (language === "zh" ? "确认移除？" : "Confirm remove?")
                 : (language === "zh" ? "移除" : "Remove")}
             </button>}
+            {a.owner_id === me?.id && <button
+              onClick={async () => {
+                if (confirmDeleteAgentId !== a.id) { setConfirmDeleteAgentId(a.id); return; }
+                setConfirmDeleteAgentId(null);
+                await call(`/agents/${a.id}`, token, {
+                  method: "DELETE",
+                });
+                refresh();
+              }}
+              className="text-xs text-red-300"
+            >
+              {confirmDeleteAgentId === a.id
+                ? (language === "zh" ? "确认删除？" : "Confirm delete?")
+                : (language === "zh" ? "删除" : "Delete")}
+            </button>}
+            </div>
           </div>
+          {editingAgentId === a.id && (
+            <form
+              className="mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-sm"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                try {
+                  const body: Obj = {
+                    name: f.get("name"),
+                    role_description: f.get("role") || "Collaborator",
+                    model: f.get("model"),
+                    system_instructions: f.get("system_instructions"),
+                    temperature: Number(f.get("temperature")),
+                    max_output_tokens: Number(f.get("max_output_tokens")),
+                  };
+                  const key = String(f.get("api_key") || "");
+                  if (key) body.api_key = key;
+                  await call(`/agents/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                  setEditingAgentId(null);
+                  refresh();
+                } catch (err) { fail(err); }
+              }}
+            >
+              <p className="text-xs text-[#8d99ad]">
+                {language === "zh" ? `提供方 ${a.provider}（不可更改，如需更换请移除后重新添加）` : `Provider ${a.provider} (cannot change; remove and re-add to switch)`}
+              </p>
+              <input name="name" defaultValue={a.name} pattern="[A-Za-z0-9_-]+" title={language === "zh" ? "请使用字母、数字、连字符或下划线，方便 @ 邀请助手。" : "Use letters, numbers, hyphens, or underscores so @mentions work."} aria-label={language === "zh" ? "助手名称" : "Helper name"} className="field" required />
+              <input name="role" defaultValue={a.role_description} placeholder={language === "zh" ? "这个助手可以帮大家做什么？（可选）" : "What should this helper help with? (optional)"} aria-label={language === "zh" ? "助手职责" : "Helper role"} className="field" />
+              <input name="model" defaultValue={a.model} placeholder={language === "zh" ? "模型" : "Model"} aria-label={language === "zh" ? "模型" : "Model"} className="field" required />
+              <textarea name="system_instructions" defaultValue={a.system_instructions} placeholder={language === "zh" ? "系统指令（可选）" : "System instructions (optional)"} aria-label={language === "zh" ? "系统指令" : "System instructions"} className="field" rows={3} />
+              <div className="flex gap-2">
+                <label className="flex-1 text-xs text-[#8d99ad]">{language === "zh" ? "温度" : "Temperature"}
+                  <input name="temperature" type="number" defaultValue={a.temperature} min={0} max={2} step={0.1} aria-label={language === "zh" ? "温度" : "Temperature"} className="field mt-1" required />
+                </label>
+                <label className="flex-1 text-xs text-[#8d99ad]">{language === "zh" ? "最大输出 token" : "Max output tokens"}
+                  <input name="max_output_tokens" type="number" defaultValue={a.max_output_tokens} min={32} max={4096} step={1} aria-label={language === "zh" ? "最大输出 token" : "Max output tokens"} className="field mt-1" required />
+                </label>
+              </div>
+              {["openai", "gemini", "anthropic", "openai_compatible"].includes(a.provider) && (
+                <input name="api_key" type="password" autoComplete="off" placeholder={language === "zh" ? "新的 API key（留空保持不变）" : "New API key (leave blank to keep the current one)"} aria-label={language === "zh" ? "API key" : "API key"} className="field" />
+              )}
+              <div className="flex gap-2">
+                <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
+                <button type="button" onClick={() => setEditingAgentId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+              </div>
+            </form>
+          )}
           {isOwner && (
             <div className="agent-participation mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-xs">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={a.can_read_group_memory !== false}
+                  disabled={savingAgent === a.id}
+                  onChange={(e) => void updateAgent(a, { can_read_group_memory: e.target.checked })}
+                />
+                <span className="min-w-0 flex-1"><b>{language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}</b><small className="block">{language === "zh" ? "关闭后助手仍可回复，但看不到共享记忆" : "When off, the helper still replies but cannot see shared memories"}</small></span>
+              </label>
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -2569,9 +3154,17 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
     </>
   );
 }
-function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
+function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
   const { language } = useI18n();
-  const [v, setV] = useState("");
+  const [v, setV] = useState(""), [expiry, setExpiry] = useState("");
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [memorySearch, setMemorySearch] = useState("");
+  // Client-side filter only: GET /memories already returns every visible
+  // group memory, so no backend change is needed to search them.
+  const visibleMemories = (ctx.memories || []).filter((x: Obj) => x.visibility === "group");
+  const shownMemories = memorySearch
+    ? visibleMemories.filter((x: Obj) => String(x.content || "").toLowerCase().includes(memorySearch.toLowerCase()))
+    : visibleMemories;
   return (
     <>
       <PanelTitle title={language === "zh" ? "值得记住" : "Things to remember"} />
@@ -2590,6 +3183,7 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
                 content: v,
                 visibility: "group",
                 group_id: gid,
+                expires_at: expiry ? new Date(Date.now() + Number(expiry) * 86400_000).toISOString() : null,
               }),
             });
             updateCtx((current: Obj) => ({
@@ -2600,6 +3194,7 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
               ],
             }));
             setV("");
+            setExpiry("");
           } catch (e) {
             fail(e);
           }
@@ -2613,30 +3208,97 @@ function MemoryPanel({ ctx, token, gid, updateCtx, fail }: any) {
           className="field min-h-20"
           required
         />
+        <select
+          value={expiry}
+          onChange={(e) => setExpiry(e.target.value)}
+          aria-label={language === "zh" ? "有效期" : "Expires"}
+          className="field mt-2"
+        >
+          <option value="">{language === "zh" ? "长期有效" : "No expiry"}</option>
+          <option value="1">{language === "zh" ? "1 天后过期" : "Expires in 1 day"}</option>
+          <option value="7">{language === "zh" ? "1 周后过期" : "Expires in 1 week"}</option>
+          <option value="30">{language === "zh" ? "1 个月后过期" : "Expires in 1 month"}</option>
+        </select>
         <button className="small-primary">{language === "zh" ? "添加记忆" : "Add memory"}</button>
       </form>
-      {ctx.memories
-        .filter((x: Obj) => x.visibility === "group")
+      {visibleMemories.length > 1 && (
+        <input
+          value={memorySearch}
+          onChange={(e) => setMemorySearch(e.target.value)}
+          placeholder={language === "zh" ? "搜索记忆…" : "Search memories…"}
+          aria-label={language === "zh" ? "搜索记忆" : "Search memories"}
+          className="field mb-2"
+        />
+      )}
+      {memorySearch && shownMemories.length === 0 && (
+        <p className="text-sm text-[#8d99ad]">{language === "zh" ? "没有匹配的记忆。" : "No memories match."}</p>
+      )}
+      {shownMemories
         .map((m: Obj) => (
           <Card key={m.id}>
-            <p className="m-0 break-words">{m.content}</p>
-            <div className="mt-2 flex justify-between text-xs text-[#657189]">
-              <span>
-                v{m.version} · {m.validity === "current" ? (language === "zh" ? "当前" : "current") : m.validity}
-              </span>
-              <button
-                onClick={async () => {
-                  await call(`/memories/${m.id}`, token, { method: "DELETE" });
-                  updateCtx((current: Obj) => ({
-                    ...current,
-                    memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
-                  }));
+            {editingMemoryId === m.id ? (
+              <form
+                className="space-y-2 text-sm"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  try {
+                    const body: Obj = { content: f.get("content"), validity: f.get("validity") || "current" };
+                    const exp = String(f.get("expiry") || "keep");
+                    if (exp !== "keep") body.expires_at = exp === "" ? null : new Date(Date.now() + Number(exp) * 86400_000).toISOString();
+                    const updated = await call(`/memories/${m.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                    updateCtx((current: Obj) => ({
+                      ...current,
+                      memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
+                    }));
+                    setEditingMemoryId(null);
+                  } catch (err) { fail(err); }
                 }}
-                className="text-red-300"
               >
-                {language === "zh" ? "撤销" : "Revoke"}
-              </button>
-            </div>
+                <textarea name="content" defaultValue={m.content} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
+                <input name="validity" defaultValue={m.validity} maxLength={32} className="field" aria-label={language === "zh" ? "有效性" : "Validity"} />
+                <select name="expiry" defaultValue="keep" className="field" aria-label={language === "zh" ? "有效期" : "Expires"}>
+                  <option value="keep">{language === "zh" ? "保持当前有效期" : "Keep current expiry"}</option>
+                  <option value="">{language === "zh" ? "长期有效" : "No expiry"}</option>
+                  <option value="1">{language === "zh" ? "1 天后过期" : "Expires in 1 day"}</option>
+                  <option value="7">{language === "zh" ? "1 周后过期" : "Expires in 1 week"}</option>
+                  <option value="30">{language === "zh" ? "1 个月后过期" : "Expires in 1 month"}</option>
+                </select>
+                <div className="flex gap-2">
+                  <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
+                  <button type="button" onClick={() => setEditingMemoryId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="m-0 break-words">{m.content}</p>
+                <div className="mt-2 flex justify-between text-xs text-[#657189]">
+                  <span>
+                    v{m.version} · {m.validity === "current" ? (language === "zh" ? "当前" : "current") : m.validity}
+                    {m.expires_at && <> · {language === "zh" ? "有效期至" : "Expires"} {new Date(parseServerTime(m.expires_at)).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}</>}
+                  </span>
+                  <span className="flex shrink-0 gap-2">
+                    {me?.id === m.owner_id && (
+                      <button onClick={() => setEditingMemoryId(m.id)} className="text-[#b9b2ff]">
+                        {language === "zh" ? "编辑" : "Edit"}
+                      </button>
+                    )}
+                    <button
+                      onClick={async () => {
+                        await call(`/memories/${m.id}`, token, { method: "DELETE" });
+                        updateCtx((current: Obj) => ({
+                          ...current,
+                          memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
+                        }));
+                      }}
+                      className="text-red-300"
+                    >
+                      {language === "zh" ? "撤销" : "Revoke"}
+                    </button>
+                  </span>
+                </div>
+              </>
+            )}
           </Card>
         ))}
     </>
@@ -2737,7 +3399,8 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
 function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const { language } = useI18n();
   const [title, setTitle] = useState(""),
-    [description, setDescription] = useState("");
+    [description, setDescription] = useState(""),
+    [policy, setPolicy] = useState("all_humans");
   return (
     <>
       <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
@@ -2755,11 +3418,12 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               body: JSON.stringify({
                 title,
                 description,
-                approval_policy: "all_humans",
+                approval_policy: policy,
               }),
             });
             setTitle("");
             setDescription("");
+            setPolicy("all_humans");
             refresh();
           } catch (e) {
             fail(e);
@@ -2781,20 +3445,34 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           className="field mt-2"
           required
         />
+        <select
+          value={policy}
+          onChange={(e) => setPolicy(e.target.value)}
+          aria-label={language === "zh" ? "通过规则" : "Approval rule"}
+          className="field mt-2"
+        >
+          <option value="all_humans">{language === "zh" ? "需要所有人同意" : "Everyone must agree"}</option>
+          <option value="majority">{language === "zh" ? "多数人同意即可" : "Majority is enough"}</option>
+        </select>
         <button className="small-primary">{language === "zh" ? "创建计划" : "Create plan"}</button>
       </form>
       {ctx.decisions.map((d: Obj) => (
         <Card key={d.id}>
           <div className="flex items-start justify-between gap-2">
-            <b>{d.title}</b>
+            <b className="min-w-0 break-words">{d.title}</b>
             <span className="rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
               {d.confirmed_count || 0}/{d.people_count || 0} {language === "zh" ? "人已确认" : "confirmed"}
             </span>
           </div>
-          <p className="my-1 text-xs text-[#aab3c4]">{d.description}</p>
+          <p className="my-1 break-words text-xs text-[#aab3c4]">{d.description}</p>
           <span className="rounded-full bg-[#29243f] px-2 py-1 text-[10px] text-[#b9b2ff]">
-            {d.state === "APPROVED" ? (language === "zh" ? "大家已同意" : "Everyone agreed") : d.state === "SUPERSEDED" ? (language === "zh" ? "已替换" : "Replaced") : (language === "zh" ? "还在讨论" : "Still discussing")}
+            {d.state === "APPROVED" ? (d.approval_policy === "majority" ? (language === "zh" ? "多数已同意" : "Majority agreed") : (language === "zh" ? "大家已同意" : "Everyone agreed")) : d.state === "SUPERSEDED" ? (language === "zh" ? "已替换" : "Replaced") : (language === "zh" ? "还在讨论" : "Still discussing")}
           </span>
+          {d.approval_policy === "majority" && (
+            <span className="ml-2 rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
+              {language === "zh" ? "多数通过" : "Majority rule"}
+            </span>
+          )}
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
               onClick={async () => {
@@ -2873,6 +3551,15 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
 function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
   const { language } = useI18n();
   const [v, setV] = useState(""), [dueAt, setDueAt] = useState(""), [ownerId, setOwnerId] = useState(me.id);
+  // "now" lives in state, refreshed by an effect + a 60s timer: calling
+  // Date.now() during render trips the React Compiler lint in CI (the
+  // Events panel uses the same pattern for its expired tags).
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
     <>
       <PanelTitle title={language === "zh" ? "下一步" : "Next steps"} />
@@ -2925,7 +3612,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
       {ctx.actions.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex items-start justify-between gap-2">
-            <span>
+            <span className="min-w-0 break-words">
               {a.status === "DONE" ? "✓" : "○"} {a.title}
               {a.owner_id && (ctx.members || []).find((m: Obj) => m.id === a.owner_id) && (
                 <small className="mt-1 block text-[#8d99ad]">
@@ -2933,12 +3620,13 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 </small>
               )}
               {a.due_at && (
-                <small className={`mt-1 block ${a.status !== "DONE" && new Date(a.due_at) < new Date() ? "text-red-300" : "text-[#8d99ad]"}`}>
-                  {a.status !== "DONE" && new Date(a.due_at) < new Date() ? (language === "zh" ? "已逾期 · " : "Overdue · ") : (language === "zh" ? "截止 · " : "Due · ")}
-                  {new Date(a.due_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                <small className={`mt-1 block ${a.status !== "DONE" && parseServerTime(a.due_at) < now ? "text-red-300" : "text-[#8d99ad]"}`}>
+                  {a.status !== "DONE" && parseServerTime(a.due_at) < now ? (language === "zh" ? "已逾期 · " : "Overdue · ") : (language === "zh" ? "截止 · " : "Due · ")}
+                  {new Date(parseServerTime(a.due_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                 </small>
               )}
             </span>
+            <div className="flex shrink-0 flex-col items-end gap-1">
             <select
               value={a.status}
               onChange={async (e) => {
@@ -2965,17 +3653,136 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               <option value="DONE">{language === "zh" ? "已完成" : "DONE"}</option>
               <option value="CANCELLED">{language === "zh" ? "已取消" : "CANCELLED"}</option>
             </select>
+            <select
+              value={a.owner_id || ""}
+              aria-label={language === "zh" ? "负责人" : "Owner"}
+              onChange={async (e) => {
+                try {
+                  await call(`/actions/${a.id}`, token, {
+                    method: "PATCH",
+                    body: JSON.stringify({ owner_id: e.target.value || null }),
+                  });
+                  refresh();
+                } catch (err) {
+                  fail(err);
+                  refresh();
+                }
+              }}
+              className="bg-transparent text-xs text-[#b9b2ff]"
+            >
+              <option value="">{language === "zh" ? "未指定负责人" : "Unassigned"}</option>
+              {(ctx.members || []).map((m: Obj) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+            </select>
+            </div>
           </div>
         </Card>
       ))}
     </>
   );
 }
+// Share-links list (round 10 round 13): the room ⋯ menu used to offer
+// only a blind bulk revoke (native confirm, revokes every active link).
+// The list endpoint already existed — this dialog shows each link's
+// message snippet, expiry and status, with a per-link revoke. Members
+// only see their own links (the endpoint scopes by role); the revoke
+// endpoint itself enforces creator-or-owner.
+function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
+  const { language } = useI18n();
+  const [links, setLinks] = useState<Obj[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  // "now" lives in state, set by an effect: calling Date.now() during
+  // render trips the React Compiler lint in CI.
+  const [now, setNow] = useState(0);
+  useEffect(() => { setNow(Date.now()); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+  const load = () => call(`/groups/${gid}/share-links`, token).then((rows: Obj[]) => { setLinks(rows); setLoaded(true); }).catch(fail);
+  // Load once on open: `load` is re-created each render, so listing it
+  // as a dep would refetch the list in a loop.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, []);
+  const fmt = (d: string) => {
+    const dt = new Date(parseServerTime(d));
+    const loc = language === "zh" ? "zh-CN" : "en-US";
+    return `${dt.toLocaleDateString(loc)} ${dt.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })}`;
+  };
+  const snippet = (mid: string) => {
+    const m = (messages || []).find((x: Obj) => x.id === mid);
+    if (!m) return language === "zh" ? "消息不可见" : "Message unavailable";
+    return String(m.content || "").slice(0, 80) || (language === "zh" ? "（无文字）" : "(no text)");
+  };
+  const statusOf = (l: Obj) => {
+    if (l.revoked) return "revoked";
+    if (parseServerTime(l.expires_at) <= now) return "expired";
+    return "active";
+  };
+  const revokeOne = async (id: string) => {
+    try { await call(`/groups/${gid}/share-links/${id}`, token, { method: "DELETE" }); await load(); } catch (e) { fail(e); }
+  };
+  const revokeAll = async () => {
+    const active = links.filter((l) => statusOf(l) === "active");
+    if (!active.length) return;
+    if (!confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) return;
+    try { await Promise.all(active.map((l) => call(`/groups/${gid}/share-links/${l.id}`, token, { method: "DELETE" }))); await load(); } catch (e) { fail(e); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold">{language === "zh" ? "分享链接" : "Share links"}</h2>
+          <button onClick={close} aria-label={language === "zh" ? "关闭" : "Close"} className="rounded px-2 py-1 text-[#8d99ad] hover:bg-[#252b3b]">×</button>
+        </div>
+        {!loaded ? (
+          <p className="text-sm text-[#8d99ad]">{language === "zh" ? "加载中…" : "Loading…"}</p>
+        ) : links.length === 0 ? (
+          <p className="text-sm text-[#8d99ad]">{language === "zh" ? "还没有分享链接。从消息菜单的「分享消息链接」创建。" : "No share links yet. Create one from a message's ⋯ menu."}</p>
+        ) : (
+          <ul className="space-y-3">
+            {links.map((l) => {
+              const st = statusOf(l);
+              return (
+                <li key={l.id} className="rounded-xl border border-[#252c3a] p-3 text-sm">
+                  <p className="break-words">{snippet(l.message_id)}</p>
+                  <p className="mt-1 text-xs text-[#8d99ad]">
+                    {language === "zh" ? "过期时间" : "Expires"} {fmt(l.expires_at)} ·{" "}
+                    {st === "active" ? (language === "zh" ? "有效" : "Active") : st === "revoked" ? (language === "zh" ? "已撤销" : "Revoked") : (language === "zh" ? "已过期" : "Expired")}
+                  </p>
+                  {st === "active" && (
+                    <button onClick={() => void revokeOne(l.id)} className="mt-2 rounded-lg border border-[#30394b] px-2 py-1 text-xs text-red-300 hover:bg-[#252b3b]">
+                      {language === "zh" ? "撤销此链接" : "Revoke this link"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {links.some((l) => statusOf(l) === "active") && (
+          <button onClick={() => void revokeAll()} className="mt-4 w-full rounded-lg border border-[#30394b] px-3 py-2 text-sm text-red-300 hover:bg-[#252b3b]">
+            {language === "zh" ? "撤销全部有效链接" : "Revoke all active links"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 function InviteDialog({ token, gid, close, done, fail }: any) {
   const { language } = useI18n();
   const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteExpires, setInviteExpires] = useState("");
+  const [alreadyMember, setAlreadyMember] = useState("");
   const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
   const loadInvites = () => call(`/groups/${gid}/invites`,token).then(setPendingInvites).catch(fail);
+  // Pending rows and the link box show date + time: a date alone hides
+  // when exactly the 7-day link lapses (round 9 round 5).
+  const fmtExpiry = (d: string) => {
+    const dt = new Date(d);
+    const loc = language === "zh" ? "zh-CN" : "en-US";
+    return `${dt.toLocaleDateString(loc)} ${dt.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })}`;
+  };
   useEffect(() => { void loadInvites(); }, [gid,token]);
   return (
     <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
@@ -2988,8 +3795,18 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
               method: "POST",
               body: JSON.stringify({ email: f.get("email") }),
             });
+            if (result.already_member) {
+              // Already an active member: say so in the dialog instead
+              // of minting a useless pending invite (round 9 round 5).
+              setAlreadyMember(String(f.get("email")));
+              setInviteUrl("");
+              setInviteExpires("");
+              return;
+            }
             if (result.pending && result.invite_token) {
               setInviteUrl(`${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`);
+              setInviteExpires(result.expires_at || "");
+              setAlreadyMember("");
               void loadInvites();
               return;
             }
@@ -3011,13 +3828,14 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
           required
         />
         <button className="small-primary">{language === "zh" ? "邀请" : "Invite"}</button>
-        {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p><button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
+        {alreadyMember && <p className="mt-2 text-sm text-[var(--danger)]">{language === "zh" ? `${alreadyMember} 已是本房间成员。` : `${alreadyMember} is already a member of this room.`}</p>}
+        {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p>{inviteExpires && <p className="mb-2 text-xs">{language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(inviteExpires)}</p>}<button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
       </form>
-      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {new Date(item.expires_at).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }
-function DirectDialog({ token, me, target, close, fail }: any) {
+function DirectDialog({ token, me, target, close, fail, onZoom }: any) {
   const { language } = useI18n();
   const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
   const [attachment, setAttachment] = useState<Obj | null>(null);
@@ -3026,6 +3844,15 @@ function DirectDialog({ token, me, target, close, fail }: any) {
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const filePicker = useRef<HTMLInputElement | null>(null);
+  // Voice notes (round 10 round 4): the DM dialog had no mic at all.
+  // Recording mirrors the room composer's flow, minus the speech
+  // transcript — a DM take's content is always "🎙️ Voice message".
+  const [recording, setRecording] = useState(false);
+  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
+  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const recorder = useRef<MediaRecorder | null>(null);
+  const voiceChunks = useRef<Blob[]>([]);
+  const discardVoiceRef = useRef(false);
   const roleLabel = !target.role ? "" : target.role === "owner" ? (language === "zh" ? "房主" : "Owner") : target.role === "member" ? (language === "zh" ? "成员" : "Member") : target.role;
   // Escape closes the dialog, like the invite / add-helper modals.
   useEffect(() => {
@@ -3057,19 +3884,84 @@ function DirectDialog({ token, me, target, close, fail }: any) {
       form.append("thread_id", thread.id);
       const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
       if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
-      setAttachment(await response.json());
+      const uploaded = await response.json(); setAttachment(uploaded); return uploaded;
     } finally { setUploadingAttachment(false); }
   }
+  async function sendVoiceDM(file: File) {
+    if (!thread) return;
+    const content = "🎙️ Voice message";
+    const clientRequestId = crypto.randomUUID();
+    const tid = thread.id;
+    let attachmentId: string | null = null;
+    try {
+      const attachment = await uploadAttachment(file);
+      attachmentId = attachment?.id || null;
+      const message = await call(`/direct-threads/${tid}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachmentId }) });
+      setMessages((old) => [...old, message]);
+      setAttachment(null);
+    } catch (e) {
+      // Queue when the message never reached the server, like the room
+      // voice path (round 9 round 8): the take rides as a base64 data
+      // URL and flushOffline re-uploads it into the thread.
+      if (!navigator.onLine || e instanceof TypeError) {
+        const queued = await queueVoiceOfflineDM(file, content, clientRequestId, attachmentId, tid);
+        if (queued) { setAttachment(null); fail(new Error(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN)); }
+        else fail(e);
+      } else fail(e);
+    }
+  }
+  async function queueVoiceOfflineDM(file: File, content: string, clientRequestId: string, attachmentId: string | null, tid: string): Promise<boolean> {
+    try {
+      let voice: Obj | null = null;
+      if (!attachmentId) {
+        const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("Could not read recording")); reader.readAsDataURL(file); });
+        if (dataUrl.length > 1500000) return false;
+        voice = { dataUrl, name: file.name, type: file.type };
+      }
+      let pending: Obj[] = [];
+      try { const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending = Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
+      pending.push({ owner_id: me?.id, created_at: Date.now(), thread_id: tid, payload: { content, client_request_id: clientRequestId, attachment_id: attachmentId }, ...(voice ? { voice } : {}) });
+      localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
+      return true;
+    } catch { return false; }
+  }
+  async function startVoice() {
+    if (!thread) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return fail(new Error(language === "zh" ? "此浏览器不支持录音。" : "This browser does not support recording."));
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = new MediaRecorder(stream); voiceChunks.current = []; recorder.current = media;
+      media.ondataavailable = (event) => { if (event.data.size) voiceChunks.current.push(event.data); };
+      media.onstop = () => { stream.getTracks().forEach((track) => track.stop()); if (discardVoiceRef.current) { discardVoiceRef.current = false; return; } const file = new File([new Blob(voiceChunks.current, { type: media.mimeType || "audio/webm" })], `voice-${Date.now()}.webm`, { type: media.mimeType || "audio/webm" }); void sendVoiceDM(file); };
+      media.start(); setRecording(true);
+    } catch (e) { fail(e); }
+  }
+  function stopVoice() { recorder.current?.stop(); recorder.current = null; setRecording(false); }
+  // Stopping a recording sends it; cancelling drops it instead. The
+  // flag is read by onstop, which fires from recorder.stop().
+  function cancelVoice() { discardVoiceRef.current = true; stopVoice(); }
   async function openAttachment(id: string) {
     const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
     if (!response.ok) throw new Error("Unable to play attachment");
     return URL.createObjectURL(await response.blob());
   }
-  async function downloadAttachment(id: string, name: string) {
-    const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
-    if (!response.ok) return fail(new Error("Unable to download attachment"));
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
+  async function downloadAttachment(id: string) {
+    // Same unhandled-rejection gap as the room composer (round 9
+    // round 4): a dropped connection rejected with no banner.
+    // Same blob-URL naming trap as the room composer: the download
+    // is a plain anchor GET so the server's RFC 5987
+    // Content-Disposition names the file (a non-ASCII `download`
+    // attribute on a blob URL is dropped by Chromium and the file
+    // is saved as "download").
+    try {
+      const check = await fetch(`${API}/attachments/${id}`, { method: "HEAD", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
+      if (!check.ok) return fail(new Error("Unable to download attachment"));
+      const link = document.createElement("a");
+      link.href = `${API}/attachments/${id}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) { fail(e); }
   }
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -3103,24 +3995,26 @@ function DirectDialog({ token, me, target, close, fail }: any) {
         pending.push({ owner_id: me?.id, created_at: Date.now(), thread_id: thread.id, payload: postBody });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
         setText(""); setAttachment(null);
-        fail(new Error(language === "zh" ? "已保存到本机，网络恢复后自动发送。" : "Saved on this device and will send when you are back online."));
+        fail(new Error(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN));
       } else fail(e);
     } finally { setBusy(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b>{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
+        <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(m.created_at).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } try { const url = await openAttachment(m.attachment.id); setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}</div> : <button onClick={() => void downloadAttachment(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } try { const url = await openAttachment(m.attachment.id); setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { try { const url = await openAttachment(m.attachment.id); setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">▶️ {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span>📎 {attachment.name}</span><button type="button" onClick={() => setAttachment(null)}>×</button></div>}
         <form onSubmit={send} className="mt-3 flex gap-2">
           <input ref={filePicker} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAttachment(f).catch(fail); }} />
           <button type="button" disabled={!thread} onClick={() => filePicker.current?.click()} aria-label={language === "zh" ? "添加附件" : "Add attachment"}>📎</button>
+          {recording ? (<><button type="button" onClick={() => stopVoice()} className="recording-active" title={language === "zh" ? "录音" : "Record voice"}>⏹️</button><button type="button" onClick={() => cancelVoice()} title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button></>) : (<button type="button" disabled={!thread} onClick={() => void startVoice()} title={language === "zh" ? "录音" : "Record voice"}>🎙️</button>)}
           <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder={language === "zh" ? "写一条私聊消息" : "Write a private message"} required />
-          <button disabled={busy || uploadingAttachment} className="small-primary mt-0">{language === "zh" ? "发送" : "Send"}</button>
+          {uploadingAttachment && <span className="self-center text-xs text-[#8d99ad]">{language === "zh" ? "正在上传…" : "Uploading…"}</span>}
+          <button disabled={busy || uploadingAttachment} title={uploadingAttachment ? (language === "zh" ? "正在上传附件…" : "Uploading attachment…") : undefined} aria-label={language === "zh" ? "发送" : "Send"} className="small-primary mt-0">➤</button>
         </form>
       </div>
     </div>
@@ -3325,10 +4219,10 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
 function Modal({ title, close, children }: any) {
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4"
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
+      <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-4 flex justify-between">
           <b>{title}</b>
           <button onClick={close}>×</button>

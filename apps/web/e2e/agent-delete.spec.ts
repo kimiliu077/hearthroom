@@ -1,0 +1,120 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+
+// Agent delete (round 10 round 19): there was no way to delete an
+// agent at all — detach only removed it from one room. The People
+// panel now has a Delete button (owner only, two-step confirm) that
+// removes the agent everywhere, while Remove still only detaches it
+// from this room.
+
+async function register(page: Page, name: string, email: string) {
+  await page.goto("/");
+  await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+  if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+    await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+  }
+  await expect(page.getByPlaceholder("Display name")).toBeVisible();
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(email);
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
+}
+
+async function createRoom(page: Page, name: string) {
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("header").getByText(name)).toBeVisible();
+}
+
+async function addHelper(page: Page, name: string) {
+  await page.getByRole("button", { name: "Add helper" }).click();
+  await page.getByPlaceholder("Name, e.g. Planner").fill(name);
+  await page.getByPlaceholder("What should this helper help with?").fill("test helper");
+  await page.getByRole("button", { name: "Create and add" }).click();
+  await expect(page.getByRole("button", { name: new RegExp(name) }).first()).toBeVisible();
+}
+
+async function openPeople(page: Page, helperName: string) {
+  await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+  // The panel's agent section is headed "AI agents" ("AI helpers" only
+  // appears in the room header strip, not in this panel).
+  await expect(page.locator(".context").getByText(helperName)).toBeVisible({ timeout: 15000 });
+}
+
+test("an agent can be deleted from the People panel, and Remove only detaches it (round 10 round 19)", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Delete Owner", `r19-del-${Date.now()}@example.com`);
+  await createRoom(page, "Agent Delete Room");
+  await addHelper(page, "DoomedHelper");
+  await openPeople(page, "DoomedHelper");
+  const panel = page.locator(".context");
+  // First click only arms the confirm; the agent is still there.
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+  await expect(panel.getByText("DoomedHelper")).toBeVisible();
+  await panel.getByRole("button", { name: "Confirm delete?" }).click();
+  await expect(panel.getByText("DoomedHelper")).toHaveCount(0, { timeout: 15000 });
+  // A second helper proves Remove is different: it detaches from this
+  // room (card gone) but the agent still exists — the owner's agent
+  // list still has it, while the deleted one is gone everywhere.
+  await addHelper(page, "KeptHelper");
+  await openPeople(page, "KeptHelper");
+  await panel.getByRole("button", { name: "Remove", exact: true }).click();
+  await panel.getByRole("button", { name: "Confirm remove?" }).click();
+  await expect(panel.getByText("KeptHelper")).toHaveCount(0, { timeout: 15000 });
+  const agentNames = await page.evaluate(async () => {
+    const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+    return (await res.json()).map((a: { name: string }) => a.name);
+  });
+  expect(agentNames).toContain("KeptHelper");
+  expect(agentNames).not.toContain("DoomedHelper");
+});
+
+test("an agent can be deleted from the People panel at 390px (round 135)", async ({ browser }) => {
+  // Round 135: the round-19 delete flow re-checked at 390px, where the
+  // drawer is only 361px wide and the two-step Delete/Confirm delete?
+  // buttons must stay reachable. Phone-safe registration (round 46)
+  // and "Room info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete Narrow Owner");
+    await page.getByPlaceholder("Email").fill(`r135-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent Narrow Delete Room");
+    await addHelper(page, "DoomedNarrowHelper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "DoomedNarrowHelper");
+    // First click only arms the confirm; the agent is still there.
+    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+    await expect(panel.getByText("DoomedNarrowHelper")).toBeVisible();
+    await panel.getByRole("button", { name: "Confirm delete?" }).click();
+    await expect(panel.getByText("DoomedNarrowHelper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("DoomedNarrowHelper");
+    // Reload: the agent stays gone (server truth, not a UI flicker).
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent Narrow Delete Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("DoomedNarrowHelper")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

@@ -49,7 +49,11 @@ test("room actions are grouped and quiet hours persist", async ({ page }) => {
   await createRoom(page, "Quiet Family");
 
   await page.getByRole("button", { name: "More room actions" }).click();
-  await expect(page.getByRole("button", { name: "Room summary" })).toBeVisible();
+  // No helper at all yet, so there is nothing real that can summarize:
+  // the Room summary entry is not offered instead of 503'ing when
+  // clicked (round 9 round 7), and Reduce noise is likewise hidden
+  // without a real helper (round 9 round 9); digest needs no helper.
+  await expect(page.getByRole("button", { name: "Room summary" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Today digest" })).toBeVisible();
   await page.getByRole("button", { name: "More room actions" }).click();
 
@@ -89,7 +93,7 @@ test("read receipt changes only after the recipient opens the message", async ({
     await sender.getByRole("button", { name: "×" }).click();
 
     await sender.getByPlaceholder(/Share a thought/).fill("Please read this update");
-    await sender.getByRole("button", { name: "Send" }).click();
+    await sender.getByRole("button", { name: "Send", exact: true }).click();
     const senderArticle = sender.getByText("Please read this update", { exact: true }).locator("xpath=ancestor::article");
     await expect(senderArticle.locator('[title="Sent"]')).toBeVisible();
 

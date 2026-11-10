@@ -3,7 +3,7 @@ import asyncio
 import pytest
 import commonroom.main as main_module
 from commonroom.db import SessionLocal
-from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent, Agent
+from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent, Agent, Memory, Group
 from .conftest import reg,auth
 
 def setup_group(c):
@@ -104,6 +104,48 @@ def test_read_state_returns_last_read_at(client):
     outsider=reg(client,"read-state-outsider@example.com","Outsider")
     assert client.get(f"/groups/{g['id']}/read-state",headers=auth(outsider)).status_code==403
 
+def test_concurrent_first_mark_read_does_not_500(client):
+    # Round 57: the round-56 E2E log showed UNIQUE constraint failures
+    # on group_read_states / message_reads — both mark endpoints were
+    # check-then-insert, so two concurrent first-time marks raced the
+    # INSERT and the loser 500ed. The loser must now re-read and
+    # update instead. Threads + barrier make the interleave likely;
+    # the run is repeated so a flaky pass is unlikely (pre-fix it
+    # failed 3/3 on /read and 2/3 on /messages/read).
+    import threading
+    from fastapi.testclient import TestClient
+    from commonroom.main import app
+    for i in range(3):
+        # Fresh users per repetition: setup_group reuses fixed emails.
+        a=reg(client,f"r57-a-{i}@example.com","Alice"); b=reg(client,f"r57-b-{i}@example.com","Bob")
+        g=client.post("/groups",headers=auth(a),json={"name":"Launch"}).json()
+        invitation=client.post(f"/groups/{g['id']}/members",headers=auth(a),json={"email":f"r57-b-{i}@example.com"}).json()
+        if invitation.get("pending"):
+            assert client.post("/groups/invites/accept",headers=auth(b),json={"invite_token":invitation["invite_token"]}).status_code==200
+        msg=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Hello"}).json()
+        barrier=threading.Barrier(2)
+        results={}
+        def fire(url, payload, key):
+            with TestClient(app, raise_server_exceptions=False) as cc:
+                barrier.wait(timeout=10)
+                results[key]=cc.post(url,headers=auth(b),json=payload).status_code
+        t1=threading.Thread(target=fire,args=(f"/groups/{g['id']}/read",None,"group"))
+        t2=threading.Thread(target=fire,args=(f"/groups/{g['id']}/read",None,"group2"))
+        t1.start(); t2.start(); t1.join(); t2.join()
+        assert sorted(results.values())==[200,200], results
+        assert client.get(f"/groups/{g['id']}/read-state",headers=auth(b)).json()["last_read_at"] is not None
+        barrier2=threading.Barrier(2)
+        results2={}
+        def fire2(key):
+            with TestClient(app, raise_server_exceptions=False) as cc:
+                barrier2.wait(timeout=10)
+                results2[key]=cc.post(f"/groups/{g['id']}/messages/read",headers=auth(b),json={"message_ids":[msg["id"]]}).status_code
+        u1=threading.Thread(target=fire2,args=("m1",))
+        u2=threading.Thread(target=fire2,args=("m2",))
+        u1.start(); u2.start(); u1.join(); u2.join()
+        assert sorted(results2.values())==[200,200], results2
+        assert msg["id"] in client.get(f"/groups/{g['id']}/read-receipts",headers=auth(a)).json()["message_ids"]
+
 def test_in_app_notifications_are_scoped_and_markable(client):
     a,b,g=setup_group(client)
     sent=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Bob are you free tomorrow?"}).json()
@@ -112,6 +154,34 @@ def test_in_app_notifications_are_scoped_and_markable(client):
     assert client.get("/notifications",headers=auth(a)).json()["unread_count"]==0
     marked=client.post(f"/notifications/{inbox['items'][0]['id']}/read",headers=auth(b)).json()
     assert marked["read_at"] is not None
+
+def test_api_datetimes_carry_utc_offset(client):
+    # Round 10 round 2 probe: sqlite drops tzinfo on read, so datetimes
+    # serialized straight from the columns come back naive ("...T03:00:00"
+    # with no offset) and a non-UTC browser parses them as local time.
+    # Every API datetime must carry its UTC offset instead.
+    from datetime import datetime
+    def has_offset(s):
+        return s is not None and datetime.fromisoformat(s.replace("Z", "+00:00")).tzinfo is not None
+    a,b,g=setup_group(client)
+    # Event starts_at, via out() (create + list).
+    event=client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Dinner","starts_at":"2026-11-09T03:00:00Z","reminder_minutes":60}).json()
+    assert has_offset(event["starts_at"]), event
+    listed=client.get(f"/groups/{g['id']}/events",headers=auth(a)).json()
+    assert listed and has_offset(listed[0]["starts_at"]), listed
+    # Message created_at, via message_out -> out().
+    msg=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Bob hi"}).json()
+    assert has_offset(msg["created_at"]), msg
+    # Notification created_at, via notification_out.
+    inbox=client.get("/notifications",headers=auth(b)).json()
+    assert inbox["items"] and has_offset(inbox["items"][0]["created_at"]), inbox
+    # Read-state last_read_at, via isoformat().
+    client.post(f"/groups/{g['id']}/read",headers=auth(b))
+    state=client.get(f"/groups/{g['id']}/read-state",headers=auth(b)).json()
+    assert has_offset(state["last_read_at"]), state
+    # user_out created_at, via /auth/me.
+    me=client.get("/auth/me",headers=auth(a)).json()
+    assert has_offset(me["created_at"]), me
 
 def test_roles_and_message_read_receipts_are_scoped(client):
     a,b,g=setup_group(client)
@@ -165,6 +235,80 @@ def test_revocation_and_versioning(client):
     assert client.delete(f"/memories/{m['id']}",headers=auth(a)).status_code==200
     assert client.get("/memories",headers=auth(b),params={"group_id":g["id"]}).json()==[]
 
+def test_memory_replay_after_revoke_creates_fresh_memory(client):
+    # Replaying a create with the same client_request_id after revoke used
+    # to return 201 with the revoked row: the caller thought the re-add
+    # succeeded while the memory stayed revoked (and invisible).
+    a,b,g=setup_group(client)
+    body={"content":"peanuts allergy","visibility":"group","group_id":g["id"],"client_request_id":"r9-replay-1"}
+    first=client.post("/memories",headers=auth(a),json=body)
+    assert first.status_code==201
+    assert first.json()["revoked"] is False
+    # Un-revoked replay is still deduped to the same row.
+    again=client.post("/memories",headers=auth(a),json=body)
+    assert again.status_code==201 and again.json()["id"]==first.json()["id"]
+    assert client.delete(f"/memories/{first.json()['id']}",headers=auth(a)).status_code==200
+    replay=client.post("/memories",headers=auth(a),json=body)
+    assert replay.status_code==201
+    assert replay.json()["id"]!=first.json()["id"]
+    assert replay.json()["revoked"] is False
+    assert [x["id"] for x in client.get("/memories",headers=auth(b),params={"group_id":g["id"]}).json()]==[replay.json()["id"]]
+    # A row revoked BEFORE this fix still holds its key (the old revoke
+    # did not clear it): replaying that key must still create fresh, not
+    # return the dead row. Simulate one by revoking directly in the DB.
+    legacy=client.post("/memories",headers=auth(a),json={"content":"legacy allergy","visibility":"group","group_id":g["id"],"client_request_id":"r9-replay-legacy"}).json()
+    from commonroom.db import SessionLocal
+    from commonroom.models import Memory
+    with SessionLocal() as db:
+        row=db.query(Memory).filter_by(id=legacy["id"]).one()
+        row.revoked=True
+        db.commit()
+    legacy_replay=client.post("/memories",headers=auth(a),json={"content":"legacy allergy","visibility":"group","group_id":g["id"],"client_request_id":"r9-replay-legacy"})
+    assert legacy_replay.status_code==201
+    assert legacy_replay.json()["id"]!=legacy["id"]
+    assert legacy_replay.json()["revoked"] is False
+
+def test_memory_patch_can_change_content_validity_and_expiry(client):
+    # Round 10 round 16: MemoryPatch had no expires_at (round 6 only
+    # added it to MemoryIn), so an expiry set at creation could never
+    # be changed afterwards. PATCH now accepts expires_at; an explicit
+    # null clears it, while an omitted field leaves it alone. Content
+    # and validity patch the same way; a non-owner gets 404.
+    from datetime import datetime, timedelta, timezone
+    a,b,g=setup_group(client)
+    target=datetime.now(timezone.utc)+timedelta(days=30)
+    mem=client.post("/memories",headers=auth(a),json={"content":"Mom dislikes spicy","visibility":"group","group_id":g["id"],"expires_at":(datetime.now(timezone.utc)+timedelta(days=7)).isoformat()}).json()
+    assert mem["version"]==1
+    r=client.patch(f"/memories/{mem['id']}",headers=auth(a),json={"content":"Mom dislikes spicy food","validity":"superseded","expires_at":target.isoformat()})
+    assert r.status_code==200, r.text
+    got=r.json()
+    assert got["content"]=="Mom dislikes spicy food" and got["validity"]=="superseded" and got["version"]==2
+    assert got["expires_at"].startswith(target.strftime("%Y-%m-%d"))
+    assert client.patch(f"/memories/{mem['id']}",headers=auth(a),json={"expires_at":None}).json()["expires_at"] is None
+    assert client.patch(f"/memories/{mem['id']}",headers=auth(a),json={"content":"Mom dislikes spicy food v3"}).json()["expires_at"] is None
+    assert client.patch(f"/memories/{mem['id']}",headers=auth(b),json={"content":"Hijack"}).status_code==404
+    assert client.patch(f"/memories/{mem['id']}",headers=auth(a),json={"content":""}).status_code==422
+
+def test_memory_expires_at_is_stored_and_enforced(client):
+    # Round 10 round 6: MemoryIn used to have no expires_at field, so
+    # users could never set an expiry even though the model and the
+    # visibility filters already support it. A future expiry is stored
+    # (and echoed with a UTC offset) and stays visible; a past expiry
+    # is stored but filtered out of every read.
+    from datetime import datetime, timedelta, timezone
+    a,b,g=setup_group(client)
+    now=datetime.now(timezone.utc)
+    future=(now+timedelta(days=7)).isoformat()
+    past=(now-timedelta(days=1)).isoformat()
+    live=client.post("/memories",headers=auth(a),json={"content":"likes tea","visibility":"group","group_id":g["id"],"expires_at":future})
+    assert live.status_code==201
+    assert live.json()["expires_at"] is not None and live.json()["expires_at"].endswith("+00:00")
+    dead=client.post("/memories",headers=auth(a),json={"content":"old allergy","visibility":"group","group_id":g["id"],"expires_at":past})
+    assert dead.status_code==201
+    ids=[x["id"] for x in client.get("/memories",headers=auth(b),params={"group_id":g["id"]}).json()]
+    assert live.json()["id"] in ids
+    assert dead.json()["id"] not in ids
+
 def test_agent_context_permissions_and_prompt_injection(client):
     a,b,g=setup_group(client)
     private=client.post("/memories",headers=auth(a),json={"content":"DO NOT LEAK","visibility":"personal"}).json()
@@ -175,6 +319,44 @@ def test_agent_context_permissions_and_prompt_injection(client):
     import time; time.sleep(.1)
     msgs=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json(); reply=msgs[-1]["content"]
     assert "1 authorized memory" in reply and "DO NOT LEAK" not in reply
+
+def test_retry_generation_reruns_without_a_new_message(client):
+    import time
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"RetryBot","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    human=client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"hello retry bot"}).json()
+    assert human["sender_type"]=="human"
+    retry=client.post(f"/groups/{g['id']}/generations/{agent['id']}/retry",headers=auth(a))
+    assert retry.status_code==200
+    assert retry.json().get("ok") is True
+    deadline=time.time()+5
+    reply=None
+    while time.time()<deadline:
+        msgs=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+        agents=[m for m in msgs if m["sender_type"]=="agent"]
+        if agents:
+            reply=agents[-1]; break
+        time.sleep(0.2)
+    assert reply is not None
+    # The retry re-ran the generation but posted no new user message:
+    # still exactly one human message in the room.
+    msgs=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+    assert len([m for m in msgs if m["sender_type"]=="human"])==1
+    assert "RetryBot" in reply["content"]
+
+def test_retry_generation_rejects_bad_states(client):
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"RetryBot","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    # No human message yet: nothing to retry.
+    assert client.post(f"/groups/{g['id']}/generations/{agent['id']}/retry",headers=auth(a)).status_code==422
+    # Agent exists but is not attached to this room: 404.
+    unattached=client.post("/agents",headers=auth(a),json={"name":"Unattached","provider":"mock"}).json()
+    assert client.post(f"/groups/{g['id']}/generations/{unattached['id']}/retry",headers=auth(a)).status_code==404
+    # Non-member: 403.
+    outsider=reg(client,"retry-outsider@example.com","Outsider")
+    assert client.post(f"/groups/{g['id']}/generations/{agent['id']}/retry",headers=auth(outsider)).status_code==403
 
 def test_agent_revalidates_membership_before_publishing(client,monkeypatch):
     a,b,g=setup_group(client)
@@ -245,11 +427,24 @@ def test_agent_private_memory_is_only_loaded_for_its_owner(client):
     assert "authorized memory" not in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json()[-1]["content"]
 
 def test_unauthorized_agent_cannot_read_memory(client):
+    # An agent without room-memory permission still runs, but reads no
+    # memories: the toggle gates memory access, not the run itself
+    # (round 9 round 8 — before this, the @ run failed with a 403 and
+    # produced no reply at all, which the old assertion pinned by
+    # counting messages). The memory content must not reach the reply.
     a,b,g=setup_group(client); agent=client.post("/agents",headers=auth(a),json={"name":"Nope","provider":"mock"}).json()
     client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":False})
+    client.post("/memories",headers=auth(a),json={"content":"peanuts allergy","visibility":"group","group_id":g["id"]})
     client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"@Nope hi"})
-    import time;time.sleep(.05)
-    assert len(client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json())==1
+    import time
+    messages=[]
+    for _ in range(50):
+        messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+        if sum(item["sender_type"]=="agent" for item in messages)==1: break
+        time.sleep(.1)
+    assert sum(item["sender_type"]=="agent" for item in messages)==1
+    reply=[item for item in messages if item["sender_type"]=="agent"][-1]
+    assert "peanuts allergy" not in reply["content"] and "I can use" not in reply["content"]
 
 def test_messages_persist_and_idempotency(client):
     a,b,g=setup_group(client); data={"content":"hello","client_request_id":"same"}
@@ -365,6 +560,80 @@ def test_action_items_accept_all_four_statuses(client):
     for status in ["IN_PROGRESS","CANCELLED","OPEN","DONE"]:
         assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":status}).json()["status"]==status
     assert client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":"BOGUS"}).status_code==422
+
+def test_action_owner_can_be_changed_after_creation(client):
+    # Round 10 round 12: ActionPatch only accepted status, so the owner
+    # picked at creation could never change. PATCH now accepts owner_id
+    # (alone or with status); a non-member owner is rejected like the
+    # create endpoint does, and null clears the owner.
+    a,b,g=setup_group(client); c=reg(client,"other-group@example.com","Other")
+    item=client.post(f"/groups/{g['id']}/actions",headers=auth(a),json={"title":"Book hotel","owner_id":a["user"]["id"]}).json()
+    assert client.patch(f"/actions/{item['id']}",headers=auth(a),json={"owner_id":b["user"]["id"]}).json()["owner_id"]==b["user"]["id"]
+    r=client.patch(f"/actions/{item['id']}",headers=auth(b),json={"status":"DONE","owner_id":a["user"]["id"]}).json()
+    assert r["status"]=="DONE" and r["owner_id"]==a["user"]["id"]
+    assert client.patch(f"/actions/{item['id']}",headers=auth(a),json={"owner_id":c["user"]["id"]}).status_code==403
+    assert client.patch(f"/actions/{item['id']}",headers=auth(a),json={"owner_id":None}).json()["owner_id"] is None
+    # A status-only PATCH still works, and an invalid status still 422s.
+    assert client.patch(f"/actions/{item['id']}",headers=auth(a),json={"status":"IN_PROGRESS"}).json()["status"]=="IN_PROGRESS"
+    assert client.patch(f"/actions/{item['id']}",headers=auth(a),json={"status":"BOGUS"}).status_code==422
+
+def test_share_links_are_scoped_by_role(client):
+    # Round 10 round 13: the share-links list endpoint already scopes by
+    # role (owner sees all, members only their own) and revoke enforces
+    # creator-or-owner — the new list dialog relies on both.
+    a,b,g=setup_group(client)
+    m1=client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"Owner note"}).json()
+    m2=client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Member note"}).json()
+    l1=client.post(f"/groups/{g['id']}/messages/{m1['id']}/share",headers=auth(a),json={"expires_hours":72}).json()
+    l2=client.post(f"/groups/{g['id']}/messages/{m2['id']}/share",headers=auth(b),json={"expires_hours":72}).json()
+    assert len(client.get(f"/groups/{g['id']}/share-links",headers=auth(a)).json())==2
+    mine=client.get(f"/groups/{g['id']}/share-links",headers=auth(b)).json()
+    assert len(mine)==1 and mine[0]["id"]==l2["id"]
+    assert client.delete(f"/groups/{g['id']}/share-links/{l1['id']}",headers=auth(b)).status_code==403
+    assert client.delete(f"/groups/{g['id']}/share-links/{l1['id']}",headers=auth(a)).status_code==200
+    rows=client.get(f"/groups/{g['id']}/share-links",headers=auth(a)).json()
+    assert [r for r in rows if r["id"]==l1["id"]][0]["revoked"] is True
+
+def test_event_can_be_edited_by_creator_or_owner(client):
+    # Round 10 round 15: events had no PATCH endpoint at all — the only
+    # way to fix a typo was delete + recreate. PATCH mirrors DELETE's
+    # creator-or-owner rule; location uses fields_set so an explicit
+    # null clears it while an omitted location leaves it alone.
+    a,b,g=setup_group(client)
+    event=client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Dinner","starts_at":"2030-01-02T18:00:00Z","location":"Home","reminder_minutes":30}).json()
+    r=client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"title":"Dinner moved","starts_at":"2030-01-03T19:00:00Z","location":None,"reminder_minutes":15})
+    assert r.status_code==200, r.text
+    got=r.json()
+    assert got["title"]=="Dinner moved" and got["location"] is None and got["reminder_minutes"]==15
+    assert got["starts_at"].startswith("2030-01-03T19:00:00")
+    # A plain member who neither created the event nor owns the room
+    # gets 403 and the event is unchanged.
+    assert client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(b),json={"title":"Hijack"}).status_code==403
+    assert client.get(f"/groups/{g['id']}/events",headers=auth(a)).json()[0]["title"]=="Dinner moved"
+    # The room owner can edit a member's event; a partial PATCH leaves
+    # the other fields alone.
+    other=client.post(f"/groups/{g['id']}/events",headers=auth(b),json={"title":"Brunch","starts_at":"2030-01-04T10:00:00Z","location":"Cafe","reminder_minutes":60}).json()
+    assert client.patch(f"/groups/{g['id']}/events/{other['id']}",headers=auth(a),json={"title":"Brunch moved"}).json()["location"]=="Cafe"
+    assert client.patch(f"/groups/{g['id']}/events/{other['id']}",headers=auth(a),json={"title":""}).status_code==422
+    assert client.patch(f"/groups/{g['id']}/events/{other['id']}",headers=auth(a),json={"reminder_minutes":20000}).status_code==422
+    assert client.patch(f"/groups/{g['id']}/events/no-such-id",headers=auth(a),json={"title":"x"}).status_code==404
+
+def test_event_end_time_is_stored_and_validated(client):
+    # Round 10 round 18: FamilyEvent had no end time at all (new
+    # migration 0016 adds a nullable ends_at). An end at or before the
+    # start is a 422, on create and on patch (the patch check uses the
+    # effective start/end, so moving the start past the end fails too).
+    a,b,g=setup_group(client)
+    event=client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Dinner","starts_at":"2030-01-02T18:00:00Z","ends_at":"2030-01-02T20:00:00Z","location":"Home","reminder_minutes":30}).json()
+    assert event["ends_at"].startswith("2030-01-02T20:00:00")
+    assert client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Bad","starts_at":"2030-01-02T18:00:00Z","ends_at":"2030-01-02T18:00:00Z"}).status_code==422
+    assert client.post(f"/groups/{g['id']}/events",headers=auth(a),json={"title":"Bad","starts_at":"2030-01-02T18:00:00Z","ends_at":"2030-01-02T17:00:00Z"}).status_code==422
+    assert client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"ends_at":"2030-01-02T21:30:00Z"}).json()["ends_at"].startswith("2030-01-02T21:30:00")
+    assert client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"ends_at":None}).json()["ends_at"] is None
+    assert client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"ends_at":"2030-01-02T17:00:00Z"}).status_code==422
+    client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"ends_at":"2030-01-02T20:00:00Z"})
+    assert client.patch(f"/groups/{g['id']}/events/{event['id']}",headers=auth(a),json={"starts_at":"2030-01-02T21:00:00Z"}).status_code==422
+    assert client.get(f"/groups/{g['id']}/events",headers=auth(a)).json()[0]["ends_at"].startswith("2030-01-02T20:00:00")
 
 def test_action_and_agent_memory_cannot_cross_group_boundaries(client):
     a,b,g=setup_group(client); c=reg(client,"other-group@example.com","Other")
@@ -495,6 +764,30 @@ def test_owner_can_authorize_members_to_add_and_remove_their_own_agents(client):
     assert client.delete(f"/groups/{group['id']}/agents/{other_agent['id']}",headers=auth(member)).status_code==403
     assert client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":other_agent["id"],"proactive_enabled":True}).status_code==200
     assert client.delete(f"/groups/{group['id']}/agents/{created.json()['id']}",headers=auth(member)).status_code==200
+
+def test_agent_can_be_deleted_only_by_its_owner(client):
+    # Round 10 round 19: there was no DELETE /agents/{aid} at all —
+    # detach only removed the agent from one room while the row (and
+    # its stored credential) lingered forever. Deleting reuses the
+    # account-deletion cleanup set for that one agent: its room
+    # messages, its room links, and its memories go with it.
+    owner,member,group=setup_group(client)
+    agent=client.post("/agents",headers=auth(owner),json={"name":"Doomed","provider":"mock"}).json()
+    client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":agent["id"]})
+    with SessionLocal() as db:
+        db.add(Message(group_id=group["id"],sender_type="agent",sender_id=agent["id"],content="hello from doomed"))
+        db.add(Memory(content="doomed remembers",owner_id=owner["user"]["id"],group_id=group["id"],visibility="group",agent_id=agent["id"]))
+        db.commit()
+    assert client.delete(f"/agents/{agent['id']}",headers=auth(member)).status_code==403
+    assert client.delete("/agents/no-such-agent",headers=auth(owner)).status_code==404
+    assert client.delete(f"/agents/{agent['id']}",headers=auth(owner)).status_code==200
+    assert all(a["id"]!=agent["id"] for a in client.get("/agents",headers=auth(owner)).json())
+    assert client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":agent["id"]}).status_code==404
+    with SessionLocal() as db:
+        assert db.query(GroupAgent).filter_by(agent_id=agent["id"]).count()==0
+        assert db.query(Message).filter_by(sender_id=agent["id"]).count()==0
+        assert db.query(Memory).filter_by(agent_id=agent["id"]).count()==0
+        assert db.get(Agent,agent["id"]) is None
 
 def test_multiple_humans_multiple_agents(client):
     a,b,g=setup_group(client)
@@ -674,8 +967,137 @@ def test_threads_events_notifications_feedback_and_expiring_share(client):
     assert len(client.get(f"/groups/{g['id']}/suggestions",headers=auth(b)).json())>=3
     digest=client.get(f"/groups/{g['id']}/digest",headers=auth(b)).json()
     assert digest["period"]=="day" and digest["message_count"] >= 3 and digest["upcoming_events"][0]["title"]=="Family dinner"
-    quiet=client.post(f"/groups/{g['id']}/quiet-summary",headers=auth(b)).json()
-    assert quiet["message_count"] >= 3 and quiet["summary"]
+    # Mock-only rooms no longer get a quiet-summary: the mock used to
+    # echo the prompt back as the "summary" (round 9 round 9), so the
+    # endpoint now 503s exactly like Room summary and asks for a real
+    # helper. The success path is covered by the dedicated mock-gate
+    # test; here we assert the rejection.
+    quiet_resp=client.post(f"/groups/{g['id']}/quiet-summary",headers=auth(b))
+    assert quiet_resp.status_code==503 and "Ollama or cloud" in quiet_resp.json()["detail"]
+
+def test_suggestions_plan_card_does_not_promise_a_created_plan(client):
+    # The plan chip only drafts a prompt for a helper; it never creates
+    # a plan in the Plans panel, so its title must not say "Turn this
+    # into a plan" (round 9 round 7). The prompt itself is unchanged.
+    a,b,g=setup_group(client)
+    cards=client.get(f"/groups/{g['id']}/suggestions",headers=auth(b)).json()
+    plan=[c for c in cards if c["id"]=="plan"]
+    assert len(plan)==1
+    assert plan[0]["title"]=="Ask for next steps"
+    assert plan[0]["prompt"]=="Turn the latest discussion into three practical next steps."
+    assert all(c["title"]!="Turn this into a plan" for c in cards)
+
+def test_my_feedback_appears_in_message_list_for_the_voter_only(client):
+    # The message list used to carry no per-user rating, so the UI could
+    # never show whether (or how) the user had rated an agent message.
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan"})
+    import time; time.sleep(.1)
+    agent_message=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()[-1]
+    assert agent_message["sender_type"]=="agent"
+    listed=[m for m in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json() if m["id"]==agent_message["id"]][0]
+    assert listed["my_feedback"] is None
+    assert client.post(f"/groups/{g['id']}/messages/{agent_message['id']}/feedback",headers=auth(b),json={"rating":5}).status_code==200
+    listed=[m for m in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json() if m["id"]==agent_message["id"]][0]
+    assert listed["my_feedback"]==5
+    # Another user who did not vote sees nothing.
+    listed_a=[m for m in client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json() if m["id"]==agent_message["id"]][0]
+    assert listed_a["my_feedback"] is None
+    # Re-voting updates the value in place.
+    assert client.post(f"/groups/{g['id']}/messages/{agent_message['id']}/feedback",headers=auth(b),json={"rating":1}).status_code==200
+    listed=[m for m in client.get(f"/groups/{g['id']}/messages",headers=auth(b)).json() if m["id"]==agent_message["id"]][0]
+    assert listed["my_feedback"]==1
+
+def test_agent_without_memory_permission_still_replies_without_memories(client):
+    # Turning a helper's room-memory permission off used to kill the
+    # whole run: the @ path called visible_to_agent unconditionally and
+    # its 403 surfaced as an "Agent memory access denied" banner with no
+    # reply at all. The toggle only gates memory access, not the run.
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    client.post("/memories",headers=auth(a),json={"content":"peanuts allergy","visibility":"group","group_id":g["id"]})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan"})
+    import time
+    messages=[]
+    for _ in range(50):
+        messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+        if sum(item["sender_type"]=="agent" for item in messages)==1: break
+        time.sleep(.1)
+    first=[item for item in messages if item["sender_type"]=="agent"][-1]
+    assert "I can use 1 authorized memory item(s)" in first["content"]
+    # Switch the memory permission off and @ again: the run must still
+    # complete, now with no memory context in the reply.
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":False}).status_code==200
+    client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"@Helper suggest a plan again"})
+    for _ in range(50):
+        messages=client.get(f"/groups/{g['id']}/messages",headers=auth(a)).json()
+        if sum(item["sender_type"]=="agent" for item in messages)==2: break
+        time.sleep(.1)
+    assert sum(item["sender_type"]=="agent" for item in messages)==2
+    second=[item for item in messages if item["sender_type"]=="agent"][-1]
+    assert "I can use" not in second["content"]
+def test_agent_memory_permission_can_be_changed_after_attach(client):
+    # Round 10 round 7: the People panel used to offer no way to change
+    # a helper's memory permission after attach (the only path was
+    # remove + re-add). POST /groups/{gid}/agents on an existing link
+    # already overwrote the grant, but the frontend re-sent the old
+    # value. Pin the endpoint semantics the toggle relies on: the owner
+    # can flip it both ways, a member cannot.
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper","provider":"mock"}).json()
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":True}).status_code==200
+    def flag():
+        ctx=client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()
+        return [x for x in ctx["agents"] if x["id"]==agent["id"]][0]["can_read_group_memory"]
+    assert flag() is True
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":False}).status_code==200
+    assert flag() is False
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(b),json={"agent_id":agent["id"],"can_read_group_memory":True}).status_code==403
+    assert flag() is False
+    assert client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"],"can_read_group_memory":True}).status_code==200
+    assert flag() is True
+
+def test_quiet_summary_rejects_mock_only_helpers(client):
+    # A mock-only room used to get the mock's prompt echo back as the
+    # "summary": the MockAdapter returns the prompt's first 240 chars,
+    # and the quiet-summary prompt leads with instructions, so the card
+    # showed instruction text truncated mid-word instead of a summary.
+    # Like Room summary, it now needs a real helper (round 9 round 9).
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Helper","provider":"mock"}).json()
+    client.post(f"/groups/{g['id']}/agents",headers=auth(a),json={"agent_id":agent["id"]})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"周六聚餐去公园"})
+    response=client.post(f"/groups/{g['id']}/quiet-summary",headers=auth(a))
+    assert response.status_code==503
+    assert "Ollama or cloud" in response.json()["detail"]
+    # No helper at all is the same 503 (message updated to match).
+    # NOTE: setup_group() cannot run twice in one test — it registers
+    # the same fixed emails and the second call 409s. Create the empty
+    # room directly with the already-registered user instead.
+    g2 = client.post("/groups", headers=auth(a), json={"name": "Empty"}).json()
+    response=client.post(f"/groups/{g2['id']}/quiet-summary",headers=auth(a))
+    assert response.status_code==503
+    assert "Ollama or cloud" in response.json()["detail"]
+
+def test_message_search_matches_every_word(client):
+    # A two-word query used to be one literal substring: "周六 聚餐"
+    # (with a space) matched nothing while "周六聚餐" matched. Every
+    # whitespace-separated word must now match (round 9 round 9).
+    a,b,g=setup_group(client)
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"周六聚餐去公园 P9SPACE"})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"周六独自在家"})
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"聚餐在周日"})
+    found=client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"周六 聚餐"}).json()
+    assert [m["content"] for m in found]==["周六聚餐去公园 P9SPACE"]
+    # Words in either order match, and a single word is unchanged.
+    assert [m["content"] for m in client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"聚餐 周六"}).json()]==["周六聚餐去公园 P9SPACE"]
+    assert client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"周六 周日"}).json()==[]
+    # LIKE wildcards inside a word are still literal.
+    client.post(f"/groups/{g['id']}/messages",headers=auth(a),json={"content":"100%纯棉 P9PCT"})
+    assert [m["content"] for m in client.get(f"/groups/{g['id']}/messages",headers=auth(a),params={"q":"100% 纯棉"}).json()]==["100%纯棉 P9PCT"]
 
 def test_demo_bootstrap_is_complete_and_idempotent(client):
     a=reg(client,"demo@example.com","Demo")
@@ -730,6 +1152,32 @@ def test_existing_user_must_accept_invitation(client):
     assert accepted.status_code==200
     assert client.get(f"/groups/{room['id']}/messages",headers=auth(guest)).status_code==200
 
+def test_invite_existing_member_returns_already_member(client):
+    owner=reg(client,"already-owner@example.com","Owner")
+    guest=reg(client,"already-guest@example.com","Guest")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
+    invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"already-guest@example.com"}).json()
+    assert client.post("/groups/invites/accept",headers=auth(guest),json={"invite_token":invitation["invite_token"]}).status_code==200
+    again=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"already-guest@example.com"})
+    assert again.status_code==200
+    assert again.json().get("already_member") is True
+    assert "invite_token" not in again.json()
+    # No useless pending invite was minted.
+    assert len(client.get(f"/groups/{room['id']}/invites",headers=auth(owner)).json())==1
+
+def test_invite_left_member_can_be_reinvited(client):
+    owner=reg(client,"reinvite-owner@example.com","Owner")
+    guest=reg(client,"reinvite-guest@example.com","Guest")
+    room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
+    invitation=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"reinvite-guest@example.com"}).json()
+    assert client.post("/groups/invites/accept",headers=auth(guest),json={"invite_token":invitation["invite_token"]}).status_code==200
+    # Guest leaves the room (self-removal deactivates the membership).
+    assert client.delete(f"/groups/{room['id']}/members/{guest['user']['id']}",headers=auth(guest)).status_code==200
+    again=client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"reinvite-guest@example.com"})
+    assert again.status_code==200
+    assert again.json().get("already_member") is not True
+    assert again.json()["pending"] is True
+
 def test_production_bootstrap_owner_is_email_bound(client,monkeypatch):
     from commonroom.config import settings
     monkeypatch.setattr(settings,"environment","production")
@@ -764,6 +1212,52 @@ def test_retention_job_removes_old_messages(client):
         db.commit()
     runpy.run_path(str(Path(__file__).parents[3]/"scripts"/"apply-retention.py"))
     assert client.get(f"/groups/{room['id']}/messages",headers=auth(owner)).json()==[]
+def test_group_rename_owner_only(client):
+    # Round 10 round 8: rooms had no rename entry at all. PATCH
+    # /groups/{gid}/name is owner-only, trims the name, and rejects
+    # empty/whitespace-only names like create_group does.
+    a,b,g=setup_group(client)
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(a),json={"name":"  Renamed Room  "}).status_code==200
+    assert [x for x in client.get("/groups",headers=auth(a)).json() if x["id"]==g["id"]][0]["name"]=="Renamed Room"
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(b),json={"name":"Member Rename"}).status_code==403
+    assert [x for x in client.get("/groups",headers=auth(a)).json() if x["id"]==g["id"]][0]["name"]=="Renamed Room"
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(a),json={"name":"   "}).status_code==422
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(a),json={"name":""}).status_code==422
+
+def test_group_transfer_moves_both_owner_tracks(client):
+    # Round 10 round 20: there was no way to hand a room to another
+    # member — the role endpoint refuses "owner" by schema. Ownership
+    # is dual-tracked (Group.created_by + Membership.role), so a
+    # transfer must move both, like the account-deletion successor
+    # handoff does; the old owner drops to "member" and loses
+    # owner-only powers.
+    a,b,g=setup_group(client)
+    assert client.post(f"/groups/{g['id']}/transfer",headers=auth(b),json={"user_id":a["user"]["id"]}).status_code==403
+    assert client.post(f"/groups/{g['id']}/transfer",headers=auth(a),json={"user_id":a["user"]["id"]}).status_code==422
+    assert client.post(f"/groups/{g['id']}/transfer",headers=auth(a),json={"user_id":"no-such-user"}).status_code==403
+    # Note: require_member raises 403 (not 404) for a non-member target —
+    # the codebase's own convention (security.py).
+    assert client.post(f"/groups/{g['id']}/transfer",headers=auth(a),json={"user_id":b["user"]["id"]}).status_code==200
+    with SessionLocal() as db:
+        group=db.get(Group,g["id"])
+        assert group.created_by==b["user"]["id"]
+        assert db.query(Membership).filter_by(group_id=g["id"],user_id=b["user"]["id"]).one().role=="owner"
+        assert db.query(Membership).filter_by(group_id=g["id"],user_id=a["user"]["id"]).one().role=="member"
+    assert client.get(f"/groups/{g['id']}/context",headers=auth(b)).json()["owner_id"]==b["user"]["id"]
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(a),json={"name":"Old Owner Rename"}).status_code==403
+    assert client.patch(f"/groups/{g['id']}/name",headers=auth(b),json={"name":"New Owner Rename"}).status_code==200
+    assert client.post(f"/groups/{g['id']}/transfer",headers=auth(b),json={"user_id":a["user"]["id"]}).status_code==200
+    assert client.get(f"/groups/{g['id']}/context",headers=auth(a)).json()["owner_id"]==a["user"]["id"]
+def test_update_display_name(client):
+    # Round 10 round 11: display_name could only be set at registration.
+    # PATCH /auth/me trims the name and rejects empty/whitespace-only
+    # names like the register flow does.
+    a=reg(client,"rename@example.com","Old Name")
+    assert client.patch("/auth/me",headers=auth(a),json={"display_name":"  New Name  "}).json()["display_name"]=="New Name"
+    assert client.get("/auth/me",headers=auth(a)).json()["display_name"]=="New Name"
+    assert client.patch("/auth/me",headers=auth(a),json={"display_name":"   "}).status_code==422
+    assert client.patch("/auth/me",headers=auth(a),json={"display_name":""}).status_code==422
+    assert client.get("/auth/me",headers=auth(a)).json()["display_name"]=="New Name"
 
 def test_persistent_rate_limit_survives_process_limiter_reset(client):
     from commonroom.db import SessionLocal
@@ -1062,3 +1556,67 @@ def test_agent_patch_unknown_fields_are_rejected_not_silently_ignored(client):
     agents = client.get("/agents", headers=auth(a)).json()
     assert [x for x in agents if x["id"] == agent["id"]][0]["model"] == "qwen3:1.7b"
     assert client.patch(f"/agents/{agent['id']}", headers=auth(a), json={"bogus_field": 1}).status_code == 422
+
+
+def test_agent_patch_applies_all_fields_at_once(client):
+    # Round 10 round 14: the edit form PATCHes every field in one call
+    # (name, role, model, system instructions, temperature, max tokens),
+    # so a single multi-field PATCH must apply all of them, not just the
+    # first. api_key is left out here: an empty key must be omitted by
+    # the caller (null keeps the key, "" would set an empty one).
+    a,b,g=setup_group(client)
+    agent=client.post("/agents",headers=auth(a),json={"name":"Patchy","provider":"ollama","model":"qwen3:1.7b"}).json()
+    r=client.patch(f"/agents/{agent['id']}",headers=auth(a),json={"name":"Patched","role_description":"New role","model":"qwen3:8b","system_instructions":"Be extra concise.","temperature":0.7,"max_output_tokens":1024})
+    assert r.status_code==200, r.text
+    got=r.json()
+    assert got["name"]=="Patched" and got["role_description"]=="New role" and got["model"]=="qwen3:8b"
+    assert got["system_instructions"]=="Be extra concise." and got["temperature"]==0.7 and got["max_output_tokens"]==1024
+
+def test_very_long_filename_upload_succeeds_within_filesystem_limit(client):
+    # A 219-char name used to crash the upload: the stored name is
+    # "<uid>-<original>" (37 + 219 = 256 bytes > the ext4 255 limit), the
+    # OSError escaped the cleanup handler (unlink raised too), and the
+    # connection dropped with no HTTP response at all (round 9 round 4).
+    a, b, g = setup_group(client)
+    long_name = "M" * 215 + ".txt"
+    uploaded = client.post("/attachments", headers=auth(a), data={"group_id": g["id"]},
+                           files={"file": (long_name, b"LONG-NAME-CONTENT", "text/plain")})
+    assert uploaded.status_code == 201, uploaded.text
+    attachment = uploaded.json()
+    assert len(attachment["name"].encode("utf-8")) <= 218
+    assert attachment["name"].endswith(".txt")
+    downloaded = client.get(f"/attachments/{attachment['id']}", headers=auth(b))
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"LONG-NAME-CONTENT"
+
+def test_long_chinese_filename_upload_succeeds(client):
+    # Same limit, counted in bytes: 100 CJK chars are ~300 bytes, so the
+    # old [:240] character cut still overflowed the stored name.
+    a, b, g = setup_group(client)
+    long_name = "测" * 100 + ".txt"
+    uploaded = client.post("/attachments", headers=auth(a), data={"group_id": g["id"]},
+                           files={"file": (long_name, b"CJK-CONTENT", "text/plain")})
+    assert uploaded.status_code == 201, uploaded.text
+    attachment = uploaded.json()
+    assert len(attachment["name"].encode("utf-8")) <= 218
+    assert attachment["name"].endswith(".txt")
+    assert client.get(f"/attachments/{attachment['id']}", headers=auth(b)).content == b"CJK-CONTENT"
+
+def test_chinese_filename_download_returns_rfc5987_disposition(client):
+    # A Chinese name used to raise UnicodeEncodeError (Starlette
+    # latin-1-encodes the Content-Disposition header), dropping the
+    # connection with no download and no error (round 9 round 4).
+    from urllib.parse import quote
+    a, b, g = setup_group(client)
+    name = "测试文件-中文名.txt"
+    uploaded = client.post("/attachments", headers=auth(a), data={"group_id": g["id"]},
+                           files={"file": (name, b"CHINESE-NAME-CONTENT", "text/plain")})
+    assert uploaded.status_code == 201, uploaded.text
+    attachment = uploaded.json()
+    assert attachment["name"] == name
+    downloaded = client.get(f"/attachments/{attachment['id']}", headers=auth(b))
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"CHINESE-NAME-CONTENT"
+    disposition = downloaded.headers["content-disposition"]
+    assert f"filename*=UTF-8''{quote(name)}" in disposition
+    disposition.encode("ascii")

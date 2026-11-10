@@ -15,8 +15,14 @@ class GroupState:
         else: q=q.filter(Memory.visibility=="personal",Memory.owner_id==user_id)
         return self._unexpired(q).all()
     def visible_to_agent(self,agent_id:str,group_id:str,requester_id:str):
-        grant=self.db.query(GroupAgent).filter_by(agent_id=agent_id,group_id=group_id,active=True,can_read_group_memory=True).first()
+        grant=self.db.query(GroupAgent).filter_by(agent_id=agent_id,group_id=group_id,active=True).first()
         if not grant: raise HTTPException(403,"Agent memory access denied")
+        # A helper whose room-memory permission is switched off still
+        # runs; it simply sees no memories. Only a missing grant (the
+        # helper is not attached to the room) denies the run — before
+        # this, turning the toggle off made every @ reply fail with a
+        # 403 banner instead of running memory-free (round 9 round 8).
+        if not grant.can_read_group_memory: return []
         q=self.db.query(Memory).filter(Memory.revoked==False,Memory.validity=="current").filter(((Memory.visibility=="group")&(Memory.group_id==group_id))|((Memory.visibility=="agent_private")&(Memory.agent_id==agent_id)&(Memory.group_id==group_id)&(Memory.owner_id==requester_id)))
         rows=self._unexpired(q).order_by(Memory.updated_at.desc()).limit(20).all()
         bounded=[]; characters=0

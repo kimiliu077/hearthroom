@@ -2,6 +2,7 @@ import asyncio, re, os, json, hashlib, hmac, secrets, socket, struct, logging, t
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -145,11 +146,11 @@ async def bounded_generate(adapter, **kwargs):
     except asyncio.TimeoutError as exc:
         raise ProviderError("AI server is busy; try again shortly") from exc
     try:
-        # A generation must never hang forever: provider stream timeouts
-        # (120s) and buffered timeouts (60s) do not cover every stall, and
-        # a hung task also blocks later mentions of the same agent, since
-        # the send path skips agents already in `running`. This ceiling
-        # turns any such stall into a visible error and frees the slot.
+        # A generation must never hang forever: provider timeouts (180s)
+        # do not cover every stall, and a hung task also blocks later
+        # mentions of the same agent, since the send path skips agents
+        # already in `running`. This ceiling turns any such stall into a
+        # visible error and frees the slot.
         return await asyncio.wait_for(adapter.generate(**kwargs), timeout=GENERATION_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
         raise ProviderError("Generation timed out; try again") from exc
@@ -178,12 +179,24 @@ async def provider_credential(db:Session,agent:Agent)->str|None:
         return token
     except ChatGPTOAuthError as exc: raise ProviderError(str(exc)) from exc
 
+def _utc(dt):
+    # sqlite drops tzinfo on read even for DateTime(timezone=True)
+    # columns, so datetimes come back naive; a naive ISO string is
+    # parsed as browser-local time by `new Date(...)`. Everything the
+    # API stores is UTC, so attach UTC when the offset is missing.
+    # Postgres (timestamptz) already returns aware values: no-op there.
+    if dt is None: return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 def out(o):
-    d={c.name:getattr(o,c.name) for c in o.__table__.columns}
+    d={}
+    for c in o.__table__.columns:
+        v=getattr(o,c.name)
+        if isinstance(v,datetime): v=_utc(v)
+        d[c.name]=v
     return d
 def admin_email_set(): return {value.strip().casefold() for value in settings.admin_emails.split(",") if value.strip()}
 def is_admin(u:User)->bool: return u.email.casefold() in admin_email_set()
-def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"email_verified":bool(u.email_verified_at),"is_admin":is_admin(u),"created_at":u.created_at}
+def user_out(u): return {"id":u.id,"email":u.email,"display_name":u.display_name,"email_verified":bool(u.email_verified_at),"is_admin":is_admin(u),"created_at":_utc(u.created_at)}
 def agent_out(a):
     d=out(a); d.pop("encrypted_api_key",None); d["credential_configured"]=bool(a.encrypted_api_key); return d
 def agent_room_out(a,viewer_id):
@@ -223,7 +236,7 @@ def poll_out(db,poll,user_id):
     mine={vote.option_id for vote in votes if vote.user_id==user_id}
     return {**out(poll),"options":[{**out(option),"votes":sum(v.option_id==option.id for v in votes),"selected":option.id in mine} for option in options],"total_voters":len({vote.user_id for vote in votes}),"selected_option_ids":sorted(mine)}
 def attachment_out(a): return {"id":a.id,"name":a.original_name,"content_type":a.content_type,"size":a.size}
-def notification_out(n): return {"id":n.id,"group_id":n.group_id,"message_id":n.message_id,"kind":n.kind,"preview":n.preview,"read_at":n.read_at,"created_at":n.created_at}
+def notification_out(n): return {"id":n.id,"group_id":n.group_id,"message_id":n.message_id,"kind":n.kind,"preview":n.preview,"read_at":_utc(n.read_at),"created_at":_utc(n.created_at)}
 def create_message_notifications(db,m):
     if m.sender_type!="human": return
     reply_target=db.get(Message,m.reply_to_id) if m.reply_to_id else None
@@ -270,7 +283,8 @@ def message_out(db,m):
 def messages_out_for_user(db,messages,user_id):
     ids=[message.id for message in messages]
     saved={row.message_id for row in db.query(SavedMessage).filter(SavedMessage.user_id==user_id,SavedMessage.message_id.in_(ids)).all()} if ids else set()
-    return [{**message_out(db,message),"saved":message.id in saved} for message in messages]
+    feedback={row.message_id:row.rating for row in db.query(AgentFeedback).filter(AgentFeedback.user_id==user_id,AgentFeedback.message_id.in_(ids)).all()} if ids else {}
+    return [{**message_out(db,message),"saved":message.id in saved,"my_feedback":feedback.get(message.id)} for message in messages]
 def thread_member(t,user_id):
     if user_id not in {t.user_a_id,t.user_b_id}: raise HTTPException(403,"Direct thread access denied")
 def attachable(db,attachment_id,user_id,group_id=None,thread_id=None):
@@ -287,6 +301,32 @@ DANGEROUS_ATTACHMENT_SUFFIXES = {
     ".html", ".htm", ".svg", ".js", ".mjs", ".cjs", ".sh", ".bash", ".zsh",
     ".exe", ".dll", ".dmg", ".pkg", ".app", ".bat", ".cmd", ".ps1", ".jar",
 }
+
+def _fit_filename(name: str, max_bytes: int) -> str:
+    # Filesystem names cap at 255 *bytes*, not characters: a 219-char
+    # ASCII name already overflows once the "<uid>-" prefix is added, and
+    # a 240-char CJK name is ~720 bytes. Truncate by bytes, keeping the
+    # extension so the file stays openable (round 9 round 4).
+    raw = name.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return name
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        stem, ext = name, ""
+    ext_bytes = ("." + ext).encode("utf-8") if dot else b""
+    keep = max_bytes - len(ext_bytes)
+    if keep <= 0:
+        return raw[:max_bytes].decode("utf-8", errors="ignore") or "attachment"
+    stem_bytes = stem.encode("utf-8")[:keep].decode("utf-8", errors="ignore")
+    return stem_bytes + ("." + ext if dot else "")
+
+def _remove_quietly(path: Path) -> None:
+    # unlink() on an over-long path raises OSError (not
+    # FileNotFoundError), which used to escape the upload cleanup
+    # handler and drop the connection with no HTTP response at all
+    # (round 9 round 4).
+    try: path.unlink(missing_ok=True)
+    except OSError: pass
 
 def scan_attachment(path: Path) -> None:
     if not settings.require_attachment_scan:
@@ -481,6 +521,11 @@ def reset_password(x:PasswordReset,request:Request,db:Session=Depends(get_db)):
     return {"ok":True,"email":u.email}
 @app.get("/auth/me")
 def me(u:User=Depends(current_user)): return user_out(u)
+@app.patch("/auth/me")
+def update_me(x:DisplayNamePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    name=x.display_name.strip()
+    if not name: raise HTTPException(422,"Display name cannot be empty")
+    u.display_name=name; audit(db,u.id,"user.display_name_updated",u,{"display_name":name}); db.commit(); return user_out(u)
 @app.get("/auth/export")
 def export_account(u:User=Depends(current_user),db:Session=Depends(get_db)):
     """Export data owned by the current user without exposing credentials."""
@@ -618,15 +663,15 @@ def admin_users(limit:int=50,admin:User=Depends(require_admin),db:Session=Depend
 @app.get("/admin/rooms")
 def admin_rooms(limit:int=50,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
     rows=db.query(Group).order_by(Group.created_at.desc()).limit(min(max(limit,1),100)).all()
-    return [{"id":row.id,"name":row.name,"created_at":row.created_at,"retention_days":row.retention_days,"members":db.query(Membership).filter_by(group_id=row.id,active=True).count(),"messages":db.query(Message).filter_by(group_id=row.id).count(),"agents":db.query(GroupAgent).filter_by(group_id=row.id,active=True).count()} for row in rows]
+    return [{"id":row.id,"name":row.name,"created_at":_utc(row.created_at),"retention_days":row.retention_days,"members":db.query(Membership).filter_by(group_id=row.id,active=True).count(),"messages":db.query(Message).filter_by(group_id=row.id).count(),"agents":db.query(GroupAgent).filter_by(group_id=row.id,active=True).count()} for row in rows]
 @app.get("/admin/agent-usage")
 def admin_agent_usage(limit:int=100,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
     rows=db.query(AIUsageBucket).order_by(AIUsageBucket.updated_at.desc()).limit(min(max(limit,1),200)).all()
-    return [{"scope":row.scope_key,"day":row.day,"requests":row.requests,"reserved_tokens":row.reserved_tokens,"updated_at":row.updated_at} for row in rows]
+    return [{"scope":row.scope_key,"day":row.day,"requests":row.requests,"reserved_tokens":row.reserved_tokens,"updated_at":_utc(row.updated_at)} for row in rows]
 @app.get("/admin/security-events")
 def admin_security_events(limit:int=100,admin:User=Depends(require_admin),db:Session=Depends(get_db)):
     rows=db.query(SecurityEvent).order_by(SecurityEvent.created_at.desc()).limit(min(max(limit,1),200)).all()
-    return [{"id":row.id,"event_type":row.event_type,"outcome":row.outcome,"actor_id":row.actor_id,"subject":row.subject_hash[:12] if row.subject_hash else None,"client":row.client_hash[:12],"detail":row.detail,"created_at":row.created_at} for row in rows]
+    return [{"id":row.id,"event_type":row.event_type,"outcome":row.outcome,"actor_id":row.actor_id,"subject":row.subject_hash[:12] if row.subject_hash else None,"client":row.client_hash[:12],"detail":row.detail,"created_at":_utc(row.created_at)} for row in rows]
 
 @app.get("/groups")
 def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -646,11 +691,33 @@ def create_group(x:GroupIn,u:User=Depends(current_user),db:Session=Depends(get_d
     if not name: raise HTTPException(422,"Room name cannot be empty")
     if db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).count()>=50: raise HTTPException(422,"Room limit reached")
     g=Group(name=name,created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner")); audit(db,u.id,"group.created",g); db.commit(); return out(g)
+@app.patch("/groups/{gid}/name")
+def update_group_name(gid:str,x:GroupNamePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid)
+    if membership.role!="owner": raise HTTPException(403,"Owner role required")
+    group=db.get(Group,gid); name=x.name.strip()
+    if not name: raise HTTPException(422,"Room name cannot be empty")
+    group.name=name; audit(db,u.id,"group.renamed",group,{"name":name}); db.commit(); return out(group)
 @app.patch("/groups/{gid}/retention")
 def update_group_retention(gid:str,x:GroupRetentionPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid)
     if membership.role!="owner": raise HTTPException(403,"Owner role required")
     group=db.get(Group,gid); group.retention_days=x.retention_days; audit(db,u.id,"group.retention_updated",group,{"retention_days":x.retention_days}); db.commit(); return out(group)
+@app.post("/groups/{gid}/transfer")
+def transfer_group(gid:str,x:GroupTransferIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    # Round 10 round 20: there was no way to hand a room to another
+    # member — the role endpoint refuses "owner" by schema, and the
+    # owner role cannot be changed once set. Ownership is dual-tracked
+    # (Group.created_by + Membership.role), so a transfer must move
+    # both, exactly like the account-deletion successor handoff does:
+    # the new owner gets role "owner" + created_by, the old owner drops
+    # to "member".
+    owner=require_member(db,u.id,gid)
+    if owner.role!="owner": raise HTTPException(403,"Owner role required")
+    target=require_member(db,x.user_id,gid)
+    if target.user_id==u.id: raise HTTPException(422,"You are already the owner")
+    group=db.get(Group,gid); target.role="owner"; owner.role="member"; group.created_by=target.user_id
+    audit(db,u.id,"group.transferred",group,{"to":target.user_id}); db.commit(); return {"owner_id":target.user_id}
 @app.patch("/groups/{gid}/agent-permissions")
 def update_group_agent_permissions(gid:str,x:GroupAgentPermissionPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid)
@@ -689,10 +756,17 @@ def invite(gid:str,x:InviteIn,u:User=Depends(current_user),db:Session=Depends(ge
     m=require_member(db,u.id,gid)
     if m.role!="owner": raise HTTPException(403,"Owner role required")
     enforce_user_rate_limit(db,u.id,"invite",20,"Too many invitations; try again later")
+    # Inviting someone who is already an active member used to mint a
+    # useless pending invite with no hint at all (round 9 round 5).
+    # An inactive (left/removed) member is still re-invitable: accept
+    # re-activates their membership.
+    existing_user=db.query(User).filter_by(email=x.email.lower()).first()
+    if existing_user and db.query(Membership).filter_by(group_id=gid,user_id=existing_user.id,active=True).first():
+        return {"ok":True,"already_member":True}
     token=secrets.token_urlsafe(32)
     row=RegistrationInvite(token_hash=hashlib.sha256(token.encode()).hexdigest(),email=x.email.lower(),group_id=gid,created_by=u.id,expires_at=datetime.now(timezone.utc)+timedelta(days=7))
     db.add(row); db.commit()
-    return {"ok":True,"pending":True,"invite_token":token,"expires_at":row.expires_at}
+    return {"ok":True,"pending":True,"invite_token":token,"expires_at":_utc(row.expires_at)}
 @app.post("/groups/invites/accept")
 def accept_invite(x:InviteAccept,u:User=Depends(current_user),db:Session=Depends(get_db)):
     with quota_lock(db,"registration"):
@@ -709,7 +783,7 @@ def accept_invite(x:InviteAccept,u:User=Depends(current_user),db:Session=Depends
 def list_invites(gid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid)
     if membership.role!="owner": raise HTTPException(403,"Owner role required")
-    return [{"id":row.id,"email":row.email,"expires_at":row.expires_at,"used_at":row.used_at} for row in db.query(RegistrationInvite).filter_by(group_id=gid).order_by(RegistrationInvite.created_at.desc()).all()]
+    return [{"id":row.id,"email":row.email,"expires_at":_utc(row.expires_at),"used_at":_utc(row.used_at)} for row in db.query(RegistrationInvite).filter_by(group_id=gid).order_by(RegistrationInvite.created_at.desc()).all()]
 @app.delete("/groups/{gid}/invites/{invite_id}")
 def revoke_invite(gid:str,invite_id:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid)
@@ -764,12 +838,21 @@ def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db))
     state=db.query(GroupReadState).filter_by(group_id=gid,user_id=u.id).first()
     if state: state.last_read_at=datetime.now(timezone.utc)
     else: db.add(GroupReadState(group_id=gid,user_id=u.id,last_read_at=datetime.now(timezone.utc)))
-    db.commit(); return {"ok":True}
+    try: db.commit()
+    except IntegrityError:
+        # Two concurrent first-time marks can both see "missing" and
+        # race the INSERT (round 57): the loser re-reads the winner's
+        # row and updates it instead of 500ing.
+        db.rollback()
+        state=db.query(GroupReadState).filter_by(group_id=gid,user_id=u.id).first()
+        if not state: raise
+        state.last_read_at=datetime.now(timezone.utc); db.commit()
+    return {"ok":True}
 @app.get("/groups/{gid}/read-state")
 def group_read_state(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
     state=db.query(GroupReadState).filter_by(group_id=gid,user_id=u.id).first()
-    return {"last_read_at": state.last_read_at.isoformat() if state else None}
+    return {"last_read_at": _utc(state.last_read_at).isoformat() if state and state.last_read_at else None}
 @app.patch("/groups/{gid}/members/{user_id}/role")
 def update_member_role(gid,user_id,x:RolePatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
     owner=require_member(db,u.id,gid)
@@ -785,7 +868,16 @@ def mark_messages_read(gid,x:MessageReadIn,u:User=Depends(current_user),db:Sessi
     existing={row.message_id for row in db.query(MessageRead).filter(MessageRead.user_id==u.id,MessageRead.message_id.in_(ids)).all()}
     for message in messages:
         if message.sender_id!=u.id and message.id not in existing: db.add(MessageRead(message_id=message.id,user_id=u.id))
-    db.commit(); return {"ok":True,"count":len(messages)}
+    try: db.commit()
+    except IntegrityError:
+        # Same concurrent-first-mark race as /read (round 57): the
+        # loser re-checks and adds only what is still missing.
+        db.rollback()
+        existing={row.message_id for row in db.query(MessageRead).filter(MessageRead.user_id==u.id,MessageRead.message_id.in_(ids)).all()}
+        for message in messages:
+            if message.sender_id!=u.id and message.id not in existing: db.add(MessageRead(message_id=message.id,user_id=u.id))
+        db.commit()
+    return {"ok":True,"count":len(messages)}
 @app.get("/groups/{gid}/read-receipts")
 def read_receipts(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); rows=db.query(MessageRead.message_id).join(Message,Message.id==MessageRead.message_id).filter(Message.group_id==gid,MessageRead.user_id!=u.id).distinct().all(); return {"message_ids":[row[0] for row in rows]}
@@ -813,11 +905,17 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
         if not thread: raise HTTPException(404,"Direct thread not found")
         thread_member(thread,u.id)
     content_type=file.content_type or "application/octet-stream"
-    original=os.path.basename(file.filename or "attachment")[:240]
+    original=os.path.basename(file.filename or "attachment")
     suffix=Path(original).suffix.lower()
     if suffix in DANGEROUS_ATTACHMENT_SUFFIXES or content_type in {"text/html","application/javascript","application/x-sh","application/x-msdownload","image/svg+xml"}:
         raise HTTPException(415,"This file type is not allowed")
-    stored=f"{uid()}-{original}"
+    stored_prefix=f"{uid()}-"
+    # The stored name is "<uid>-<original>" on disk, so the original
+    # must fit in 255 bytes minus the prefix (37 bytes): the old [:240]
+    # character cut let a 219-char name overflow ext4 and crash the
+    # upload with no HTTP response (round 9 round 4).
+    original=_fit_filename(original, 255 - len(stored_prefix.encode()))
+    stored=f"{stored_prefix}{original}"
     root=Path(settings.uploads_dir); root.mkdir(parents=True,exist_ok=True); destination=root/stored
     size=0
     try:
@@ -829,7 +927,7 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
                 handle.write(chunk)
         scan_attachment(destination)
     except Exception:
-        destination.unlink(missing_ok=True); raise
+        _remove_quietly(destination); raise
     try:
         with quota_lock(db,f"upload-storage:{u.id}"):
             existing_bytes = db.query(func.coalesce(func.sum(Attachment.size), 0)).filter(Attachment.uploaded_by == u.id).scalar() or 0
@@ -838,11 +936,15 @@ async def upload_attachment(file:UploadFile=File(...),group_id:str|None=Form(Non
             a=Attachment(original_name=original,stored_name=stored,content_type=content_type,size=size,uploaded_by=u.id,group_id=group_id,thread_id=thread_id)
             db.add(a); db.commit()
     except Exception:
-        destination.unlink(missing_ok=True); raise
+        _remove_quietly(destination); raise
     return attachment_out(a)
 
-@app.get("/attachments/{aid}")
+@app.api_route("/attachments/{aid}", methods=["GET", "HEAD"])
 def download_attachment(aid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    # HEAD is the frontend's pre-check before triggering the real
+    # download as a plain anchor GET (the blob-URL path drops
+    # non-ASCII file names); without an explicit HEAD the route 405s
+    # (round 9 round 4).
     a=db.get(Attachment,aid)
     if not a: raise HTTPException(404,"Attachment not found")
     if a.group_id: require_member(db,u.id,a.group_id)
@@ -852,12 +954,17 @@ def download_attachment(aid:str,u:User=Depends(current_user),db:Session=Depends(
         thread_member(thread,u.id)
     path=Path(settings.uploads_dir)/a.stored_name
     if not path.is_file(): raise HTTPException(404,"Attachment file not found")
+    # Starlette latin-1-encodes the Content-Disposition header, so a
+    # non-ASCII name (e.g. Chinese) used to raise UnicodeEncodeError and
+    # drop the connection with no download and no error (round 9 round
+    # 4). Send an ASCII fallback plus the RFC 5987 UTF-8 form.
     safe_name = re.sub(r'[\r\n"]', "_", a.original_name)
+    ascii_name = re.sub(r"[^\x20-\x7e]", "_", safe_name) or "download"
+    disposition = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(a.original_name)}'
     return FileResponse(
         path,
         media_type="application/octet-stream",
-        filename=a.original_name,
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "X-Content-Type-Options": "nosniff"},
+        headers={"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff"},
     )
 
 @app.get("/direct-threads")
@@ -953,7 +1060,7 @@ def chatgpt_connection_out(connection:ChatGPTConnection|None)->dict:
     masked=None
     if email and "@" in email:
         local,domain=email.split("@",1); masked=(local[:2]+"***@"+domain) if local else "***@"+domain
-    return {"connected":connection.status=="connected","status":connection.status,"scope_authorized":REQUIRED_SCOPE in (connection.scopes or []),"account":masked,"expires_at":connection.expires_at,"last_error_code":connection.last_error_code}
+    return {"connected":connection.status=="connected","status":connection.status,"scope_authorized":REQUIRED_SCOPE in (connection.scopes or []),"account":masked,"expires_at":_utc(connection.expires_at),"last_error_code":connection.last_error_code}
 
 @app.get("/model-connections/chatgpt")
 def chatgpt_connection_status(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -971,7 +1078,7 @@ def begin_chatgpt_connection(response:Response,u:User=Depends(current_user),db:S
     nonce=secrets.token_urlsafe(32)
     row=ChatGPTOAuthImport(user_id=u.id,token_hash=hashlib.sha256(raw.encode()).hexdigest(),encrypted_nonce=encrypt_chatgpt(nonce),expires_at=now+timedelta(minutes=10))
     db.add(row); db.flush(); audit(db,u.id,"chatgpt.connection.started",row); db.commit()
-    return {"import_code":raw,"expires_at":row.expires_at,"helper":"scripts/connect-chatgpt.py"}
+    return {"import_code":raw,"expires_at":_utc(row.expires_at),"helper":"scripts/connect-chatgpt.py"}
 
 def oauth_import_row(db:Session,raw:str)->ChatGPTOAuthImport:
     row=db.query(ChatGPTOAuthImport).filter_by(token_hash=hashlib.sha256(raw.encode()).hexdigest(),used_at=None).first()
@@ -1081,6 +1188,22 @@ def update_agent(aid:str,x:AgentPatch,u:User=Depends(current_user),db:Session=De
     if x.max_output_tokens is not None:a.max_output_tokens=min(x.max_output_tokens,4096)
     if x.api_key is not None:a.encrypted_api_key=cipher().encrypt(x.api_key.encode()).decode() if x.api_key else None
     audit(db,u.id,"agent.updated",a); db.commit(); return agent_out(a)
+@app.delete("/agents/{aid}")
+async def delete_agent(aid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    # Round 10 round 19: there was no way to delete an agent at all —
+    # detach only removed it from one room, and the row (with its stored
+    # credential) lingered in the owner's list forever. Deleting is
+    # owner-only, and reuses the account-deletion cleanup set for that
+    # one agent: its room messages, its room links, and its memories go
+    # with it, so nothing is left pointing at a missing agent id.
+    a=db.get(Agent,aid)
+    if not a: raise HTTPException(404,"Agent not found")
+    if a.owner_id!=u.id: raise HTTPException(403,"Only the Agent's owner can delete it")
+    cancel_generations_for_agents({aid})
+    db.query(Message).filter((Message.sender_type=="agent")&(Message.sender_id==aid)).delete(synchronize_session=False)
+    db.query(GroupAgent).filter_by(agent_id=aid).delete(synchronize_session=False)
+    db.query(Memory).filter(Memory.agent_id==aid).delete(synchronize_session=False)
+    audit(db,u.id,"agent.deleted",a); db.delete(a); db.commit(); return {"ok":True}
 @app.post("/groups/{gid}/agents")
 def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=require_member(db,u.id,gid); a=db.get(Agent,x.agent_id)
@@ -1120,8 +1243,14 @@ async def detach_agent(gid,aid,u:User=Depends(current_user),db:Session=Depends(g
 def messages(gid,q:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); query=db.query(Message).filter_by(group_id=gid)
     if q:
-        escaped=q[:200].replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
-        query=query.filter(Message.content.ilike(f"%{escaped}%",escape="\\"))
+        # Split on whitespace: every word must match (AND), so a
+        # two-word query finds the message instead of demanding the
+        # literal string with its space (round 9 round 9 — "周六 聚餐"
+        # used to return nothing while "周六聚餐" matched). Each term
+        # is escaped the same way the whole query was before.
+        for term in [t for t in q[:200].split() if t]:
+            escaped=term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
+            query=query.filter(Message.content.ilike(f"%{escaped}%",escape="\\"))
     return messages_out_for_user(db,list(reversed(query.order_by(Message.created_at.desc()).limit(500).all())),u.id)
 @app.get("/groups/{gid}/pinned")
 def pinned_messages(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1209,13 +1338,30 @@ def list_events(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); return [out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()]
 @app.post("/groups/{gid}/events",status_code=201)
 def create_event(gid,x:EventIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); event=FamilyEvent(group_id=gid,title=x.title,starts_at=x.starts_at,location=x.location,reminder_minutes=x.reminder_minutes,created_by=u.id); db.add(event); db.flush(); audit(db,u.id,"event.created",event); db.commit(); return out(event)
+    require_member(db,u.id,gid)
+    if x.ends_at is not None and _utc(x.ends_at)<=_utc(x.starts_at): raise HTTPException(422,"End time must be after the start time")
+    event=FamilyEvent(group_id=gid,title=x.title,starts_at=x.starts_at,ends_at=x.ends_at,location=x.location,reminder_minutes=x.reminder_minutes,created_by=u.id); db.add(event); db.flush(); audit(db,u.id,"event.created",event); db.commit(); return out(event)
 @app.delete("/groups/{gid}/events/{eid}")
 def delete_event(gid,eid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     membership=require_member(db,u.id,gid); event=db.get(FamilyEvent,eid)
     if not event or event.group_id!=gid: raise HTTPException(404,"Event not found")
     if event.created_by!=u.id and membership.role!="owner": raise HTTPException(403,"Event owner or room owner required")
     db.delete(event); db.commit(); return {"ok":True}
+@app.patch("/groups/{gid}/events/{eid}")
+def update_event(gid,eid,x:EventPatch,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    membership=require_member(db,u.id,gid); event=db.get(FamilyEvent,eid)
+    if not event or event.group_id!=gid: raise HTTPException(404,"Event not found")
+    if event.created_by!=u.id and membership.role!="owner": raise HTTPException(403,"Event owner or room owner required")
+    if x.title is not None:event.title=x.title
+    if x.starts_at is not None:event.starts_at=x.starts_at
+    if "ends_at" in x.model_fields_set:event.ends_at=x.ends_at
+    if "location" in x.model_fields_set:event.location=x.location
+    if x.reminder_minutes is not None:event.reminder_minutes=x.reminder_minutes
+    # Compare through _utc: under sqlite the stored datetimes come back
+    # naive while the request body parses to aware ones, and mixing the
+    # two raises TypeError (round 10 round 18 probe caught it).
+    if event.ends_at is not None and _utc(event.ends_at)<=_utc(event.starts_at): raise HTTPException(422,"End time must be after the start time")
+    audit(db,u.id,"event.updated",event); db.commit(); return out(event)
 @app.get("/groups/{gid}/notifications")
 def get_notifications(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
@@ -1243,8 +1389,12 @@ async def summarize_group(gid,u:User=Depends(current_user),db:Session=Depends(ge
 @app.post("/groups/{gid}/quiet-summary")
 async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid)
-    agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True).order_by(Agent.name).first()
-    if not agent: raise HTTPException(503,"Add an AI helper before reducing room noise")
+    # Like Room summary, this needs a real (non-mock) helper: the mock
+    # adapter only echoes the prompt's first 240 chars, so a mock-only
+    # room got the instruction text back truncated mid-word instead of
+    # a summary (round 9 round 9).
+    agent=db.query(Agent).join(GroupAgent,GroupAgent.agent_id==Agent.id).filter(GroupAgent.group_id==gid,GroupAgent.active==True,Agent.provider!="mock").order_by(Agent.name).first()
+    if not agent: raise HTTPException(503,"Add an Ollama or cloud helper before reducing room noise")
     enforce_ai_quota(db,u.id,gid,reserved_tokens=256,input_token_upper_bound=estimated_room_context_token_upper_bound(db,gid,agent.id,u.id,25))
     audit(db,u.id,"ai.requested",agent,{"kind":"quiet_summary"}); db.commit()
     with SessionLocal() as scoped:
@@ -1260,7 +1410,7 @@ async def quiet_summary(gid,u:User=Depends(current_user),db:Session=Depends(get_
 @app.get("/groups/{gid}/suggestions")
 def suggestions(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); latest=db.query(Message).filter_by(group_id=gid).order_by(Message.created_at.desc()).first()
-    cards=[{"id":"summary","title":"Summarize this room","prompt":"Give us a short summary of decisions and next steps."},{"id":"plan","title":"Turn this into a plan","prompt":"Turn the latest discussion into three practical next steps."},{"id":"question","title":"Find the open question","prompt":"What important question have we not answered yet?"}]
+    cards=[{"id":"summary","title":"Summarize this room","prompt":"Give us a short summary of decisions and next steps."},{"id":"plan","title":"Ask for next steps","prompt":"Turn the latest discussion into three practical next steps."},{"id":"question","title":"Find the open question","prompt":"What important question have we not answered yet?"}]
     if latest and "?" in latest.content: cards.insert(0,{"id":"answer","title":"Help answer the latest question","prompt":"Help the family answer the latest question with two simple options."})
     return cards[:4]
 @app.get("/groups/{gid}/digest")
@@ -1272,7 +1422,7 @@ def room_digest(gid,period:str="day",u:User=Depends(current_user),db:Session=Dep
     decisions=db.query(Decision).filter(Decision.group_id==gid,Decision.created_at>=since).order_by(Decision.created_at.desc()).all()
     actions=db.query(ActionItem).filter(ActionItem.group_id==gid,ActionItem.status!="DONE").order_by(ActionItem.created_at.desc()).all()
     events=db.query(FamilyEvent).filter(FamilyEvent.group_id==gid,FamilyEvent.starts_at>=datetime.now(timezone.utc)).order_by(FamilyEvent.starts_at).limit(8).all()
-    return {"period":period,"since":since,"message_count":len(messages),"highlights":[{"sender_type":m.sender_type,"content":m.content[:240],"created_at":m.created_at} for m in messages[-8:]],"decisions":[{"title":d.title,"state":d.state,"description":d.description} for d in decisions[:8]],"open_actions":[{"title":a.title,"status":a.status,"due_at":a.due_at,"owner_id":a.owner_id} for a in actions[:8]],"upcoming_events":[{"title":e.title,"starts_at":e.starts_at,"location":e.location} for e in events]}
+    return {"period":period,"since":since,"message_count":len(messages),"highlights":[{"sender_type":m.sender_type,"content":m.content[:240],"created_at":_utc(m.created_at)} for m in messages[-8:]],"decisions":[{"title":d.title,"state":d.state,"description":d.description} for d in decisions[:8]],"open_actions":[{"title":a.title,"status":a.status,"due_at":_utc(a.due_at),"owner_id":a.owner_id} for a in actions[:8]],"upcoming_events":[{"title":e.title,"starts_at":_utc(e.starts_at),"location":e.location} for e in events]}
 @app.post("/groups/{gid}/messages/{mid}/feedback")
 def feedback(gid,mid,x:FeedbackIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
     require_member(db,u.id,gid); message=db.get(Message,mid)
@@ -1475,6 +1625,27 @@ async def cancel(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)
     # be cleared by Stop. A duplicate emit for a live task is harmless.
     await hub.emit(gid,{"type":"agent.cancelled","agent_id":aid})
     return {"ok":True}
+@app.post("/groups/{gid}/generations/{aid}/retry")
+async def retry_generation(gid,aid,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    # Re-run a failed generation WITHOUT posting a new user message.
+    # Retry used to re-send "@Agent Please retry the last request." as a
+    # fresh message, so every retry left a duplicate in the chat history
+    # (round 9 round 6). The prompt is built from the last 20 messages
+    # either way, so the anchor below only has to exist.
+    require_member(db,u.id,gid)
+    link=db.query(GroupAgent).filter_by(group_id=gid,agent_id=aid,active=True).first()
+    a=db.get(Agent,aid)
+    if not link or not a: raise HTTPException(404,"Agent is not in this room")
+    key=f"{gid}:{aid}"
+    if key in running: raise HTTPException(409,"Agent is already running")
+    anchor=db.query(Message).filter_by(group_id=gid,sender_type="human").order_by(Message.created_at.desc()).first()
+    if not anchor: raise HTTPException(422,"Nothing to retry yet")
+    enforce_ai_quota(db,u.id,gid,1,a.max_output_tokens,estimated_room_context_token_upper_bound(db,gid,aid,u.id))
+    audit(db,u.id,"ai.requested",a,{"kind":"agent_retry"})
+    db.commit()
+    running_requesters[key]=u.id
+    running[key]=asyncio.create_task(run_agent(gid,aid,anchor.id,u.id,"mention"))
+    return {"ok":True}
 
 @app.post("/demo/bootstrap",status_code=201)
 def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1553,8 +1724,14 @@ def add_memory(x:MemoryIn,u:User=Depends(current_user),db:Session=Depends(get_db
         raise HTTPException(422,"Personal memory cannot reference a group or agent")
     if x.client_request_id:
         old=db.query(Memory).filter_by(owner_id=u.id,client_request_id=x.client_request_id).first()
-        if old:return out(old)
-    m=Memory(content=x.content,owner_id=u.id,group_id=x.group_id,visibility=x.visibility,agent_id=x.agent_id,source_message_id=x.source_message_id,permissions=x.permissions,client_request_id=x.client_request_id); db.add(m); db.flush(); audit(db,u.id,"memory.created",m); db.commit(); return out(m)
+        if old and not old.revoked:return out(old)
+        if old and old.revoked:
+            # The key's row was revoked: a replay must create a fresh live
+            # memory, not return the dead row with 201 (the caller would
+            # think the re-add succeeded while the memory stays revoked).
+            # Free the idempotency key so the new row can reuse it.
+            old.client_request_id=None; db.flush()
+    m=Memory(content=x.content,owner_id=u.id,group_id=x.group_id,visibility=x.visibility,agent_id=x.agent_id,source_message_id=x.source_message_id,permissions=x.permissions,client_request_id=x.client_request_id,expires_at=x.expires_at); db.add(m); db.flush(); audit(db,u.id,"memory.created",m); db.commit(); return out(m)
 @app.get("/memories")
 def memories(group_id:str|None=None,u:User=Depends(current_user),db:Session=Depends(get_db)): return [out(x) for x in GroupState(db).visible_to_human(u.id,group_id)]
 @app.patch("/memories/{mid}")
@@ -1564,12 +1741,13 @@ def edit_memory(mid,x:MemoryPatch,u:User=Depends(current_user),db:Session=Depend
     if x.content is not None:m.content=x.content
     if x.validity is not None:m.validity=x.validity
     if x.permissions is not None:m.permissions=x.permissions
+    if "expires_at" in x.model_fields_set:m.expires_at=x.expires_at
     m.version+=1; audit(db,u.id,"memory.updated",m,{"version":m.version}); db.commit(); return out(m)
 @app.delete("/memories/{mid}")
 def revoke_memory(mid,u:User=Depends(current_user),db:Session=Depends(get_db)):
     m=db.get(Memory,mid)
     if not m or m.owner_id!=u.id: raise HTTPException(404,"Memory not found")
-    m.revoked=True; m.version+=1; audit(db,u.id,"memory.revoked",m); db.commit(); return {"ok":True,"warning":"Revocation prevents future retrieval; it cannot recall data already sent externally."}
+    m.revoked=True; m.version+=1; m.client_request_id=None; audit(db,u.id,"memory.revoked",m); db.commit(); return {"ok":True,"warning":"Revocation prevents future retrieval; it cannot recall data already sent externally."}
 
 @app.post("/groups/{gid}/decisions",status_code=201)
 def propose(gid,x:DecisionIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -1613,5 +1791,8 @@ def action_update(aid,x:ActionPatch,u:User=Depends(current_user),db:Session=Depe
     a=db.get(ActionItem,aid)
     if not a:raise HTTPException(404)
     require_member(db,u.id,a.group_id)
-    if x.status not in {"OPEN","IN_PROGRESS","DONE","CANCELLED"}:raise HTTPException(422)
-    a.status=x.status; db.commit(); return out(a)
+    if x.status is not None:a.status=x.status
+    if "owner_id" in x.model_fields_set:
+        if x.owner_id is not None: require_member(db,x.owner_id,a.group_id)
+        a.owner_id=x.owner_id
+    db.commit(); return out(a)

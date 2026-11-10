@@ -125,10 +125,14 @@ test("suggestion tray is hidden until hover and does not shift the composer at 3
   await page.waitForResponse((r) => r.url().includes("/suggestions"));
   const chip = page.getByRole("button", { name: /Summarize this room/ });
   await expect(chip).toHaveCount(0);
-  const sendYBefore = await page.getByRole("button", { name: "Send" }).evaluate((el) => el.getBoundingClientRect().y);
+  // The composer is empty here, so the shared mic/Send slot shows the
+  // mic (Send only exists with text, since the 2026-11-08 rework).
+  // The mic occupies the slot, so its Y is the composer-shift signal.
+  const slotBtn = page.locator("form.composer button", { hasText: "🎙️" });
+  const sendYBefore = await slotBtn.evaluate((el) => el.getBoundingClientRect().y);
   await page.hover("form.composer");
   await expect(chip).toBeVisible();
-  const sendYAfter = await page.getByRole("button", { name: "Send" }).evaluate((el) => el.getBoundingClientRect().y);
+  const sendYAfter = await slotBtn.evaluate((el) => el.getBoundingClientRect().y);
   expect(sendYAfter).toBe(sendYBefore);
   await page.mouse.move(10, 10);
   await expect(chip).toHaveCount(0);
@@ -352,4 +356,65 @@ test("drawer tab strip signals overflow at 320px", async ({ page }) => {
   await page.locator(".context").getByRole("button", { name: "Events" }).click();
   await expect(page.getByPlaceholder("Event name")).toBeVisible();
   await expect(page.locator(".context").getByRole("button", { name: "Collapse side panel" })).toBeVisible();
+});
+
+test("suggestion tray chips scroll into reach and fill the composer at 390px (round 73)", async ({ page }) => {
+  // Round 73: the tray itself (hover reveal, toggle, no composer shift)
+  // was covered, but no spec had clicked a chip or checked the third
+  // chip is reachable. The endpoint returns three fixed cards; the tray
+  // is an overflow-x-auto row, so the oracle is scroll-reachability
+  // (round 52), and a click must fill the composer with that card's
+  // prompt and hide the tray.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, "Chip Tester");
+  await createRoom(page, "Chip Room");
+
+  await page.waitForResponse((r) => r.url().includes("/suggestions"));
+  await page.hover("form.composer");
+  const tray = page.locator(".tray-panel");
+  await expect(tray).toBeVisible();
+  const chips = tray.getByRole("button", { name: /✦/ });
+  await expect(chips).toHaveCount(3);
+  const viewport = page.viewportSize()!;
+  for (const label of ["Summarize this room", "Ask for next steps", "Find the open question"]) {
+    const chip = tray.getByRole("button", { name: new RegExp(label) });
+    await chip.scrollIntoViewIfNeeded();
+    const box = await chip.boundingBox();
+    expect(box, `${label} chip box`).toBeTruthy();
+    expect(box!.x, `${label} chip left`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} chip right edge`).toBeLessThanOrEqual(viewport.width);
+  }
+  const composer = page.getByPlaceholder(/Share a thought/);
+  await tray.getByRole("button", { name: /Ask for next steps/ }).click();
+  await expect(composer).toHaveValue("Turn the latest discussion into three practical next steps.");
+  await expect(tray).toHaveCount(0);
+});
+
+test("suggestion tray chips scroll into reach and fill the composer at 320px (round 74)", async ({ page }) => {
+  // Round 74: the round-73 tray test re-checked at 320px, where the
+  // tray is only ~288px wide and the three chips must still scroll
+  // into reach one by one.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await register(page, "Chip Narrow");
+  await createRoom(page, "Chip Narrow Room");
+
+  await page.waitForResponse((r) => r.url().includes("/suggestions"));
+  await page.hover("form.composer");
+  const tray = page.locator(".tray-panel");
+  await expect(tray).toBeVisible();
+  const chips = tray.getByRole("button", { name: /✦/ });
+  await expect(chips).toHaveCount(3);
+  const viewport = page.viewportSize()!;
+  for (const label of ["Summarize this room", "Ask for next steps", "Find the open question"]) {
+    const chip = tray.getByRole("button", { name: new RegExp(label) });
+    await chip.scrollIntoViewIfNeeded();
+    const box = await chip.boundingBox();
+    expect(box, `${label} chip box`).toBeTruthy();
+    expect(box!.x, `${label} chip left`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} chip right edge`).toBeLessThanOrEqual(viewport.width);
+  }
+  const composer = page.getByPlaceholder(/Share a thought/);
+  await tray.getByRole("button", { name: /Find the open question/ }).click();
+  await expect(composer).toHaveValue("What important question have we not answered yet?");
+  await expect(tray).toHaveCount(0);
 });

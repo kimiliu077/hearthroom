@@ -1,0 +1,131 @@
+import { devices, expect, test, type Browser, type Page } from "@playwright/test";
+
+// Members-can-add-agents permission (round 10 round 36): the owner's
+// "Let members add their own helpers" checkbox in the People panel
+// controls whether non-owner members see the "Add helper" button
+// (and whether the backend lets them create one). No spec covered
+// this toggle before.
+
+async function register(page: Page, name: string, email: string) {
+  await page.goto("/");
+  await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+  if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+    await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+  }
+  await expect(page.getByPlaceholder("Display name")).toBeVisible();
+  await page.getByPlaceholder("Display name").fill(name);
+  await page.getByPlaceholder("Email").fill(email);
+  await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
+}
+
+async function createRoom(page: Page, name: string) {
+  await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+  await page.getByPlaceholder("Room name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("header").getByText(name)).toBeVisible();
+}
+
+async function openPeople(page: Page) {
+  await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+  await expect(page.locator(".context").getByText("AI helper permissions")).toBeVisible({ timeout: 15000 });
+}
+
+test("the owner toggles whether members can add helpers (round 10 round 36)", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await owner.setViewportSize({ width: 1280, height: 800 });
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(owner, "Perms Owner", `r36-owner-${unique}@example.com`);
+    await createRoom(owner, "Agent Perms Room");
+    await register(member, "Perms Member", `r36-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r36-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Agent Perms Room")).toBeVisible({ timeout: 30000 });
+    // Off by default: the member sees no Add helper button.
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+    // The owner turns it on; the member picks it up on reload.
+    await openPeople(owner);
+    const panel = owner.locator(".context");
+    const toggle = panel.getByLabel("Let members add their own helpers");
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toBeVisible({ timeout: 15000 });
+    // The owner turns it off again; the member loses the button.
+    await toggle.uncheck();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("the owner toggles whether members can add helpers at 390px (round 143)", async ({ browser }: { browser: Browser }) => {
+  // Round 143: the round-36 toggle flow re-checked at 390px, where the
+  // owner opens the People panel from the 361px drawer. Phone-safe
+  // registration (round 46) and "Room info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 15"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "Perms Narrow Member", `r143-member-${unique}@example.com`);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Perms Narrow Owner");
+    await owner.getByPlaceholder("Email").fill(`r143-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Agent Narrow Perms Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r143-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    // Off by default: the member sees no Add helper button.
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+    // The owner turns it on; the member picks it up on reload.
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openPeople(owner);
+    const panel = owner.locator(".context");
+    const toggle = panel.getByLabel("Let members add their own helpers");
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toBeVisible({ timeout: 15000 });
+    // The owner turns it off again; the member loses the button.
+    await toggle.uncheck();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});

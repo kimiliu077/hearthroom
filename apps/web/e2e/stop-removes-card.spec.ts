@@ -33,6 +33,8 @@ test("stopping a Thinking run removes its card", async ({ page }) => {
   const card = page.locator(".agent-run-card");
   await expect(card).toHaveCount(1);
   await expect(card.getByText("Thinking")).toBeVisible();
-  await page.getByRole("button", { name: "Stop" }).click();
+  // Scoped to the run card: the sidebar display-name button is
+  // "◎ Stop Tester", which a bare { name: "Stop" } also matches.
+  await card.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(card).toHaveCount(0);
 });

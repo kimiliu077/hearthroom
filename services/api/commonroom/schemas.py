@@ -4,12 +4,15 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 ShortId = Annotated[str, Field(min_length=1,max_length=160)]
 PollLabel = Annotated[str, Field(min_length=1,max_length=160)]
 class Register(BaseModel): email:EmailStr; display_name:str=Field(min_length=1,max_length=80); password:str=Field(min_length=7,max_length=128); invite_token:str|None=Field(default=None,max_length=256); accept_terms:bool
+class DisplayNamePatch(BaseModel): display_name:str=Field(min_length=1,max_length=80)
 class Login(BaseModel): email:EmailStr; password:str
 class EmailRequest(BaseModel): email:EmailStr
 class TokenConfirm(BaseModel): token:str=Field(min_length=32,max_length=256)
 class PasswordReset(BaseModel): token:str=Field(min_length=32,max_length=256); password:str=Field(min_length=7,max_length=128)
 class DeleteAccount(BaseModel): password:str=Field(min_length=1,max_length=128)
 class GroupIn(BaseModel): name:str=Field(min_length=1,max_length=100)
+class GroupNamePatch(BaseModel): name:str=Field(min_length=1,max_length=100)
+class GroupTransferIn(BaseModel): user_id:str=Field(min_length=1)
 class GroupRetentionPatch(BaseModel): retention_days:int|None=Field(default=None,ge=30,le=3650)
 class GroupAgentPermissionPatch(BaseModel): members_can_add_agents:bool
 class InviteIn(BaseModel): email:EmailStr
@@ -54,7 +57,8 @@ class ForwardIn(BaseModel): content_prefix:str|None=Field(default=None,max_lengt
 class MessageReadIn(BaseModel): message_ids:list[ShortId]=Field(min_length=1,max_length=100)
 class RememberIn(BaseModel): visibility:str="group"
 class ReactionIn(BaseModel): emoji:str=Field(min_length=1,max_length=16)
-class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)
+class EventIn(BaseModel): title:str=Field(min_length=1,max_length=160); starts_at:datetime; ends_at:datetime|None=Field(default=None); location:str|None=Field(default=None,max_length=240); reminder_minutes:int=Field(default=60,ge=0,le=10080)
+class EventPatch(BaseModel): title:str|None=Field(default=None,min_length=1,max_length=160); starts_at:datetime|None=None; ends_at:datetime|None=Field(default=None); location:str|None=Field(default=None,max_length=240); reminder_minutes:int|None=Field(default=None,ge=0,le=10080)
 class QuietHours(BaseModel):
     start:str=Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     end:str=Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -71,13 +75,13 @@ class NotificationPatch(BaseModel):
     quiet_hours:QuietHours|None=None
 class FeedbackIn(BaseModel): rating:int=Field(ge=1,le=5); note:str|None=Field(default=None,max_length=500)
 class ShareLinkIn(BaseModel): expires_hours:int=Field(default=72,ge=1,le=720)
-class MemoryIn(BaseModel): content:str=Field(min_length=1,max_length=20000); visibility:str=Field(max_length=32); group_id:str|None=Field(default=None,max_length=160); agent_id:str|None=Field(default=None,max_length=160); source_message_id:str|None=Field(default=None,max_length=160); permissions:dict=Field(default_factory=dict,max_length=50); client_request_id:str|None=Field(default=None,max_length=160)
-class MemoryPatch(BaseModel): content:str|None=Field(default=None,min_length=1,max_length=20000); validity:str|None=Field(default=None,max_length=32); permissions:dict|None=Field(default=None,max_length=50)
+class MemoryIn(BaseModel): content:str=Field(min_length=1,max_length=20000); visibility:str=Field(max_length=32); group_id:str|None=Field(default=None,max_length=160); agent_id:str|None=Field(default=None,max_length=160); source_message_id:str|None=Field(default=None,max_length=160); permissions:dict=Field(default_factory=dict,max_length=50); client_request_id:str|None=Field(default=None,max_length=160); expires_at:datetime|None=Field(default=None)
+class MemoryPatch(BaseModel): content:str|None=Field(default=None,min_length=1,max_length=20000); validity:str|None=Field(default=None,max_length=32); permissions:dict|None=Field(default=None,max_length=50); expires_at:datetime|None=Field(default=None)
 class DecisionIn(BaseModel): title:str=Field(min_length=1,max_length=240); description:str=Field(max_length=20000); approval_policy:str=Field(default="all_humans",pattern="^(all_humans|majority)$"); source_message_ids:list[ShortId]=Field(default_factory=list,max_length=100)
 class ApprovalIn(BaseModel): approved:bool=True
 class SupersedeIn(BaseModel): replacement_title:str=Field(min_length=1,max_length=240); replacement_description:str=Field(max_length=20000)
 class ActionIn(BaseModel): title:str=Field(min_length=1,max_length=240); owner_id:str|None=None; due_at:datetime|None=None; decision_id:str|None=None
-class ActionPatch(BaseModel): status:str=Field(pattern="^(OPEN|IN_PROGRESS|DONE|CANCELLED)$")
+class ActionPatch(BaseModel): status:str|None=Field(default=None,pattern="^(OPEN|IN_PROGRESS|DONE|CANCELLED)$"); owner_id:str|None=None
 class PollIn(BaseModel): question:str=Field(min_length=1,max_length=240); options:list[PollLabel]=Field(min_length=2,max_length=10); allow_multiple:bool=False
 class PollVoteIn(BaseModel): option_ids:list[ShortId]=Field(min_length=1,max_length=10)
 class DirectThreadIn(BaseModel): user_id:ShortId
