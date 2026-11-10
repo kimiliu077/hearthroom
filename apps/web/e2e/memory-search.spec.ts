@@ -113,3 +113,98 @@ test("searching memories narrows the list and clearing restores it at 390px (rou
     await ctx.close();
   }
 });
+
+test("searching memories narrows the list and clearing restores it at 320px (round 160)", async ({ browser }) => {
+  // Round 160: the round-137 flow re-checked at 320px, where the
+  // drawer is only ~294px wide and the search box sits above the
+  // list. Same mobile-safe registration as round 137.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Narrower Searcher");
+    await page.getByPlaceholder("Email").fill(`r160-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Narrower Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    const searchBox = await search.boundingBox();
+    expect(searchBox, "search box").toBeTruthy();
+    expect(searchBox!.x + searchBox!.width, "search box right edge").toBeLessThanOrEqual(320);
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("searching memories narrows the list and clearing restores it on Pixel 6 (round 233)", async ({ browser }) => {
+  // Round 233: the round-137/160 flow re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625) — the
+  // search box sits above the list in the drawer and must stay
+  // inside the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory P6 Searcher");
+    await page.getByPlaceholder("Email").fill(`r233-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory P6 Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    const searchBox = await search.boundingBox();
+    expect(searchBox, "search box").toBeTruthy();
+    expect(searchBox!.x + searchBox!.width, "search box right edge").toBeLessThanOrEqual(412);
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

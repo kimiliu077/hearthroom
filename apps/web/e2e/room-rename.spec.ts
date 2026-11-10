@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 
 // Room rename (round 10 round 8): rooms had no rename entry at all.
 // New backend PATCH /groups/{gid}/name (owner-only) + a "Rename room"
@@ -137,6 +137,140 @@ test("the owner can rename a room to a 100-char name at 320px (round 79)", async
     expect(nameBox!.x + nameBox!.width, "header room name right edge").toBeLessThanOrEqual(viewport.width);
     await page.reload();
     await expect(page.locator("header").getByText(longName.slice(0, 20))).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu at 390px (round 158)", async ({ browser }) => {
+  // Round 158: the round-8 rename flow re-checked at 390px with the
+  // iPhone 15 device profile. The 320px test (round 79) covered the
+  // modal fit with a 100-char name, but the plain rename flow — ⋯ menu
+  // in the scrollable header actions row, prefilled input, sidebar
+  // update — was never run at 390px.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    // The file's register() helper waits for the welcome hero, which
+    // is hidden by CSS at phone widths — register with the mobile-safe
+    // landing signal instead (same as the round-79 test at 320px).
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename Phone");
+    await page.getByPlaceholder("Email").fill(`r158-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    // At 390px the room is open in thread view and the sidebar is
+    // hidden by design (list/thread single view) — go back to the
+    // room list to check the sidebar entry.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu at 320px (round 185)", async ({ browser }) => {
+  // Round 185: the round-158 rename flow re-checked at 320px — the
+  // ⋯ menu in the scrollable header actions row, the prefilled
+  // rename modal, and the sidebar update after going back to the
+  // room list. The 320px test (round 79) covered only the modal fit
+  // with a 100-char name.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename 320");
+    await page.getByPlaceholder("Email").fill(`r185-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    const saveBtn = page.getByRole("button", { name: "Save", exact: true });
+    const saveBox = await saveBtn.boundingBox();
+    expect(saveBox, "save button box").toBeTruthy();
+    expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(320);
+    await saveBtn.click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu on Pixel 6a (round 231)", async ({ browser }) => {
+  // Round 231: the round-158/185 rename flow re-checked on the Pixel
+  // 6a device profile (412x892, touch + mobile UA + DSF 2.625) — the
+  // ⋯ menu in the scrollable header actions row, the prefilled
+  // rename modal, and the sidebar update after going back to the
+  // room list.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename P6a");
+    await page.getByPlaceholder("Email").fill(`r231-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    const saveBtn = page.getByRole("button", { name: "Save", exact: true });
+    const saveBox = await saveBtn.boundingBox();
+    expect(saveBox, "save button box").toBeTruthy();
+    expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(412);
+    await saveBtn.click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
   } finally {
     await ctx.close();
   }

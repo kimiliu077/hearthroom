@@ -136,3 +136,88 @@ test("an event card fits at 390px with a long title (round 60)", async ({ browse
     await ctx.close();
   }
 });
+
+test("the event form offers a reminder lead time and the card shows it at 390px (round 167)", async ({ browser }) => {
+  // Round 167: the round-3 reminder form flow re-checked at 390px,
+  // where the Events form lives in the 361px drawer and the
+  // reminder_minutes select must stay usable. Round 60 covered the
+  // card fit with a long title; this pins the select + card display.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder Narrow UI");
+    await createRoom(page, "Reminder Narrow UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("Narrow reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(393);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("Narrow reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the event form offers a reminder lead time and the card shows it at 320px (round 189)", async ({ browser }) => {
+  // Round 189: the round-167 reminder form flow re-checked at 320px,
+  // where the Events form lives in the 294px drawer and the
+  // reminder_minutes select must stay usable.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder 320 UI");
+    await createRoom(page, "Reminder 320 UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("Narrow reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(320);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("Narrow reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the event form offers a reminder lead time and the card shows it on iPhone 14 (round 240)", async ({ browser }) => {
+  // Round 240: the round-167/189 reminder form flow re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF 3) —
+  // the reminder_minutes select must stay usable in the drawer.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder iPhone 14 UI");
+    await createRoom(page, "Reminder iPhone 14 UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("iPhone 14 reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(390);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("iPhone 14 reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

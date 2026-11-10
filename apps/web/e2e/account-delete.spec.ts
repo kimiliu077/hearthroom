@@ -119,6 +119,40 @@ test("deleting an account needs the right password, then signs out for good at 3
   }
 });
 
+test("deleting an account never shows 'Session revoked' on the sign-in screen (round 150)", async ({ page }) => {
+  // Round 150: after a voluntary delete, a poll tick that lands after
+  // the server-side row is gone (but before sign-out) 401s with
+  // "Session revoked" (security.py), and failUnlessPriority puts that
+  // text on the sign-in screen — the user just deleted their account
+  // on purpose and is told their session was revoked. The DELETE
+  // response is held 2.5s so a tick is guaranteed to land in the
+  // window: the row is already deleted server-side while the response
+  // is held. Desktop width on purpose: the 2s refresh poll only runs
+  // with a room open, and at 390px the sidebar (hence Delete account)
+  // is only reachable from the room list, where no 2s poll runs — the
+  // first version of this probe at 390px could not reproduce it. The
+  // WS close does not interfere: the server closes with 1008 and the
+  // client returns early for 1008 without any banner.
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const email = `r150-del-${Date.now()}@example.com`;
+  await register(page, "Delete Session Me", email);
+  await createRoom(page, "Delete Session Room");
+  await page.route("**/auth/account", async (route) => {
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.fulfill({ response });
+  });
+  page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+  await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+  // The sign-in screen must not blame a revoked session, and it must
+  // say what actually happened.
+  await expect(page.getByText("Session revoked")).toHaveCount(0);
+  await expect(page.getByText(/account has been deleted|账号已删除/)).toBeVisible({ timeout: 15000 });
+});
+
 test("deleting an account needs the right password, then signs out for good at 320px (round 116)", async ({ browser }) => {
   // Round 116: the round-90 flow re-checked at 320px. The wrong-
   // password banner lives at the top of the sidebar (round 90's fix);

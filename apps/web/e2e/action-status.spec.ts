@@ -84,3 +84,105 @@ test("an action card fits at 390px with a long title (round 60)", async ({ brows
     await ctx.close();
   }
 });
+
+test("an action shows overdue past its due date until marked DONE at 320px (round 163)", async ({ browser }) => {
+  // Round 163: the round-21 status flow re-checked at 320px, where
+  // the drawer is only ~294px wide and the status select must stay
+  // inside the card. Round 60 covered the card fit at 390px with a
+  // long title; this pins the overdue -> DONE transition at 320px.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action Narrower", `r163-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action Narrower Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(320);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an action shows overdue past its due date until marked DONE at 390px (round 192)", async ({ browser }) => {
+  // Round 192: the round-163 status flow re-checked at 390px with
+  // the iPhone 15 device profile. Round 60 covered the card fit at
+  // 390px with a long title; this pins the overdue -> DONE
+  // transition at 390px.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action Narrow 390", `r192-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action Narrow 390 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(393);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an action shows overdue past its due date until marked DONE on Galaxy S24 (round 236)", async ({ browser }) => {
+  // Round 236: the round-21/163 status flow re-checked on the Galaxy
+  // S24 device profile (360x780, touch + mobile UA + DSF 3) — the
+  // status select must stay inside the card in the narrow drawer.
+  // This pins the overdue -> DONE transition on Galaxy S24.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action Galaxy", `r236-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action Galaxy Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(360);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

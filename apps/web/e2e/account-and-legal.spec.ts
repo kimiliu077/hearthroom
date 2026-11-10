@@ -117,3 +117,115 @@ test("forgot password request works at 320px (round 118)", async ({ browser }) =
     await ctx.close();
   }
 });
+
+test("terms and public legal pages are readable at 390px (round 176)", async ({ browser }) => {
+  // Round 176: the desktop legal-pages flow re-checked at 390px.
+  // The register form must still block submission without the terms
+  // checkbox, the Privacy Policy link must open the policy (with the
+  // not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal Narrow");
+    await page.getByPlaceholder("Email").fill(`legal-narrow-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("terms and public legal pages are readable at 320px (round 196)", async ({ browser }) => {
+  // Round 196: the round-176 legal-pages flow re-checked at 320px.
+  // The register form must still block submission without the terms
+  // checkbox, the Privacy Policy link must open the policy (with the
+  // not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal 320");
+    await page.getByPlaceholder("Email").fill(`legal-320-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("terms and public legal pages are readable on Pixel 6a (round 248)", async ({ browser }) => {
+  // Round 248: the round-176/196 legal-pages flow re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF 2.625).
+  // The register form must still block submission without the terms
+  // checkbox, the Privacy Policy link must open the policy (with the
+  // not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal P6a");
+    await page.getByPlaceholder("Email").fill(`legal-p6a-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});

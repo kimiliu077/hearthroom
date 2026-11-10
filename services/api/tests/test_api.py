@@ -209,6 +209,26 @@ def test_direct_messages_and_group_attachments_are_private(client):
     assert client.get(f"/attachments/{attachment['id']}",headers=auth(b)).content==b"hello family"
     assert client.get(f"/attachments/{attachment['id']}",headers=auth(outsider)).status_code==403
 
+def test_concurrent_direct_thread_creates_collapse_to_one_thread(client):
+    # Round 225: the DM dialog's find-or-create effect can fire twice
+    # (e.g. when the token settles after login), so two overlapping
+    # POST /direct-threads for the same pair must not create two
+    # threads — the pair would split the conversation in two and each
+    # side would see only its own thread.
+    from threading import Barrier
+    from commonroom.models import DirectThread
+    a,b,g=setup_group(client)
+    start=Barrier(10)
+    def create(_):
+        start.wait()
+        return client.post("/direct-threads",headers=auth(a),json={"user_id":b["user"]["id"]})
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        responses=list(pool.map(create,range(10)))
+    assert all(r.status_code==201 for r in responses),[r.text for r in responses]
+    assert len({r.json()["id"] for r in responses})==1
+    with SessionLocal() as db:
+        assert db.query(DirectThread).count()==1
+
 def test_deleting_message_removes_its_unreferenced_attachment(client):
     a,b,g=setup_group(client)
     attachment=client.post("/attachments",headers=auth(a),data={"group_id":g["id"]},files={"file":("delete-me.txt",b"private","text/plain")}).json()

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 
 // Room owner transfer (round 10 round 20): there was no way to hand a
 // room to another member — the role endpoint refuses "owner" by
@@ -75,4 +75,146 @@ test("the room owner can transfer ownership to a member (round 10 round 20)", as
   await expect(ownerRow).toContainText("Member", { timeout: 15000 });
   // The old owner is now a member: no Transfer button is offered.
   await expect(panel.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
+});
+
+test("the room owner can transfer ownership to a member at 390px (round 153)", async ({ browser }: { browser: Browser }) => {
+  // Round 153: the round-20 transfer flow re-checked at 390px, where the
+  // People panel lives in the 361px drawer and the member row's three
+  // buttons (Remove / Transfer / …) wrap — the Transfer and confirm
+  // buttons must stay reachable and inside the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("TransferNarrowOwner");
+    await page.getByPlaceholder("Email").fill(`r153-owner-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Transfer Narrow Room");
+    await inviteAndAccept(page, `r153-target-${Date.now()}@example.com`);
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    const targetRow = panel.locator("div", { hasText: "TransferTarget" }).last().locator("xpath=..");
+    const ownerRow = panel.locator("div", { hasText: "TransferNarrowOwner" }).last().locator("xpath=..");
+    await expect(targetRow).toContainText("Member", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Owner");
+    const viewport = page.viewportSize()!;
+    const transferBtn = panel.getByRole("button", { name: "Transfer", exact: true });
+    const transferBox = await transferBtn.boundingBox();
+    expect(transferBox, "transfer button box").toBeTruthy();
+    expect(transferBox!.x + transferBox!.width, "transfer button right edge").toBeLessThanOrEqual(viewport.width);
+    await transferBtn.click();
+    const confirmBtn = panel.getByRole("button", { name: "Confirm transfer?" });
+    await expect(confirmBtn).toBeVisible();
+    await expect(targetRow).toContainText("Member");
+    await confirmBtn.click();
+    await expect(targetRow).toContainText("Owner", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Member", { timeout: 15000 });
+    await expect(panel.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the room owner can transfer ownership to a member at 320px (round 184)", async ({ browser }: { browser: Browser }) => {
+  // Round 184: the round-153 transfer flow re-checked at 320px, where
+  // the People panel lives in the 294px drawer and the member row's
+  // three buttons (Remove / Transfer / …) wrap — the Transfer and
+  // confirm buttons must stay reachable and inside the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Transfer320Owner");
+    await page.getByPlaceholder("Email").fill(`r184-owner-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Transfer 320 Room");
+    await inviteAndAccept(page, `r184-target-${Date.now()}@example.com`);
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    const targetRow = panel.locator("div", { hasText: "TransferTarget" }).last().locator("xpath=..");
+    const ownerRow = panel.locator("div", { hasText: "Transfer320Owner" }).last().locator("xpath=..");
+    await expect(targetRow).toContainText("Member", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Owner");
+    const viewport = page.viewportSize()!;
+    const transferBtn = panel.getByRole("button", { name: "Transfer", exact: true });
+    const transferBox = await transferBtn.boundingBox();
+    expect(transferBox, "transfer button box").toBeTruthy();
+    expect(transferBox!.x + transferBox!.width, "transfer button right edge").toBeLessThanOrEqual(viewport.width);
+    await transferBtn.click();
+    const confirmBtn = panel.getByRole("button", { name: "Confirm transfer?" });
+    await expect(confirmBtn).toBeVisible();
+    const confirmBox = await confirmBtn.boundingBox();
+    expect(confirmBox, "confirm button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm button right edge").toBeLessThanOrEqual(viewport.width);
+    await expect(targetRow).toContainText("Member");
+    await confirmBtn.click();
+    await expect(targetRow).toContainText("Owner", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Member", { timeout: 15000 });
+    await expect(panel.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the room owner can transfer ownership to a member on Pixel 6a (round 230)", async ({ browser }: { browser: Browser }) => {
+  // Round 230: the round-153/184 transfer flow re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF 2.625),
+  // where the People panel lives in the drawer and the member row's
+  // three buttons (Remove / Transfer / …) wrap — the Transfer and
+  // confirm buttons must stay reachable and inside the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("TransferP6aOwner");
+    await page.getByPlaceholder("Email").fill(`r230-owner-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Transfer P6a Room");
+    await inviteAndAccept(page, `r230-target-${Date.now()}@example.com`);
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    const targetRow = panel.locator("div", { hasText: "TransferTarget" }).last().locator("xpath=..");
+    const ownerRow = panel.locator("div", { hasText: "TransferP6aOwner" }).last().locator("xpath=..");
+    await expect(targetRow).toContainText("Member", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Owner");
+    const viewport = page.viewportSize()!;
+    const transferBtn = panel.getByRole("button", { name: "Transfer", exact: true });
+    const transferBox = await transferBtn.boundingBox();
+    expect(transferBox, "transfer button box").toBeTruthy();
+    expect(transferBox!.x + transferBox!.width, "transfer button right edge").toBeLessThanOrEqual(viewport.width);
+    await transferBtn.click();
+    const confirmBtn = panel.getByRole("button", { name: "Confirm transfer?" });
+    await expect(confirmBtn).toBeVisible();
+    const confirmBox = await confirmBtn.boundingBox();
+    expect(confirmBox, "confirm button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm button right edge").toBeLessThanOrEqual(viewport.width);
+    await expect(targetRow).toContainText("Member");
+    await confirmBtn.click();
+    await expect(targetRow).toContainText("Owner", { timeout: 15000 });
+    await expect(ownerRow).toContainText("Member", { timeout: 15000 });
+    await expect(panel.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
 });

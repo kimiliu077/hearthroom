@@ -163,3 +163,144 @@ test("poll creation and voting fits at 320px (round 102)", async ({ browser }) =
     await ctx.close();
   }
 });
+
+test("a single unread message keeps its divider on re-entry at 390px (round 168)", async ({ browser }) => {
+  // Round 168: the desktop divider test re-checked at 390px. The
+  // divider is the PR #14 flagship: on re-entry the view jumps to
+  // the single unread message with its divider, and poll cycles must
+  // not clear it. At 390px the sidebar collapses once inside a room,
+  // so room switches go via "Back to rooms" (rounds 133/162).
+  test.setTimeout(300_000);
+  const ctxA = await browser.newContext({ ...devices["iPhone 15"] });
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  try {
+    await pageB.setViewportSize({ width: 1280, height: 600 });
+    const inviteEmail = `single-narrow-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+    await register(pageA, "Reader");
+    await createRoom(pageA, "Single Room");
+    await sendMessage(pageA, "old message");
+    await pageA.locator("header").getByRole("button", { name: "Invite people" }).click();
+    await pageA.getByPlaceholder("Their email").fill(inviteEmail);
+    await pageA.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await pageA.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toContain("?invite=");
+    await pageA.locator(".fixed.inset-0").getByRole("button", { name: "×" }).click();
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(pageA, "Other Room");
+    // Open-mode registration ignores invite_token, so B registers
+    // plain (with the invited email) and accepts the invite afterwards.
+    await register(pageB, "Newcomer", inviteEmail);
+    await pageB.goto(inviteUrl!);
+    await expect(pageB.locator("header").getByText("Single Room")).toBeVisible();
+    await sendMessage(pageB, "fresh single");
+    // A re-enters: lands on the single unread message with its divider.
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await pageA.locator("aside").getByRole("button", { name: /Single Room/ }).click();
+    const divider = pageA.locator("[data-unread-divider]");
+    await expect(divider).toBeVisible();
+    await expect(divider).toContainText("1 new message");
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+    // Poll cycles must NOT clear the divider.
+    await pageA.waitForTimeout(5000);
+    await expect(divider).toHaveCount(1);
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
+
+test("a single unread message keeps its divider on re-entry at 320px (round 190)", async ({ browser }) => {
+  // Round 190: the round-168 divider flow re-checked at 320px. The
+  // divider is the PR #14 flagship: on re-entry the view jumps to
+  // the single unread message with its divider, and poll cycles must
+  // not clear it. The owner is on 320px; the member stays desktop.
+  test.setTimeout(300_000);
+  const ctxA = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  try {
+    await pageB.setViewportSize({ width: 1280, height: 600 });
+    const inviteEmail = `single-320-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+    await register(pageA, "Reader");
+    await createRoom(pageA, "Single Room");
+    await sendMessage(pageA, "old message");
+    await pageA.locator("header").getByRole("button", { name: "Invite people" }).click();
+    await pageA.getByPlaceholder("Their email").fill(inviteEmail);
+    await pageA.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await pageA.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toContain("?invite=");
+    await pageA.locator(".fixed.inset-0").getByRole("button", { name: "×" }).click();
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(pageA, "Other Room");
+    await register(pageB, "Newcomer", inviteEmail);
+    await pageB.goto(inviteUrl!);
+    await expect(pageB.locator("header").getByText("Single Room")).toBeVisible();
+    await sendMessage(pageB, "fresh single");
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await pageA.locator("aside").getByRole("button", { name: /Single Room/ }).click();
+    const divider = pageA.locator("[data-unread-divider]");
+    await expect(divider).toBeVisible();
+    await expect(divider).toContainText("1 new message");
+    const dividerBox = await divider.boundingBox();
+    expect(dividerBox, "divider box").toBeTruthy();
+    expect(dividerBox!.x + dividerBox!.width, "divider right edge").toBeLessThanOrEqual(320);
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+    await pageA.waitForTimeout(5000);
+    await expect(divider).toHaveCount(1);
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
+
+test("a single unread message keeps its divider on re-entry on Pixel 6 (round 241)", async ({ browser }) => {
+  // Round 241: the round-168/190 divider flow re-checked on the Pixel
+  // 6 device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // divider is the PR #14 flagship: on re-entry the view jumps to
+  // the single unread message with its divider, and poll cycles must
+  // not clear it. The owner is on Pixel 6; the member stays desktop.
+  test.setTimeout(300_000);
+  const ctxA = await browser.newContext({ ...devices["Pixel 6"] });
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  try {
+    await pageB.setViewportSize({ width: 1280, height: 600 });
+    const inviteEmail = `single-p6-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+    await register(pageA, "Reader");
+    await createRoom(pageA, "Single Room");
+    await sendMessage(pageA, "old message");
+    await pageA.locator("header").getByRole("button", { name: "Invite people" }).click();
+    await pageA.getByPlaceholder("Their email").fill(inviteEmail);
+    await pageA.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await pageA.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toContain("?invite=");
+    await pageA.locator(".fixed.inset-0").getByRole("button", { name: "×" }).click();
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(pageA, "Other Room");
+    await register(pageB, "Newcomer", inviteEmail);
+    await pageB.goto(inviteUrl!);
+    await expect(pageB.locator("header").getByText("Single Room")).toBeVisible();
+    await sendMessage(pageB, "fresh single");
+    await pageA.getByRole("button", { name: "Back to rooms" }).click();
+    await pageA.locator("aside").getByRole("button", { name: /Single Room/ }).click();
+    const divider = pageA.locator("[data-unread-divider]");
+    await expect(divider).toBeVisible();
+    await expect(divider).toContainText("1 new message");
+    const dividerBox = await divider.boundingBox();
+    expect(dividerBox, "divider box").toBeTruthy();
+    expect(dividerBox!.x + dividerBox!.width, "divider right edge").toBeLessThanOrEqual(412);
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+    await pageA.waitForTimeout(5000);
+    await expect(divider).toHaveCount(1);
+    await expect(pageA.getByRole("button", { name: "Latest messages" })).toBeVisible();
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});

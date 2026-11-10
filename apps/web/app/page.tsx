@@ -349,6 +349,13 @@ export default function Home() {
   const refreshQueued = useRef(false);
   const contextVersion = useRef(0);
   const autoSelectedRoom = useRef(false);
+  // Sign-out guard (round 10 round 150): after signOut() runs, in-flight
+  // polls can still resolve with a 401 ("Session revoked" while the row
+  // is gone, then "Authentication required" once the cookie is gone)
+  // and fail()/failUnlessPriority() would banner the sign-in screen
+  // with it. Swallow those stragglers; auth() clears the flag on the
+  // next sign-in attempt.
+  const signingOutRef = useRef(false);
   const refreshParams = useRef({ gid, token, search });
   refreshParams.current = { gid, token, search };
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
@@ -1006,6 +1013,7 @@ export default function Home() {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [gid, ctx.events, language]);
   function fail(e: any) {
+    if (signingOutRef.current) return;
     setError(e instanceof Error ? e.message : String(e));
   }
   // Poll failures (2s refresh, 10s groups, 15s notifications) must not
@@ -1014,6 +1022,7 @@ export default function Home() {
   // the offline-saved confirmation, and overwriting them made the banner
   // flap between three texts during an outage.
   function failUnlessPriority(e: any) {
+    if (signingOutRef.current) return;
     const msg = e instanceof Error ? e.message : String(e);
     setError((cur) => (isPriorityBanner(cur) ? cur : msg));
   }
@@ -1021,7 +1030,7 @@ export default function Home() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      setError(""); setAuthNotice("");
+      setError(""); setAuthNotice(""); signingOutRef.current = false;
       const v = await call(registering ? "/auth/register" : "/auth/login", "", {
         method: "POST",
         body: JSON.stringify({
@@ -1462,6 +1471,8 @@ export default function Home() {
     }
   }
   function signOut() {
+    signingOutRef.current = true;
+    setError("");
     void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
     if (me?.id) {
       try {
@@ -1502,6 +1513,10 @@ export default function Home() {
     try {
       await call("/auth/account", token, { method: "DELETE", body: JSON.stringify({ password }) });
       signOut();
+      // Voluntary deletion, not a revoked session: say what happened
+      // instead of leaving whatever a racing poll 401 put on the
+      // sign-in screen (round 10 round 150).
+      setAuthNotice(language === "zh" ? "账号已删除。" : "Your account has been deleted.");
     } catch (e) { fail(e); }
   }
   function nameOf(m: Obj) {
@@ -1824,7 +1839,7 @@ export default function Home() {
                 <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}>×</button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)}>×</button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />

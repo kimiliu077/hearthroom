@@ -130,3 +130,99 @@ test("a denied notification permission shows the blocked banner at 320px (round 
     await ctx.close();
   }
 });
+
+test("a granted notification permission shows no error at 390px (round 164)", async ({ browser }) => {
+  // Round 164: the round-35 granted branch re-checked at 390px. The
+  // denied branch is covered at 390px (round 98) and 320px (round
+  // 111); the granted branch was desktop-only. Same caveat as the
+  // desktop test: headless Chromium's Notification.permission stays
+  // "denied" even after a grant, but requestPermission() resolves
+  // "granted" under the context grant — the observable contract is
+  // the absence of the blocked banner.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"], permissions: ["notifications"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify Narrow Granted");
+    await page.getByPlaceholder("Email").fill(`r164-yes-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify Narrow Granted Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify Narrow Granted Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.waitForTimeout(2000);
+    await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a granted notification permission shows no error at 320px (round 186)", async ({ browser }) => {
+  // Round 186: the round-164 granted branch re-checked at 320px.
+  // Same caveat as the desktop test: headless Chromium's
+  // Notification.permission stays "denied" even after a grant, but
+  // requestPermission() resolves "granted" under the context grant —
+  // the observable contract is the absence of the blocked banner.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, permissions: ["notifications"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify 320 Granted");
+    await page.getByPlaceholder("Email").fill(`r186-yes-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify 320 Granted Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify 320 Granted Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.waitForTimeout(2000);
+    await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a granted notification permission shows no error on Pixel 6a (round 237)", async ({ browser }) => {
+  // Round 237: the round-164/186 granted branch re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF 2.625).
+  // Same caveat as the desktop test: headless Chromium's
+  // Notification.permission stays "denied" even after a grant, but
+  // requestPermission() resolves "granted" under the context grant —
+  // the observable contract is the absence of the blocked banner.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"], permissions: ["notifications"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify P6a Granted");
+    await page.getByPlaceholder("Email").fill(`r237-yes-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify P6a Granted Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify P6a Granted Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.waitForTimeout(2000);
+    await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

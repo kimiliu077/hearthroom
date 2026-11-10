@@ -118,3 +118,97 @@ test("an agent can be deleted from the People panel at 390px (round 135)", async
     await ctx.close();
   }
 });
+
+test("an agent can be deleted from the People panel at 320px (round 159)", async ({ browser }) => {
+  // Round 159: the round-135 delete flow re-checked at 320px, where
+  // the drawer is only ~294px wide (min(92vw, 380px)) and the two-step
+  // Delete / Confirm delete? buttons must stay inside the viewport.
+  // Same mobile-safe registration as round 135.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete Narrower Owner");
+    await page.getByPlaceholder("Email").fill(`r159-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent Narrower Delete Room");
+    await addHelper(page, "DoomedNarrowerHelper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "DoomedNarrowerHelper");
+    // First click only arms the confirm; the agent is still there.
+    const deleteBtn = panel.getByRole("button", { name: "Delete", exact: true });
+    const deleteBox = await deleteBtn.boundingBox();
+    expect(deleteBox, "Delete button box").toBeTruthy();
+    expect(deleteBox!.x + deleteBox!.width, "Delete button right edge").toBeLessThanOrEqual(320);
+    await deleteBtn.click();
+    const confirmBtn = panel.getByRole("button", { name: "Confirm delete?" });
+    await expect(confirmBtn).toBeVisible();
+    const confirmBox = await confirmBtn.boundingBox();
+    expect(confirmBox, "Confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "Confirm delete button right edge").toBeLessThanOrEqual(320);
+    await expect(panel.getByText("DoomedNarrowerHelper")).toBeVisible();
+    await confirmBtn.click();
+    await expect(panel.getByText("DoomedNarrowerHelper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("DoomedNarrowerHelper");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an agent can be deleted from the People panel on Pixel 6 (round 232)", async ({ browser }) => {
+  // Round 232: the round-135/159 delete flow re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625) — the
+  // two-step Delete / Confirm delete? buttons must stay inside the
+  // viewport, and the agent must be gone from the panel and the API.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete P6 Owner");
+    await page.getByPlaceholder("Email").fill(`r232-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent P6 Delete Room");
+    await addHelper(page, "DoomedP6Helper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "DoomedP6Helper");
+    // First click only arms the confirm; the agent is still there.
+    const deleteBtn = panel.getByRole("button", { name: "Delete", exact: true });
+    const deleteBox = await deleteBtn.boundingBox();
+    expect(deleteBox, "Delete button box").toBeTruthy();
+    expect(deleteBox!.x + deleteBox!.width, "Delete button right edge").toBeLessThanOrEqual(412);
+    await deleteBtn.click();
+    const confirmBtn = panel.getByRole("button", { name: "Confirm delete?" });
+    await expect(confirmBtn).toBeVisible();
+    const confirmBox = await confirmBtn.boundingBox();
+    expect(confirmBox, "Confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "Confirm delete button right edge").toBeLessThanOrEqual(412);
+    await expect(panel.getByText("DoomedP6Helper")).toBeVisible();
+    await confirmBtn.click();
+    await expect(panel.getByText("DoomedP6Helper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("DoomedP6Helper");
+  } finally {
+    await ctx.close();
+  }
+});

@@ -985,7 +985,22 @@ def create_direct_thread(x:DirectThreadIn,u:User=Depends(current_user),db:Sessio
     if not target: raise HTTPException(404,"User not found")
     existing=db.query(DirectThread).filter(((DirectThread.user_a_id==u.id)&(DirectThread.user_b_id==target.id))|((DirectThread.user_a_id==target.id)&(DirectThread.user_b_id==u.id))).first()
     if existing: return {"id":existing.id,"other_user":{"id":target.id,"display_name":target.display_name}}
-    thread=DirectThread(user_a_id=u.id,user_b_id=target.id); db.add(thread); db.commit(); return {"id":thread.id,"other_user":{"id":target.id,"display_name":target.display_name}}
+    # Store the pair in a canonical order so the unique pair constraint
+    # makes concurrent creates collapse onto one thread.
+    a_id,b_id=(u.id,target.id) if u.id<target.id else (target.id,u.id)
+    thread=DirectThread(user_a_id=a_id,user_b_id=b_id); db.add(thread)
+    try: db.commit()
+    except IntegrityError:
+        # Lost a create race: another request committed the same pair
+        # first (round 225: the DM dialog's find-or-create effect can
+        # fire twice, e.g. when the token settles after login, and the
+        # two overlapping POSTs both passed the check above). Return
+        # the thread it created instead of a duplicate.
+        db.rollback()
+        existing=db.query(DirectThread).filter(((DirectThread.user_a_id==u.id)&(DirectThread.user_b_id==target.id))|((DirectThread.user_a_id==target.id)&(DirectThread.user_b_id==u.id))).first()
+        if not existing: raise
+        return {"id":existing.id,"other_user":{"id":target.id,"display_name":target.display_name}}
+    return {"id":thread.id,"other_user":{"id":target.id,"display_name":target.display_name}}
 
 @app.get("/direct-threads/{tid}/messages")
 def direct_messages(tid:str,u:User=Depends(current_user),db:Session=Depends(get_db)):

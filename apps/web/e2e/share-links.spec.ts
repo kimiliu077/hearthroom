@@ -251,3 +251,220 @@ test("a share link can be created from a message at 320px (round 112)", async ({
     await ctx.close();
   }
 });
+
+test("the shared message page renders at 390px without horizontal overflow, including the expired state (round 149)", async ({ browser }) => {
+  // Round 149: the share page itself (/shared/messages/[token]) was only
+  // ever opened at 1280px (round 13) and always in the owner's logged-in
+  // tab. An anonymous visitor on a phone sees it cold: long content must
+  // wrap (break-words), nothing may push the page wider than the
+  // viewport, and the expired-link error box must fit too.
+  test.setTimeout(180_000);
+  const ownerCtx = await browser.newContext({ ...devices["iPhone 15"] });
+  const owner = await ownerCtx.newPage();
+  const longWord = "SHAREME-" + "x".repeat(120);
+  const longText = `SHAREME long message ${longWord} ` + "这是一段很长的分享内容，用来验证手机上的换行。".repeat(12);
+  try {
+    await register(owner, "Share Page Narrow", `r149-share-${Date.now()}@example.com`);
+    await createRoom(owner, "Share Page Room");
+    await sendMessage(owner, longText);
+    const url = await shareMessage(owner, longText);
+    expect(url).toContain("/shared/messages/");
+
+    // Anonymous visitor, fresh context, iPhone 15.
+    const anonCtx = await browser.newContext({ ...devices["iPhone 15"] });
+    const anon = await anonCtx.newPage();
+    try {
+      await anon.goto(url);
+      await expect(anon.getByText(longWord)).toBeVisible({ timeout: 15000 });
+      const viewport = anon.viewportSize()!;
+      const scrollW = await anon.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW, "no horizontal overflow on the shared page").toBeLessThanOrEqual(viewport.width);
+      const box = await anon.locator("article").first().boundingBox();
+      expect(box!.width, "article fits the viewport").toBeLessThanOrEqual(viewport.width);
+      await expect(anon.getByText(/Link expires/)).toBeVisible();
+    } finally {
+      await anonCtx.close();
+    }
+
+    // Revoke, then the same anonymous page must show the expired state
+    // and still fit the viewport.
+    await openShareLinksDialog(owner);
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await dialog.getByRole("button", { name: "Revoke this link" }).click();
+    await expect(dialog.getByText(/Revoked/)).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const anonCtx2 = await browser.newContext({ ...devices["iPhone 15"] });
+    const anon2 = await anonCtx2.newPage();
+    try {
+      await anon2.goto(url);
+      await expect(anon2.getByText(/has expired or is unavailable/)).toBeVisible({ timeout: 15000 });
+      const viewport2 = anon2.viewportSize()!;
+      const scrollW2 = await anon2.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW2, "no horizontal overflow on the expired state").toBeLessThanOrEqual(viewport2.width);
+    } finally {
+      await anonCtx2.close();
+    }
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+
+test("the shared message page renders at 320px without horizontal overflow, including the expired state (round 181)", async ({ browser }) => {
+  // Round 181: the round-149 shared-page flow re-checked at 320px,
+  // the narrowest width — the anonymous page and the expired state
+  // must both fit, with the 120-char unbroken word wrapping.
+  test.setTimeout(180_000);
+  const ownerCtx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const owner = await ownerCtx.newPage();
+  const longWord = "SHAREME-" + "x".repeat(120);
+  const longText = `SHAREME long message ${longWord} ` + "这是一段很长的分享内容，用来验证手机上的换行。".repeat(12);
+  try {
+    await register(owner, "Share Page 320", `r181-share-${Date.now()}@example.com`);
+    await createRoom(owner, "Share Page 320 Room");
+    await sendMessage(owner, longText);
+    const url = await shareMessage(owner, longText);
+    expect(url).toContain("/shared/messages/");
+
+    const anonCtx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+    const anon = await anonCtx.newPage();
+    try {
+      await anon.goto(url);
+      await expect(anon.getByText(longWord)).toBeVisible({ timeout: 15000 });
+      const viewport = anon.viewportSize()!;
+      const scrollW = await anon.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW, "no horizontal overflow on the shared page").toBeLessThanOrEqual(viewport.width);
+      const box = await anon.locator("article").first().boundingBox();
+      expect(box!.width, "article fits the viewport").toBeLessThanOrEqual(viewport.width);
+      await expect(anon.getByText(/Link expires/)).toBeVisible();
+    } finally {
+      await anonCtx.close();
+    }
+
+    await openShareLinksDialog(owner);
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await dialog.getByRole("button", { name: "Revoke this link" }).click();
+    await expect(dialog.getByText(/Revoked/)).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const anonCtx2 = await browser.newContext({ viewport: { width: 320, height: 568 } });
+    const anon2 = await anonCtx2.newPage();
+    try {
+      await anon2.goto(url);
+      await expect(anon2.getByText(/has expired or is unavailable/)).toBeVisible({ timeout: 15000 });
+      const viewport2 = anon2.viewportSize()!;
+      const scrollW2 = await anon2.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW2, "no horizontal overflow on the expired state").toBeLessThanOrEqual(viewport2.width);
+    } finally {
+      await anonCtx2.close();
+    }
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("the shared message page renders on Pixel 6a without horizontal overflow, including the expired state (round 227)", async ({ browser }) => {
+  // Round 227: the round-149/181 shared-page flow re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF 2.625)
+  // — the anonymous page and the expired state must both fit, with
+  // the 120-char unbroken word wrapping.
+  test.setTimeout(180_000);
+  const ownerCtx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const owner = await ownerCtx.newPage();
+  const longWord = "SHAREME-" + "x".repeat(120);
+  const longText = `SHAREME long message ${longWord} ` + "这是一段很长的分享内容，用来验证手机上的换行。".repeat(12);
+  try {
+    await register(owner, "Share Page P6a", `r227-share-${Date.now()}@example.com`);
+    await createRoom(owner, "Share Page P6a Room");
+    await sendMessage(owner, longText);
+    const url = await shareMessage(owner, longText);
+    expect(url).toContain("/shared/messages/");
+
+    const anonCtx = await browser.newContext({ ...devices["Pixel 6a"] });
+    const anon = await anonCtx.newPage();
+    try {
+      await anon.goto(url);
+      await expect(anon.getByText(longWord)).toBeVisible({ timeout: 15000 });
+      const viewport = anon.viewportSize()!;
+      const scrollW = await anon.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW, "no horizontal overflow on the shared page").toBeLessThanOrEqual(viewport.width);
+      const box = await anon.locator("article").first().boundingBox();
+      expect(box!.width, "article fits the viewport").toBeLessThanOrEqual(viewport.width);
+      await expect(anon.getByText(/Link expires/)).toBeVisible();
+    } finally {
+      await anonCtx.close();
+    }
+
+    await openShareLinksDialog(owner);
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await dialog.getByRole("button", { name: "Revoke this link" }).click();
+    await expect(dialog.getByText(/Revoked/)).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const anonCtx2 = await browser.newContext({ ...devices["Pixel 6a"] });
+    const anon2 = await anonCtx2.newPage();
+    try {
+      await anon2.goto(url);
+      await expect(anon2.getByText(/has expired or is unavailable/)).toBeVisible({ timeout: 15000 });
+      const viewport2 = anon2.viewportSize()!;
+      const scrollW2 = await anon2.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW2, "no horizontal overflow on the expired state").toBeLessThanOrEqual(viewport2.width);
+    } finally {
+      await anonCtx2.close();
+    }
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("the shared message page renders on iPhone SE without horizontal overflow, including the expired state (round 252)", async ({ browser }) => {
+  // Round 252: the round-227 shared-page flow re-checked on the
+  // iPhone SE device profile (375x667, touch + mobile UA + DSF 2) —
+  // the narrowest iPhone in the matrix; the anonymous page and the
+  // expired state must both fit, with the 120-char unbroken word
+  // wrapping.
+  test.setTimeout(180_000);
+  const ownerCtx = await browser.newContext({ ...devices["iPhone SE"] });
+  const owner = await ownerCtx.newPage();
+  const longWord = "SHAREME-" + "x".repeat(120);
+  const longText = `SHAREME long message ${longWord} ` + "这是一段很长的分享内容，用来验证手机上的换行。".repeat(12);
+  try {
+    await register(owner, "Share Page SE", `r252-share-${Date.now()}@example.com`);
+    await createRoom(owner, "Share Page SE Room");
+    await sendMessage(owner, longText);
+    const url = await shareMessage(owner, longText);
+    expect(url).toContain("/shared/messages/");
+
+    const anonCtx = await browser.newContext({ ...devices["iPhone SE"] });
+    const anon = await anonCtx.newPage();
+    try {
+      await anon.goto(url);
+      await expect(anon.getByText(longWord)).toBeVisible({ timeout: 15000 });
+      const viewport = anon.viewportSize()!;
+      const scrollW = await anon.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW, "no horizontal overflow on the shared page").toBeLessThanOrEqual(viewport.width);
+      const box = await anon.locator("article").first().boundingBox();
+      expect(box!.width, "article fits the viewport").toBeLessThanOrEqual(viewport.width);
+      await expect(anon.getByText(/Link expires/)).toBeVisible();
+    } finally {
+      await anonCtx.close();
+    }
+
+    await openShareLinksDialog(owner);
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await dialog.getByRole("button", { name: "Revoke this link" }).click();
+    await expect(dialog.getByText(/Revoked/)).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const anonCtx2 = await browser.newContext({ ...devices["iPhone SE"] });
+    const anon2 = await anonCtx2.newPage();
+    try {
+      await anon2.goto(url);
+      await expect(anon2.getByText(/has expired or is unavailable/)).toBeVisible({ timeout: 15000 });
+      const viewport2 = anon2.viewportSize()!;
+      const scrollW2 = await anon2.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollW2, "no horizontal overflow on the expired state").toBeLessThanOrEqual(viewport2.width);
+    } finally {
+      await anonCtx2.close();
+    }
+  } finally {
+    await ownerCtx.close();
+  }
+});

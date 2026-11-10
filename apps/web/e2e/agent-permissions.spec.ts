@@ -129,3 +129,58 @@ test("the owner toggles whether members can add helpers at 390px (round 143)", a
     await memberContext.close();
   }
 });
+
+test("the owner toggles whether members can add helpers at 320px (round 156)", async ({ browser }: { browser: Browser }) => {
+  // Round 156: the round-36 toggle flow re-checked at 320px (the 390px
+  // check was round 143). The drawer is only 294px wide here; the
+  // "Let members add their own helpers" toggle must fit and stay usable.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "Perms Narrow Member", `r156-member-${unique}@example.com`);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Perms Narrow Owner");
+    await owner.getByPlaceholder("Email").fill(`r156-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Agent Narrow Perms Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r156-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openPeople(owner);
+    const panel = owner.locator(".context");
+    const toggle = panel.getByLabel("Let members add their own helpers");
+    await expect(toggle).not.toBeChecked();
+    const viewport = owner.viewportSize()!;
+    const toggleBox = await toggle.boundingBox();
+    expect(toggleBox, "toggle box").toBeTruthy();
+    expect(toggleBox!.x + toggleBox!.width, "toggle right edge").toBeLessThanOrEqual(viewport.width);
+    await toggle.check();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toBeVisible({ timeout: 15000 });
+    await toggle.uncheck();
+    await member.reload();
+    await expect(member.locator("header").getByText("Agent Narrow Perms Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Add helper" })).toHaveCount(0);
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});

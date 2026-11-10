@@ -166,3 +166,118 @@ test("an unread message in another room shows a sidebar badge until entered at 3
     await memberContext.close();
   }
 });
+
+test("an unread message in another room shows a sidebar badge until entered at 320px (round 162)", async ({ browser }) => {
+  // Round 162: the round-133 flow re-checked at 320px, where the
+  // room-list sidebar is only 320px wide and the badge must stay
+  // visible inside the room button. Same "Back to rooms" pattern as
+  // round 133: the sidebar collapses once inside a room.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r162-member-${unique}@example.com`;
+  const ownerContext = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "Badge Member", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Badge Narrower Owner");
+    await owner.getByPlaceholder("Email").fill(`r162-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Badge Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Badge Room")).toBeVisible();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await createRoom(owner, "Other Room");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    const badgeRoomButton = owner.locator("aside").locator("button", { hasText: "Badge Room" });
+    await expect(badgeRoomButton).toBeVisible({ timeout: 15000 });
+    await expect(badgeRoomButton.locator("span.float-right")).toHaveCount(0);
+    await sendMessage(member, "hello badge");
+    const badge = badgeRoomButton.locator("span.float-right");
+    await expect(badge).toHaveText("1", { timeout: 15000 });
+    const buttonBox = await badgeRoomButton.boundingBox();
+    const badgeBox = await badge.boundingBox();
+    expect(buttonBox && badgeBox, "sidebar badge boxes").toBeTruthy();
+    expect(badgeBox!.x + badgeBox!.width, "badge right edge").toBeLessThanOrEqual(buttonBox!.x + buttonBox!.width);
+    await badgeRoomButton.click();
+    await expect(owner.locator("header").getByText("Badge Room")).toBeVisible();
+    await expect(owner.locator("article[data-message-id]", { hasText: "hello badge" })).toBeVisible();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(badgeRoomButton.locator("span.float-right")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an unread message in another room shows a sidebar badge until entered on Pixel 6 (round 235)", async ({ browser }) => {
+  // Round 235: the round-133/162 flow re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625) — the
+  // badge must stay visible inside the room button in the sidebar.
+  // Same "Back to rooms" pattern as round 133: the sidebar collapses
+  // once inside a room.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r235-member-${unique}@example.com`;
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "Badge Member", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Badge P6 Owner");
+    await owner.getByPlaceholder("Email").fill(`r235-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Badge Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Badge Room")).toBeVisible();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await createRoom(owner, "Other Room");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    const badgeRoomButton = owner.locator("aside").locator("button", { hasText: "Badge Room" });
+    await expect(badgeRoomButton).toBeVisible({ timeout: 15000 });
+    await expect(badgeRoomButton.locator("span.float-right")).toHaveCount(0);
+    await sendMessage(member, "hello badge");
+    const badge = badgeRoomButton.locator("span.float-right");
+    await expect(badge).toHaveText("1", { timeout: 15000 });
+    const buttonBox = await badgeRoomButton.boundingBox();
+    const badgeBox = await badge.boundingBox();
+    expect(buttonBox && badgeBox, "sidebar badge boxes").toBeTruthy();
+    expect(badgeBox!.x + badgeBox!.width, "badge right edge").toBeLessThanOrEqual(buttonBox!.x + buttonBox!.width);
+    await badgeRoomButton.click();
+    await expect(owner.locator("header").getByText("Badge Room")).toBeVisible();
+    await expect(owner.locator("article[data-message-id]", { hasText: "hello badge" })).toBeVisible();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(badgeRoomButton.locator("span.float-right")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});

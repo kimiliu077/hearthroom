@@ -155,3 +155,178 @@ test("a long event title in the digest card wraps at 320px (round 70)", async ({
     await ctx.close();
   }
 });
+
+test("the Today digest card aggregates messages, actions and events at 390px (round 173)", async ({ browser }) => {
+  // Round 173: the round-25 aggregation flow re-checked at 390px.
+  // Rounds 66/70 covered the digest card's long-title wrap; this
+  // pins the counts and content (2 messages, 1 open action, the
+  // upcoming event, the latest message). The open drawer overlays
+  // the header at 390px, so it is collapsed before the ••• menu
+  // (round 66).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest Narrow UI", `r173-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest Narrow UI Room");
+    await sendMessage(page, "Digest message one");
+    await sendMessage(page, "Digest message two");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await panel.getByPlaceholder("What needs to happen next?").fill("Digest action");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Digest action/)).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await panel.getByPlaceholder("Event name").fill("Digest event");
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText("Digest event")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByText("2 messages · 1 open actions")).toBeVisible();
+    await expect(card.getByText("Digest event")).toBeVisible();
+    await expect(card.getByText("Digest message two")).toBeVisible();
+    await card.getByRole("button", { name: "×" }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the Today digest card aggregates messages, actions and events at 320px (round 191)", async ({ browser }) => {
+  // Round 191: the round-173 aggregation flow re-checked at 320px.
+  // The open drawer overlays the header at 320px, so it is collapsed
+  // before the ••• menu (round 66); the digest card must fit in
+  // 320px.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest 320 UI", `r191-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest 320 UI Room");
+    await sendMessage(page, "Digest message one");
+    await sendMessage(page, "Digest message two");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await panel.getByPlaceholder("What needs to happen next?").fill("Digest action");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Digest action/)).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await panel.getByPlaceholder("Event name").fill("Digest event");
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText("Digest event")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "digest card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "digest card right edge").toBeLessThanOrEqual(320);
+    await expect(card.getByText("2 messages · 1 open actions")).toBeVisible();
+    await expect(card.getByText("Digest event")).toBeVisible();
+    await expect(card.getByText("Digest message two")).toBeVisible();
+    await card.getByRole("button", { name: "×" }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the Today digest card aggregates messages, actions and events on iPhone SE (round 201)", async ({ browser }) => {
+  // Round 201: the round-173/191 digest aggregation flow re-checked
+  // on the iPhone SE device profile (375x667) — the loop had not
+  // used the SE profile yet. The open drawer overlays the header at
+  // 375px, so it is collapsed before the ••• menu (round 66).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest SE UI", `r201-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest SE UI Room");
+    await sendMessage(page, "Digest message one");
+    await sendMessage(page, "Digest message two");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await panel.getByPlaceholder("What needs to happen next?").fill("Digest action");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Digest action/)).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await panel.getByPlaceholder("Event name").fill("Digest event");
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText("Digest event")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "digest card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "digest card right edge").toBeLessThanOrEqual(375);
+    await expect(card.getByText("2 messages · 1 open actions")).toBeVisible();
+    await expect(card.getByText("Digest event")).toBeVisible();
+    await expect(card.getByText("Digest message two")).toBeVisible();
+    await card.getByRole("button", { name: "×" }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the Today digest card aggregates messages, actions and events on iPhone 14 (round 242)", async ({ browser }) => {
+  // Round 242: the round-173/191/201 digest aggregation flow
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The open drawer overlays the header at
+  // 390px, so it is collapsed before the ••• menu (round 66).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Digest iPhone 14 UI", `r242-digest-${Date.now()}@example.com`);
+    await createRoom(page, "Digest iPhone 14 UI Room");
+    await sendMessage(page, "Digest message one");
+    await sendMessage(page, "Digest message two");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await panel.getByPlaceholder("What needs to happen next?").fill("Digest action");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Digest action/)).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await panel.getByPlaceholder("Event name").fill("Digest event");
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText("Digest event")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    const card = page.locator(".insight-card-digest");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "digest card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "digest card right edge").toBeLessThanOrEqual(390);
+    await expect(card.getByText("2 messages · 1 open actions")).toBeVisible();
+    await expect(card.getByText("Digest event")).toBeVisible();
+    await expect(card.getByText("Digest message two")).toBeVisible();
+    await card.getByRole("button", { name: "×" }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

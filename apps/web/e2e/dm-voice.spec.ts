@@ -47,6 +47,23 @@ async function setupDM(browser: Browser) {
   return { ownerContext, memberContext, owner, member };
 }
 
+async function waitForDMVoiceSent(owner: Page) {
+  // The owner's voice take renders optimistically, so the member's
+  // dialog load races the send POST: if the member opens the dialog
+  // before the POST lands, the thread loads without the voice note
+  // and the member misses it (round 219 full-file run, round 223
+  // probe — both passed on immediate re-run). Wait for the POST to
+  // /direct-threads/*/messages to settle, or 5s if it already
+  // landed, before the member opens the dialog.
+  await Promise.race([
+    owner.waitForResponse(
+      (r) => r.url().includes("/direct-threads/") && r.url().includes("/messages") && r.request().method() === "POST",
+      { timeout: 5000 },
+    ).catch(() => null),
+    owner.waitForTimeout(5000),
+  ]);
+}
+
 async function openOwnerDM(owner: Page) {
   await owner.getByRole("button", { name: "Message" }).click();
   const dialog = owner.locator(".fixed.inset-0.z-50");
@@ -80,6 +97,7 @@ test("a private chat can record and play a voice note on both sides (round 10 ro
     await expect(audio).toBeVisible();
     await expect(audio).toHaveAttribute("src", /^blob:/);
     // The other side sees the same voice note and can play it.
+    await waitForDMVoiceSent(owner);
     await member.getByRole("button", { name: "Message" }).click();
     const memberDialog = member.locator(".fixed.inset-0.z-50");
     await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
@@ -97,8 +115,13 @@ test("an offline DM voice take is queued and sent on reconnect (round 10 round 4
   const { ownerContext, memberContext, owner } = await setupDM(browser);
   try {
     const ownerDialog = await openOwnerDM(owner);
-    await ownerContext.setOffline(true);
     const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); openOwnerDM only waits for the thread
+    // POST up to 5s, so wait for the mic itself before going
+    // offline (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
     await mic.click();
     await owner.waitForTimeout(2500);
     await mic.click();
@@ -126,6 +149,13 @@ test("an offline DM voice take is queued and sent on reconnect at 390px (round 1
   const { ownerContext, memberContext, owner } = await setupDM(browser);
   try {
     await owner.setViewportSize({ width: 393, height: 659 });
+    // The drawer starts open at desktop width and the resize handler
+    // closes it on the downward crossing — wait for that close to
+    // settle before the visibility check below, or the check can see
+    // the still-open drawer, skip the Room info click, and the
+    // drawer then closes underneath it (gate flakes, rounds
+    // 130/157/180).
+    await expect(owner.locator(".context")).toHaveCount(0, { timeout: 15000 });
     const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
     if (!drawerVisible) {
       await owner.getByRole("button", { name: "Room info" }).click();
@@ -134,8 +164,13 @@ test("an offline DM voice take is queued and sent on reconnect at 390px (round 1
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
     await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
-    await ownerContext.setOffline(true);
     const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); wait for the thread before going offline,
+    // or the offline cut can strand thread creation and the mic
+    // stays disabled forever (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
     await mic.click();
     await owner.waitForTimeout(2500);
     await mic.click();
@@ -161,6 +196,13 @@ test("an offline DM voice take is queued and sent on reconnect at 320px (round 1
   const { ownerContext, memberContext, owner } = await setupDM(browser);
   try {
     await owner.setViewportSize({ width: 320, height: 568 });
+    // The drawer starts open at desktop width and the resize handler
+    // closes it on the downward crossing — wait for that close to
+    // settle before the visibility check below, or the check can see
+    // the still-open drawer, skip the Room info click, and the
+    // drawer then closes underneath it (gate flakes, rounds
+    // 130/157/180).
+    await expect(owner.locator(".context")).toHaveCount(0, { timeout: 15000 });
     const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
     if (!drawerVisible) {
       await owner.getByRole("button", { name: "Room info" }).click();
@@ -169,8 +211,13 @@ test("an offline DM voice take is queued and sent on reconnect at 320px (round 1
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
     await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
-    await ownerContext.setOffline(true);
     const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); wait for the thread before going offline,
+    // or the offline cut can strand thread creation and the mic
+    // stays disabled forever (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
     await mic.click();
     await owner.waitForTimeout(2500);
     await mic.click();
@@ -320,6 +367,60 @@ test("the DM dialog fits and sends at 320px (round 53)", async ({ browser }) => 
   }
 });
 
+test("an online DM voice note records and plays at 390px (round 157)", async ({ browser }) => {
+  // Round 157: the round-4 online DM voice flow re-checked at 390px.
+  // Desktop online flow covered in the first test; 390px previously
+  // only covered the offline queue (rounds 126/130). Same resize
+  // pattern as round 130: setup at desktop, then resize.
+  test.setTimeout(180_000);
+  const { ownerContext, memberContext, owner, member } = await setupDM(browser);
+  try {
+    await owner.setViewportSize({ width: 393, height: 659 });
+    // The drawer starts open at desktop width and the resize handler
+    // closes it on the downward crossing — wait for that close to
+    // settle before the visibility check below, or the check can see
+    // the still-open drawer, skip the Room info click, and the
+    // drawer then closes underneath it (gate flakes, rounds
+    // 130/157/180).
+    await expect(owner.locator(".context")).toHaveCount(0, { timeout: 15000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(393);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    // The stop toggle keeps the "Record voice" title, like the room's.
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
 test("the DM dialog fits at 320px with an 80-char display name (round 72)", async ({ browser }) => {
   // Round 72: the round-49 fix (grid-cols-1 outer + truncating title)
   // re-checked at 320px, where the card is only ~288px wide.
@@ -384,6 +485,926 @@ test("the DM dialog fits at 320px with an 80-char display name (round 72)", asyn
     await expect(dialog.getByText("narrow reply")).toBeVisible({ timeout: 15000 });
     await closeBtn.click();
     await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays at 320px (round 180)", async ({ browser }) => {
+  // Round 180: the round-157 online DM voice flow re-checked at
+  // 320px. Same resize pattern: desktop setup, then the owner
+  // resizes to 320px and opens the drawer via "Room info" first.
+  // The dialog card, mic, and play button must all fit in 320px.
+  test.setTimeout(180_000);
+  const { ownerContext, memberContext, owner, member } = await setupDM(browser);
+  try {
+    await owner.setViewportSize({ width: 320, height: 568 });
+    // The drawer starts open at desktop width and the resize handler
+    // closes it on the downward crossing — wait for that close to
+    // settle before the visibility check below, or the check can see
+    // the still-open drawer, skip the Room info click, and the
+    // drawer then closes underneath it (gate flakes, rounds
+    // 130/157/180).
+    await expect(owner.locator(".context")).toHaveCount(0, { timeout: 15000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(320);
+    expect(box!.x + box!.width, "dialog card right edge").toBeLessThanOrEqual(320);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    const micBox = await mic.boundingBox();
+    expect(micBox, "mic button box").toBeTruthy();
+    expect(micBox!.x + micBox!.width, "mic right edge").toBeLessThanOrEqual(320);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    const playBtn = ownerDialog.getByRole("button", { name: "Play voice note" });
+    await expect(playBtn).toBeVisible();
+    const playBox = await playBtn.boundingBox();
+    expect(playBox, "play button box").toBeTruthy();
+    expect(playBox!.x + playBox!.width, "play button right edge").toBeLessThanOrEqual(320);
+    await playBtn.click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on iPhone 14 (round 219)", async ({ browser }) => {
+  // Round 219: the round-4 online DM voice flow on the iPhone 14
+  // device profile (390x844, touch + mobile UA + DSF 3) — the first
+  // use of the iPhone 14 profile in the suite. The 390px resize
+  // pattern was covered in round 157, 320px in round 180. Setup
+  // happens at desktop with known emails, then the owner logs in
+  // on the iPhone 14 context (registration asserts the welcome
+  // hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r219-member-${unique}@example.com`;
+  const ownerEmail = `r219-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member 14", memberEmail);
+  await register(setupOwner, "DM Voice Owner 14", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room 14");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room 14")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 158 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room 14")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(390);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on Pixel 6a (round 222)", async ({ browser }) => {
+  // Round 222: the round-4 online DM voice flow on the Pixel 6a
+  // device profile (412x892, touch + mobile UA + DSF 2.625) — the
+  // iPhone 14 variant was round 219. Setup happens at desktop with
+  // known emails, then the owner logs in on the Pixel 6a context
+  // (registration asserts the welcome hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r222-member-${unique}@example.com`;
+  const ownerEmail = `r222-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member 6a", memberEmail);
+  await register(setupOwner, "DM Voice Owner 6a", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room 6a");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room 6a")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6a"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 219 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room 6a")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(412);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on Galaxy S24 (round 223)", async ({ browser }) => {
+  // Round 223: the round-4 online DM voice flow on the Galaxy S24
+  // device profile (360x780, touch + mobile UA + DSF 3) — the
+  // iPhone 14 variant was round 219, Pixel 6a round 222. Setup
+  // happens at desktop with known emails, then the owner logs in
+  // on the Galaxy S24 context (registration asserts the welcome
+  // hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r223-member-${unique}@example.com`;
+  const ownerEmail = `r223-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member S24", memberEmail);
+  await register(setupOwner, "DM Voice Owner S24", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room S24");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room S24")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 219 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room S24")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(360);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on iPhone SE (round 224)", async ({ browser }) => {
+  // Round 224: the round-4 online DM voice flow on the iPhone SE
+  // device profile (375x667, touch + mobile UA + DSF 2) — the last
+  // DM-voice profile gap (iPhone 14 round 219, Pixel 6a round 222,
+  // Galaxy S24 round 223). Setup happens at desktop with known
+  // emails, then the owner logs in on the iPhone SE context
+  // (registration asserts the welcome hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r224-member-${unique}@example.com`;
+  const ownerEmail = `r224-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member SE", memberEmail);
+  await register(setupOwner, "DM Voice Owner SE", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room SE");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room SE")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 219 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room SE")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(375);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on Pixel 6 (round 225)", async ({ browser }) => {
+  // Round 225: the round-4 online DM voice flow on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625) — the
+  // last cell of the DM-voice x profile matrix (iPhone 15 round
+  // 157, iPhone 14 round 219, Pixel 6a round 222, Galaxy S24 round
+  // 223, iPhone SE round 224). Setup happens at desktop with known
+  // emails, then the owner logs in on the Pixel 6 context
+  // (registration asserts the welcome hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r225-member-${unique}@example.com`;
+  const ownerEmail = `r225-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P6", memberEmail);
+  await register(setupOwner, "DM Voice Owner P6", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P6");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P6")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 219 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room P6")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(412);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an online DM voice note records and plays on iPhone 15 (round 255)", async ({ browser }) => {
+  // Round 255: the round-4 online DM voice flow on the iPhone 15
+  // device profile (390x844, touch + mobile UA + DSF 3). Round 157
+  // covered 390px only as a bare setViewportSize resize — no touch,
+  // no mobile UA, no device pixel ratio — so the true iPhone 15 cell
+  // of the DM-voice x profile matrix was still open. Setup happens
+  // at desktop with known emails, then the owner logs in on the
+  // iPhone 15 context (registration asserts the welcome hero,
+  // hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r255-member-${unique}@example.com`;
+  const ownerEmail = `r255-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P15", memberEmail);
+  await register(setupOwner, "DM Voice Owner P15", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P15");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P15")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 15"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    // At phone widths login lands directly in the (only) room's
+    // thread view — the sidebar list is hidden while a room is open
+    // (round 219 lesson) — so assert the room header, not the aside.
+    await expect(owner.locator("header").getByText("DM Voice Room P15")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const box = await card.boundingBox();
+    expect(box, "dialog card box").toBeTruthy();
+    expect(box!.width, "dialog card width").toBeLessThanOrEqual(390);
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible();
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(ownerDialog.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await ownerDialog.getByRole("button", { name: "Play voice note" }).click();
+    const audio = ownerDialog.locator("audio");
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    // The other side sees the same voice note.
+    await waitForDMVoiceSent(owner);
+    await member.getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on iPhone 15 (round 257)", async ({ browser }) => {
+  // Round 257: the round-4 offline DM voice flow on the iPhone 15
+  // device profile (390x844, touch + mobile UA + DSF 3). Rounds
+  // 126/130 covered it only as bare setViewportSize resizes (320px /
+  // 390px) — no touch, no mobile UA — so the true iPhone 15 cell
+  // was still open. Setup happens at desktop with known emails,
+  // then the owner logs in on the iPhone 15 context (registration
+  // asserts the welcome hero, hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r257-member-${unique}@example.com`;
+  const ownerEmail = `r257-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P15", memberEmail);
+  await register(setupOwner, "DM Voice Owner P15", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P15");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P15")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 15"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room P15")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); wait for the thread before going offline,
+    // or the offline cut can strand thread creation and the mic
+    // stays disabled forever (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on Pixel 6a (round 264)", async ({ browser }) => {
+  // Round 264: the round-4 offline DM voice flow on the Pixel 6a
+  // device profile (412x892, touch + mobile UA + DSF 2.625),
+  // following the round 257 iPhone 15 template. Setup happens at
+  // desktop with known emails, then the owner logs in on the
+  // Pixel 6a context (registration asserts the welcome hero,
+  // hidden at <=850px).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r264-member-${unique}@example.com`;
+  const ownerEmail = `r264-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P6a", memberEmail);
+  await register(setupOwner, "DM Voice Owner P6a", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P6a");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P6a")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6a"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room P6a")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); wait for the thread before going offline,
+    // or the offline cut can strand thread creation and the mic
+    // stays disabled forever (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on iPhone SE (round 270)", async ({ browser }) => {
+  // Round 270: the round-4 offline DM voice flow on the iPhone SE
+  // device profile (375x667, touch + mobile UA + DSF 2), following
+  // the round 257 iPhone 15 / round 264 Pixel 6a template. Setup
+  // happens at desktop with known emails, then the owner logs in on
+  // the iPhone SE context (registration asserts the welcome hero,
+  // hidden at <=850px). Offline DM voice coverage so far: desktop,
+  // 320px / 390px bare viewports (rounds 126/130), iPhone 15
+  // (round 257) and Pixel 6a (round 264).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r270-member-${unique}@example.com`;
+  const ownerEmail = `r270-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member SE", memberEmail);
+  await register(setupOwner, "DM Voice Owner SE", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room SE");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room SE")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room SE")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    // The mic is disabled until the DM thread exists (page.tsx:
+    // disabled={!thread}); wait for the thread before going offline,
+    // or the offline cut can strand thread creation and the mic
+    // stays disabled forever (round 270 gate flake, round 126).
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on Pixel 6 (round 275)", async ({ browser }) => {
+  // Round 275: the round-4 offline DM voice flow on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625),
+  // following the round 257 iPhone 15 / round 270 iPhone SE
+  // template. Setup happens at desktop with known emails, then
+  // the owner logs in on the Pixel 6 context (registration
+  // asserts the welcome hero, hidden at <=850px). Offline DM
+  // voice coverage so far: desktop, 320px / 390px bare viewports
+  // (rounds 126/130), iPhone 15 (round 257), Pixel 6a
+  // (round 264) and iPhone SE (round 270); only iPhone 14 and
+  // Galaxy S24 remain after this. The mic-enabled wait before
+  // going offline is the round 270 hardening (the mic is
+  // disabled until the DM thread exists).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r275-member-${unique}@example.com`;
+  const ownerEmail = `r275-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P6", memberEmail);
+  await register(setupOwner, "DM Voice Owner P6", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P6");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P6")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room P6")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on iPhone 14 (round 276)", async ({ browser }) => {
+  // Round 276: the round-4 offline DM voice flow on the iPhone 14
+  // device profile (390x844, touch + mobile UA + DSF 3), following
+  // the round 257 iPhone 15 / round 275 Pixel 6 template. Setup
+  // happens at desktop with known emails, then the owner logs in
+  // on the iPhone 14 context (registration asserts the welcome
+  // hero, hidden at <=850px). Offline DM voice coverage so far:
+  // desktop, 320px / 390px bare viewports (rounds 126/130),
+  // iPhone 15 (round 257), iPhone SE (round 270), Pixel 6
+  // (round 275) and Pixel 6a (round 264); only Galaxy S24
+  // remains after this. The mic-enabled wait before going
+  // offline is the round 270 hardening (the mic is disabled
+  // until the DM thread exists).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r276-member-${unique}@example.com`;
+  const ownerEmail = `r276-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member P14", memberEmail);
+  await register(setupOwner, "DM Voice Owner P14", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room P14");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room P14")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room P14")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("an offline DM voice take is queued and sent on reconnect on Galaxy S24 (round 277)", async ({ browser }) => {
+  // Round 277: the round-4 offline DM voice flow on the Galaxy S24
+  // device profile (360x780, touch + mobile UA + DSF 3) — the
+  // narrowest true device profile — following the round 257
+  // iPhone 15 / round 276 iPhone 14 template. Setup happens at
+  // desktop with known emails, then the owner logs in on the
+  // Galaxy S24 context (registration asserts the welcome hero,
+  // hidden at <=850px). This is the last open cell for offline DM
+  // voice: desktop, 320px / 390px bare viewports (rounds 126/130),
+  // iPhone 15 (round 257), iPhone 14 (round 276), iPhone SE
+  // (round 270), Pixel 6 (round 275) and Pixel 6a (round 264)
+  // are all covered. The mic-enabled wait before going offline
+  // is the round 270 hardening (the mic is disabled until the DM
+  // thread exists).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r277-member-${unique}@example.com`;
+  const ownerEmail = `r277-owner-${unique}@example.com`;
+  const setupOwnerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const setupOwner = await setupOwnerContext.newPage();
+  const member = await memberContext.newPage();
+  await register(member, "DM Voice Member S24", memberEmail);
+  await register(setupOwner, "DM Voice Owner S24", ownerEmail);
+  await createRoom(setupOwner, "DM Voice Room S24");
+  await setupOwner.getByRole("button", { name: "Invite people" }).click();
+  await setupOwner.getByPlaceholder("Their email").fill(memberEmail);
+  await setupOwner.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteUrl = await setupOwner.locator("text=/\\?invite=/").first().textContent();
+  expect(inviteUrl).toBeTruthy();
+  await setupOwner.getByRole("button", { name: "×" }).click();
+  await member.goto(inviteUrl!);
+  await expect(member.locator("header").getByText("DM Voice Room S24")).toBeVisible();
+  await setupOwnerContext.close();
+  const ownerContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const owner = await ownerContext.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByPlaceholder("Email").fill(ownerEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room S24")).toBeVisible({ timeout: 60000 });
+    const drawerVisible = await owner.locator(".context").isVisible().catch(() => false);
+    if (!drawerVisible) {
+      await owner.getByRole("button", { name: "Room info" }).click();
+    }
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const mic = ownerDialog.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await ownerContext.setOffline(true);
+    await mic.click();
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].voice?.dataUrl).toMatch(/^data:audio/);
+    await ownerContext.setOffline(false);
+    await expect(ownerDialog.getByText("🎙️ Voice message")).toBeVisible({ timeout: 30000 });
+    await expect(ownerDialog.getByRole("button", { name: "Play voice note" })).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();

@@ -176,3 +176,90 @@ test("the lightbox fits at 390px (round 54)", async ({ browser }) => {
     await ctx.close();
   }
 });
+
+test("the lightbox fits at 320px (round 161)", async ({ browser }) => {
+  // Round 161: the round-54 lightbox fit re-checked at 320px, where
+  // the 92vw cap binds to ~294px wide (-> ~220px tall for the
+  // 1200x900 test image) and the close button must stay in view.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox Narrower");
+    await page.getByPlaceholder("Email").fill(`r161-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox Narrower Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("narrower big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "narrower big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "narrower big photo", 180);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the lightbox fits on Galaxy S24 (round 234)", async ({ browser }) => {
+  // Round 234: the round-54/161 lightbox fit re-checked on the Galaxy
+  // S24 device profile (360x780, touch + mobile UA + DSF 3) — the
+  // 92vw cap binds to ~331px wide (-> ~248px tall for the 1200x900
+  // test image) and the close button must stay in view.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox Galaxy");
+    await page.getByPlaceholder("Email").fill(`r234-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox Galaxy Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("galaxy big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "galaxy big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "galaxy big photo", 180);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
