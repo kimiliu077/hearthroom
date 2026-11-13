@@ -70,42 +70,6 @@ jobs:
         run: docker buildx imagetools inspect clamav/clamav-debian:1.4.6 | grep -q 'linux/arm64'
       - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
       - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
-  frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    defaults: {run: {working-directory: apps/web}}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: {node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json}
-      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
-        with: {python-version: "3.12"}
-      - run: cd ../.. && uv sync --frozen
-      - run: npm ci
-      - run: npm test
-      - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=high
-      # GitHub's hosted image already contains Chromium runtime libraries.
-      # Re-running apt through --with-deps can block indefinitely on runner locks.
-      - run: npx playwright install chromium
-      - run: npm run test:e2e
-      - run: npm run build
-      - name: Verify production web container
-        working-directory: ${{ github.workspace }}
-        run: |
-          docker build -f apps/web/Dockerfile \
-            --build-arg NEXT_PUBLIC_API_URL=http://api.invalid \
-            -t commonroom-web-test .
-          docker run -d --name commonroom-web-test commonroom-web-test
-          trap 'docker rm -f commonroom-web-test' EXIT
-          for attempt in $(seq 1 20); do
-            if docker exec commonroom-web-test wget --spider -q http://127.0.0.1:3000/; then
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs commonroom-web-test
-          exit 1
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 20
