@@ -6,6 +6,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # NOTE: frontend job temporarily removed 2026-11-13 to save Actions minutes; restore right after deploy.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
