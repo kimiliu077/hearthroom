@@ -187,3 +187,192 @@ test("stopping a Thinking run removes its card on Pixel 6a (round 239)", async (
     await ctx.close();
   }
 });
+
+test("stopping a Thinking run removes its card on Galaxy S24 (round 539)", async ({ browser }) => {
+  // Round 539: the round-166 Stop flow (iPhone 15) re-checked on
+  // the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). A real room + Ollama helper
+  // is used (the demo entry sits behind the welcome hero, hidden at
+  // phone widths). Same route-hold trick: the message POST is
+  // delayed 15s so the optimistic Thinking card stays up long enough
+  // to Stop it.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop S24 Tester");
+    await page.getByPlaceholder("Email").fill(`stop-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Stop S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Stop S24 Room")).toBeVisible();
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("StopHelper");
+    await page.getByPlaceholder("What should this helper help with?").fill("test helper");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "StopHelper" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@StopHelper hi");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a Thinking run removes its card on iPhone SE (round 540)", async ({ browser }) => {
+  // Round 540: the round-166 Stop flow (iPhone 15) and round 539
+  // (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). A real room + Ollama
+  // helper is used (the demo entry sits behind the welcome hero,
+  // hidden at phone widths). Same route-hold trick: the message
+  // POST is delayed 15s so the optimistic Thinking card stays up
+  // long enough to Stop it.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop SE Tester");
+    await page.getByPlaceholder("Email").fill(`stop-se-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Stop SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Stop SE Room")).toBeVisible();
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("StopHelper");
+    await page.getByPlaceholder("What should this helper help with?").fill("test helper");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "StopHelper" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@StopHelper hi");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a Thinking run removes its card on iPhone 14 (round 541)", async ({ browser }) => {
+  // Round 541: the round-166 Stop flow (iPhone 15), round 539
+  // (Galaxy S24) and round 540 (iPhone SE) re-checked on the iPhone
+  // 14 device profile (390x844, touch + mobile UA + DSF 3). A real
+  // room + Ollama helper is used (the demo entry sits behind the
+  // welcome hero, hidden at phone widths). Same route-hold trick:
+  // the message POST is delayed 15s so the optimistic Thinking card
+  // stays up long enough to Stop it.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop 14 Tester");
+    await page.getByPlaceholder("Email").fill(`stop-14-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Stop 14 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Stop 14 Room")).toBeVisible();
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("StopHelper");
+    await page.getByPlaceholder("What should this helper help with?").fill("test helper");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "StopHelper" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@StopHelper hi");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a Thinking run removes its card on Pixel 6 (round 542)", async ({ browser }) => {
+  // Round 542: the round-166 Stop flow (iPhone 15), round 539
+  // (Galaxy S24), round 540 (iPhone SE) and round 541 (iPhone 14)
+  // re-checked on the Pixel 6 device profile (412x915, touch +
+  // mobile UA + DSF 2.625). A real room + Ollama helper is used
+  // (the demo entry sits behind the welcome hero, hidden at phone
+  // widths). Same route-hold trick: the message POST is delayed 15s
+  // so the optimistic Thinking card stays up long enough to Stop it.
+  // This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop 6 Tester");
+    await page.getByPlaceholder("Email").fill(`stop-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Stop 6 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Stop 6 Room")).toBeVisible();
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("StopHelper");
+    await page.getByPlaceholder("What should this helper help with?").fill("test helper");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "StopHelper" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@StopHelper hi");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

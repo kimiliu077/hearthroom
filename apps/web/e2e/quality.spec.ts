@@ -460,6 +460,12 @@ test("the room menu clears its toggle at the 1207/1208px band edge (round 210)",
   // (the drawer starts open at ≥1208px). Both sides of the edge
   // must keep the menu off its ⋯ toggle, and the toggle must close
   // the menu.
+  // Round 424: round 289 removed the 1207px cap — the 132px band
+  // now applies at all widths ≥851px, so the menu top is 132 on
+  // both sides of the edge (the same update round 289 made to the
+  // notifications/highlights band-edge tests). The overlap
+  // assertion below is the real safety property; the top value
+  // pins the band rule.
   test.setTimeout(180_000);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -476,7 +482,7 @@ test("the room menu clears its toggle at the 1207/1208px band edge (round 210)",
     await page.getByPlaceholder("Room name").fill("Menu Edge Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu Edge Room")).toBeVisible();
-    for (const [width, expectedTop] of [[1207, 132], [1208, 80]] as const) {
+    for (const [width, expectedTop] of [[1207, 132], [1208, 132]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
       const toggle = page.getByRole("button", { name: "More room actions" });
@@ -761,5 +767,204 @@ test("read receipt changes only after the recipient opens the message on Pixel 6
   } finally {
     await senderContext.close();
     await recipientContext.close();
+  }
+});
+
+test("saved and pinned messages survive reload and appear in Highlights on Galaxy S24 (round 424)", async ({ browser }) => {
+  // Round 424: the round-171 saved+pinned flow (iPhone 15)
+  // re-checked on the Galaxy S24 device profile (360x780, touch
+  // + mobile UA + DSF 3 — the narrowest real device). Save one
+  // message and pin another via the article ⋯ menu, reload, open
+  // the Highlights panel — both must still be listed there.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Highlights S24 User");
+    await page.getByPlaceholder("Email").fill(`highlights-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Family S24 Highlights");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Family S24 Highlights")).toBeVisible();
+    const composer = page.getByPlaceholder(/Share a thought/);
+
+    await composer.fill("Save grandma's recipe");
+    await page.getByRole("button", { name: "Send" }).click();
+    const savedArticle = page.getByText("Save grandma's recipe", { exact: true }).locator("xpath=ancestor::article");
+    await savedArticle.hover();
+    await savedArticle.getByRole("button", { name: "More actions" }).click();
+    await savedArticle.getByRole("button", { name: "Save message" }).click();
+
+    await composer.fill("Pin the dinner address");
+    await page.getByRole("button", { name: "Send" }).click();
+    const pinnedArticle = page.getByText("Pin the dinner address", { exact: true }).locator("xpath=ancestor::article");
+    await pinnedArticle.hover();
+    await pinnedArticle.getByRole("button", { name: "More actions" }).click();
+    await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
+
+    await page.reload();
+    await expect(page.locator("header").getByText("Family S24 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const highlights = page.locator(".floating-panel");
+    await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
+    await expect(highlights.getByText("Pin the dinner address", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saved and pinned messages survive reload and appear in Highlights on iPhone SE (round 425)", async ({ browser }) => {
+  // Round 425: the round-171 saved+pinned flow (iPhone 15) and
+  // round 424 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). Save one
+  // message and pin another via the article ⋯ menu, reload, open
+  // the Highlights panel — both must still be listed there.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Highlights SE User");
+    await page.getByPlaceholder("Email").fill(`highlights-se-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Family SE Highlights");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Family SE Highlights")).toBeVisible();
+    const composer = page.getByPlaceholder(/Share a thought/);
+
+    await composer.fill("Save grandma's recipe");
+    await page.getByRole("button", { name: "Send" }).click();
+    const savedArticle = page.getByText("Save grandma's recipe", { exact: true }).locator("xpath=ancestor::article");
+    await savedArticle.hover();
+    await savedArticle.getByRole("button", { name: "More actions" }).click();
+    await savedArticle.getByRole("button", { name: "Save message" }).click();
+
+    await composer.fill("Pin the dinner address");
+    await page.getByRole("button", { name: "Send" }).click();
+    const pinnedArticle = page.getByText("Pin the dinner address", { exact: true }).locator("xpath=ancestor::article");
+    await pinnedArticle.hover();
+    await pinnedArticle.getByRole("button", { name: "More actions" }).click();
+    await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
+
+    await page.reload();
+    await expect(page.locator("header").getByText("Family SE Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const highlights = page.locator(".floating-panel");
+    await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
+    await expect(highlights.getByText("Pin the dinner address", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saved and pinned messages survive reload and appear in Highlights on Pixel 6a (round 426)", async ({ browser }) => {
+  // Round 426: the round-171 saved+pinned flow (iPhone 15),
+  // round 424 (Galaxy S24) and round 425 (iPhone SE) re-checked
+  // on the Pixel 6a device profile (412x892, touch + mobile UA +
+  // DSF 2.63). Save one message and pin another via the article
+  // ⋯ menu, reload, open the Highlights panel — both must still
+  // be listed there.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Highlights 6a User");
+    await page.getByPlaceholder("Email").fill(`highlights-6a-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Family 6a Highlights");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Family 6a Highlights")).toBeVisible();
+    const composer = page.getByPlaceholder(/Share a thought/);
+
+    await composer.fill("Save grandma's recipe");
+    await page.getByRole("button", { name: "Send" }).click();
+    const savedArticle = page.getByText("Save grandma's recipe", { exact: true }).locator("xpath=ancestor::article");
+    await savedArticle.hover();
+    await savedArticle.getByRole("button", { name: "More actions" }).click();
+    await savedArticle.getByRole("button", { name: "Save message" }).click();
+
+    await composer.fill("Pin the dinner address");
+    await page.getByRole("button", { name: "Send" }).click();
+    const pinnedArticle = page.getByText("Pin the dinner address", { exact: true }).locator("xpath=ancestor::article");
+    await pinnedArticle.hover();
+    await pinnedArticle.getByRole("button", { name: "More actions" }).click();
+    await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
+
+    await page.reload();
+    await expect(page.locator("header").getByText("Family 6a Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const highlights = page.locator(".floating-panel");
+    await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
+    await expect(highlights.getByText("Pin the dinner address", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saved and pinned messages survive reload and appear in Highlights on Pixel 6 (round 427)", async ({ browser }) => {
+  // Round 427: the round-171 saved+pinned flow (iPhone 15),
+  // round 424 (Galaxy S24), round 425 (iPhone SE) and round 426
+  // (Pixel 6a) re-checked on the Pixel 6 device profile
+  // (412x915, touch + mobile UA + DSF 2.625). Save one message
+  // and pin another via the article ⋯ menu, reload, open the
+  // Highlights panel — both must still be listed there. This
+  // completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Highlights 6 User");
+    await page.getByPlaceholder("Email").fill(`highlights-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Family 6 Highlights");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Family 6 Highlights")).toBeVisible();
+    const composer = page.getByPlaceholder(/Share a thought/);
+
+    await composer.fill("Save grandma's recipe");
+    await page.getByRole("button", { name: "Send" }).click();
+    const savedArticle = page.getByText("Save grandma's recipe", { exact: true }).locator("xpath=ancestor::article");
+    await savedArticle.hover();
+    await savedArticle.getByRole("button", { name: "More actions" }).click();
+    await savedArticle.getByRole("button", { name: "Save message" }).click();
+
+    await composer.fill("Pin the dinner address");
+    await page.getByRole("button", { name: "Send" }).click();
+    const pinnedArticle = page.getByText("Pin the dinner address", { exact: true }).locator("xpath=ancestor::article");
+    await pinnedArticle.hover();
+    await pinnedArticle.getByRole("button", { name: "More actions" }).click();
+    await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
+
+    await page.reload();
+    await expect(page.locator("header").getByText("Family 6 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const highlights = page.locator(".floating-panel");
+    await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
+    await expect(highlights.getByText("Pin the dinner address", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
   }
 });

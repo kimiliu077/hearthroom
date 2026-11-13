@@ -414,19 +414,32 @@ select:focus-visible {
    below 80px, so an open panel covered its own toggle: the bell could
    not be clicked to close it (only Escape worked). Drop the panels
    below the header at each width band where they would overlap it
-   (round 9 round 3). At ≥1208px the bell sits left of the panel, so
-   the 80px default stays. The ⋯ room menu has the same `fixed
-   right-4 top-20` and the same defect at phone widths (round 177:
-   at 390px the 136–163px header puts the ⋯ toggle under its own
-   menu, so tapping ⋯ again fired a menu item instead of closing) —
-   it rides the same bands. */
+   (round 9 round 3). The 851px band used to end at 1207px on the
+   assumption that at ≥1208px the bell sits left of the panel and the
+   80px default stays — wrong (round 289): near 1208px the header
+   itself wraps to two rows (its content is ~960px wide; the middle
+   column is 958px at 1208px with the drawer closed, 618px with it
+   open), so the bell sits at y 83–117, below the 80px panel top, and
+   only a ~6px horizontal gap kept the panel off it locally — CI's
+   wider fonts erase that gap (notifications:495 failed 2/2 in CI
+   while passing 4/4 locally; the Highlights panel overlapped the
+   bell by ~26px even locally). The wrap threshold is font-dependent
+   (the header unwraps between 1208 and 1220px locally, later with
+   wider fonts; with the drawer open it stays wrapped up to ~1550px),
+   so no upper band edge is safe: the 132px clearance now applies at
+   every width ≥851px. A two-row header bottoms out at ~118px, so
+   132px leaves ~14px of real, font-independent margin (row height is
+   set by the fixed 34px buttons, not by glyph widths). At wide
+   desktop the panel sits 56px below the single-row header — the same
+   look it already had at 1024px. The ⋯ room menu rides the same
+   bands (round 177). */
 @media (max-width: 480px) {
   .floating-panel, .room-more-menu { top: 232px !important; }
 }
 @media (min-width: 481px) and (max-width: 850px) {
   .floating-panel, .room-more-menu { top: 180px !important; }
 }
-@media (min-width: 851px) and (max-width: 1207px) {
+@media (min-width: 851px) {
   .floating-panel, .room-more-menu { top: 132px !important; }
 }
 .insight-card,

@@ -683,3 +683,252 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await ctx.close();
   }
 });
+
+test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh on iPhone SE (round 428)", async ({ browser }) => {
+  // Round 428: the round-170 empty-room flow (iPhone 15)
+  // re-checked on the iPhone SE device profile (375x667, touch +
+  // mobile UA + DSF 2). Whitespace-only input must not send
+  // (mic shows instead of Send); edit, reply, mobile search,
+  // delete and reload must all behave as on desktop.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    const email = "edge-se-" + Date.now() + "-" + Math.random().toString(36).slice(2) + "@example.com";
+    await page.getByPlaceholder("Display name").fill("Edge SE User");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Edge SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Edge SE Room")).toBeVisible();
+
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.fill("   ");
+    // Whitespace-only input shows the mic, not Send (mic/Send share
+    // one slot since the 2026-11-08 composer rework).
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.getByText("Start the conversation")).toBeVisible();
+
+    await composer.fill("Original edge message");
+    await page.getByRole("button", { name: "Send" }).click();
+    const message = page.locator("article").getByText("Original edge message", { exact: true });
+    await expect(message).toBeVisible({ timeout: 15000 });
+
+    const article = message.locator("xpath=ancestor::article");
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Edit" }).click();
+    await composer.fill("Edited edge message");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.getByText("Original edge message", { exact: true })).toHaveCount(0);
+
+    const edited = page.getByText("Edited edge message", { exact: true });
+    const editedArticle = edited.locator("xpath=ancestor::article");
+    await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "Reply" }).click();
+    await expect(page.getByText(/Replying to/)).toBeVisible();
+    await composer.fill("A threaded follow-up");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
+
+    await page.getByRole("button", { name: "Search messages" }).click();
+    const row = page.locator(".mobile-search-row");
+    await expect(row).toBeVisible();
+    const searchInput = row.locator("input");
+    await searchInput.fill("does-not-exist");
+    await expect(page.getByText("No matching messages")).toBeVisible();
+    await searchInput.fill("Edited edge message");
+    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await searchInput.fill("");
+    await row.getByRole("button", { name: "Close search" }).click();
+    await expect(row).toHaveCount(0);
+
+    const current = page.getByText("Edited edge message", { exact: true });
+    const currentArticle = current.locator("xpath=ancestor::article");
+    await currentArticle.hover();
+    page.once("dialog", (dialog) => dialog.accept());
+    await currentArticle.getByRole("button", { name: "More actions" }).click();
+    await currentArticle.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh on Galaxy S24 (round 429)", async ({ browser }) => {
+  // Round 429: the round-170 empty-room flow (iPhone 15) and
+  // round 428 (iPhone SE) re-checked on the Galaxy S24 device
+  // profile (360x780, touch + mobile UA + DSF 3 — the narrowest
+  // real device). Whitespace-only input must not send (mic shows
+  // instead of Send); edit, reply, mobile search, delete and
+  // reload must all behave as on desktop.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    const email = "edge-s24-" + Date.now() + "-" + Math.random().toString(36).slice(2) + "@example.com";
+    await page.getByPlaceholder("Display name").fill("Edge S24 User");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Edge S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Edge S24 Room")).toBeVisible();
+
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.fill("   ");
+    // Whitespace-only input shows the mic, not Send (mic/Send share
+    // one slot since the 2026-11-08 composer rework).
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.getByText("Start the conversation")).toBeVisible();
+
+    await composer.fill("Original edge message");
+    await page.getByRole("button", { name: "Send" }).click();
+    const message = page.locator("article").getByText("Original edge message", { exact: true });
+    await expect(message).toBeVisible({ timeout: 15000 });
+
+    const article = message.locator("xpath=ancestor::article");
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Edit" }).click();
+    await composer.fill("Edited edge message");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.getByText("Original edge message", { exact: true })).toHaveCount(0);
+
+    const edited = page.getByText("Edited edge message", { exact: true });
+    const editedArticle = edited.locator("xpath=ancestor::article");
+    await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "Reply" }).click();
+    await expect(page.getByText(/Replying to/)).toBeVisible();
+    await composer.fill("A threaded follow-up");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
+
+    await page.getByRole("button", { name: "Search messages" }).click();
+    const row = page.locator(".mobile-search-row");
+    await expect(row).toBeVisible();
+    const searchInput = row.locator("input");
+    await searchInput.fill("does-not-exist");
+    await expect(page.getByText("No matching messages")).toBeVisible();
+    await searchInput.fill("Edited edge message");
+    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await searchInput.fill("");
+    await row.getByRole("button", { name: "Close search" }).click();
+    await expect(row).toHaveCount(0);
+
+    const current = page.getByText("Edited edge message", { exact: true });
+    const currentArticle = current.locator("xpath=ancestor::article");
+    await currentArticle.hover();
+    page.once("dialog", (dialog) => dialog.accept());
+    await currentArticle.getByRole("button", { name: "More actions" }).click();
+    await currentArticle.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("empty rooms handle whitespace, editing, deleting, replies, search, and refresh on Pixel 6a (round 430)", async ({ browser }) => {
+  // Round 430: the round-170 empty-room flow (iPhone 15), round
+  // 428 (iPhone SE) and round 429 (Galaxy S24) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). Whitespace-only input must not send (mic shows
+  // instead of Send); edit, reply, mobile search, delete and
+  // reload must all behave as on desktop. This completes the
+  // matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    const email = "edge-6a-" + Date.now() + "-" + Math.random().toString(36).slice(2) + "@example.com";
+    await page.getByPlaceholder("Display name").fill("Edge 6a User");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Edge 6a Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Edge 6a Room")).toBeVisible();
+
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.fill("   ");
+    // Whitespace-only input shows the mic, not Send (mic/Send share
+    // one slot since the 2026-11-08 composer rework).
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.getByText("Start the conversation")).toBeVisible();
+
+    await composer.fill("Original edge message");
+    await page.getByRole("button", { name: "Send" }).click();
+    const message = page.locator("article").getByText("Original edge message", { exact: true });
+    await expect(message).toBeVisible({ timeout: 15000 });
+
+    const article = message.locator("xpath=ancestor::article");
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Edit" }).click();
+    await composer.fill("Edited edge message");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.getByText("Original edge message", { exact: true })).toHaveCount(0);
+
+    const edited = page.getByText("Edited edge message", { exact: true });
+    const editedArticle = edited.locator("xpath=ancestor::article");
+    await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "Reply" }).click();
+    await expect(page.getByText(/Replying to/)).toBeVisible();
+    await composer.fill("A threaded follow-up");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
+
+    await page.getByRole("button", { name: "Search messages" }).click();
+    const row = page.locator(".mobile-search-row");
+    await expect(row).toBeVisible();
+    const searchInput = row.locator("input");
+    await searchInput.fill("does-not-exist");
+    await expect(page.getByText("No matching messages")).toBeVisible();
+    await searchInput.fill("Edited edge message");
+    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await searchInput.fill("");
+    await row.getByRole("button", { name: "Close search" }).click();
+    await expect(row).toHaveCount(0);
+
+    const current = page.getByText("Edited edge message", { exact: true });
+    const currentArticle = current.locator("xpath=ancestor::article");
+    await currentArticle.hover();
+    page.once("dialog", (dialog) => dialog.accept());
+    await currentArticle.getByRole("button", { name: "More actions" }).click();
+    await currentArticle.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

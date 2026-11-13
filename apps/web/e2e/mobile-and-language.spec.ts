@@ -133,3 +133,165 @@ test("language can be switched on the auth form at 320px and survives registrati
     await ctx.close();
   }
 });
+
+test("language can be switched on the auth form on Galaxy S24 and survives registration (round 525)", async ({ browser }) => {
+  // Round 525: the round-93 language-switch flow (iPhone 15)
+  // re-checked on the Galaxy S24 device profile (360x780, touch +
+  // mobile UA + DSF 3 — the narrowest real device). The auth form's
+  // own language switch is used before registering, so the form
+  // itself must render in Chinese and the choice must stick after
+  // sign-up and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言 S24 用户");
+    await page.getByPlaceholder("邮箱").fill(`r525-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("language can be switched on the auth form on iPhone SE and survives registration (round 526)", async ({ browser }) => {
+  // Round 526: the round-93 language-switch flow (iPhone 15) and
+  // round 525 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). The auth form's
+  // own language switch is used before registering, so the form
+  // itself must render in Chinese and the choice must stick after
+  // sign-up and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言 SE 用户");
+    await page.getByPlaceholder("邮箱").fill(`r526-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("language can be switched on the auth form on Pixel 6a and survives registration (round 527)", async ({ browser }) => {
+  // Round 527: the round-93 language-switch flow (iPhone 15),
+  // round 525 (Galaxy S24) and round 526 (iPhone SE) re-checked on
+  // the Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The auth form's own language switch is used before
+  // registering, so the form itself must render in Chinese and the
+  // choice must stick after sign-up and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言 6a 用户");
+    await page.getByPlaceholder("邮箱").fill(`r527-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("language can be switched on the auth form on iPhone 14 and survives registration (round 528)", async ({ browser }) => {
+  // Round 528: the round-93 language-switch flow (iPhone 15),
+  // round 525 (Galaxy S24), round 526 (iPhone SE) and round 527
+  // (Pixel 6a) re-checked on the iPhone 14 device profile
+  // (390x844, touch + mobile UA + DSF 3). The auth form's own
+  // language switch is used before registering, so the form itself
+  // must render in Chinese and the choice must stick after sign-up
+  // and reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言 14 用户");
+    await page.getByPlaceholder("邮箱").fill(`r528-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("language can be switched on the auth form on Pixel 6 and survives registration (round 529)", async ({ browser }) => {
+  // Round 529: the round-93 language-switch flow (iPhone 15),
+  // round 525 (Galaxy S24), round 526 (iPhone SE), round 527
+  // (Pixel 6a) and round 528 (iPhone 14) re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // auth form's own language switch is used before registering, so
+  // the form itself must render in Chinese and the choice must
+  // stick after sign-up and reload. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    await expect(page.getByRole("button", { name: "登录" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Need an account? Register" })).toHaveCount(0);
+    await page.getByRole("button", { name: "还没有账号？注册" }).click();
+    await expect(page.getByRole("button", { name: "创建账号" })).toBeVisible({ timeout: 15000 });
+    // The auth placeholders are translated too (auth.name/email/
+    // password): in Chinese they read 昵称 / 邮箱 / 密码（至少 7 个字符）.
+    await page.getByPlaceholder("昵称").fill("语言 6 用户");
+    await page.getByPlaceholder("邮箱").fill(`r529-lang-${Date.now()}@example.com`);
+    await page.getByPlaceholder("密码（至少 7 个字符）").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "创建账号" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: /新建房间/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});

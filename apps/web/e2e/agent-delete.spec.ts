@@ -212,3 +212,211 @@ test("an agent can be deleted from the People panel on Pixel 6 (round 232)", asy
     await ctx.close();
   }
 });
+
+test("an agent can be deleted from the People panel on Galaxy S24 (round 466)", async ({ browser }) => {
+  // Round 466: the round-135 delete flow (iPhone 15) re-checked on
+  // the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). The drawer is only 331px
+  // wide; the two-step Delete / Confirm delete? buttons must stay
+  // reachable, and the delete must persist (server truth + reload).
+  // Phone-safe registration (round 46) and "Room info" to open
+  // the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete S24 Owner");
+    await page.getByPlaceholder("Email").fill(`r466-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent S24 Delete Room");
+    await addHelper(page, "DoomedS24Helper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "DoomedS24Helper");
+    // First click only arms the confirm; the agent is still there.
+    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+    await expect(panel.getByText("DoomedS24Helper")).toBeVisible();
+    const confirmBox = await panel.getByRole("button", { name: "Confirm delete?" }).boundingBox();
+    expect(confirmBox, "confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm delete button right edge").toBeLessThanOrEqual(360);
+    await panel.getByRole("button", { name: "Confirm delete?" }).click();
+    await expect(panel.getByText("DoomedS24Helper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("DoomedS24Helper");
+    // Reload: the agent stays gone (server truth, not a UI flicker).
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent S24 Delete Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("DoomedS24Helper")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an agent can be deleted from the People panel on iPhone SE (round 467)", async ({ browser }) => {
+  // Round 467: the round-135 delete flow (iPhone 15) and round 466
+  // (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The two-step Delete /
+  // Confirm delete? buttons must stay reachable, and the delete
+  // must persist (server truth + reload). Phone-safe registration
+  // (round 46) and "Room info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete SE Owner");
+    await page.getByPlaceholder("Email").fill(`r467-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent SE Delete Room");
+    await addHelper(page, "DoomedSEHelper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "DoomedSEHelper");
+    // First click only arms the confirm; the agent is still there.
+    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+    await expect(panel.getByText("DoomedSEHelper")).toBeVisible();
+    const confirmBox = await panel.getByRole("button", { name: "Confirm delete?" }).boundingBox();
+    expect(confirmBox, "confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm delete button right edge").toBeLessThanOrEqual(375);
+    await panel.getByRole("button", { name: "Confirm delete?" }).click();
+    await expect(panel.getByText("DoomedSEHelper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("DoomedSEHelper");
+    // Reload: the agent stays gone (server truth, not a UI flicker).
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent SE Delete Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("DoomedSEHelper")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an agent can be deleted from the People panel on Pixel 6a (round 468)", async ({ browser }) => {
+  // Round 468: the round-135 delete flow (iPhone 15), round 466
+  // (Galaxy S24) and round 467 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The two-step Delete / Confirm delete? buttons must
+  // stay reachable, and the delete must persist (server truth +
+  // reload). Phone-safe registration (round 46) and "Room info"
+  // to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 6a Owner");
+    await page.getByPlaceholder("Email").fill(`r468-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent 6a Delete Room");
+    await addHelper(page, "Doomed6aHelper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "Doomed6aHelper");
+    // First click only arms the confirm; the agent is still there.
+    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+    await expect(panel.getByText("Doomed6aHelper")).toBeVisible();
+    const confirmBox = await panel.getByRole("button", { name: "Confirm delete?" }).boundingBox();
+    expect(confirmBox, "confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm delete button right edge").toBeLessThanOrEqual(412);
+    await panel.getByRole("button", { name: "Confirm delete?" }).click();
+    await expect(panel.getByText("Doomed6aHelper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("Doomed6aHelper");
+    // Reload: the agent stays gone (server truth, not a UI flicker).
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent 6a Delete Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("Doomed6aHelper")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an agent can be deleted from the People panel on iPhone 14 (round 469)", async ({ browser }) => {
+  // Round 469: the round-135 delete flow (iPhone 15), round 466
+  // (Galaxy S24), round 467 (iPhone SE) and round 468 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The two-step Delete / Confirm delete?
+  // buttons must stay reachable, and the delete must persist
+  // (server truth + reload). Phone-safe registration (round 46)
+  // and "Room info" to open the drawer (round 83). This
+  // completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 14 Owner");
+    await page.getByPlaceholder("Email").fill(`r469-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Agent 14 Delete Room");
+    await addHelper(page, "Doomed14Helper");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page, "Doomed14Helper");
+    // First click only arms the confirm; the agent is still there.
+    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Confirm delete?" })).toBeVisible();
+    await expect(panel.getByText("Doomed14Helper")).toBeVisible();
+    const confirmBox = await panel.getByRole("button", { name: "Confirm delete?" }).boundingBox();
+    expect(confirmBox, "confirm delete button box").toBeTruthy();
+    expect(confirmBox!.x + confirmBox!.width, "confirm delete button right edge").toBeLessThanOrEqual(390);
+    await panel.getByRole("button", { name: "Confirm delete?" }).click();
+    await expect(panel.getByText("Doomed14Helper")).toHaveCount(0, { timeout: 15000 });
+    const agentNames = await page.evaluate(async () => {
+      const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
+      return (await res.json()).map((a: { name: string }) => a.name);
+    });
+    expect(agentNames).not.toContain("Doomed14Helper");
+    // Reload: the agent stays gone (server truth, not a UI flicker).
+    await page.reload();
+    await expect(page.locator("header").getByText("Agent 14 Delete Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("Doomed14Helper")).toHaveCount(0, { timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

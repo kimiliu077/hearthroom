@@ -229,3 +229,161 @@ test("terms and public legal pages are readable on Pixel 6a (round 248)", async 
     await ctx.close();
   }
 });
+
+test("terms and public legal pages are readable on Galaxy S24 (round 431)", async ({ browser }) => {
+  // Round 431: the round-176 legal-pages flow (iPhone 15)
+  // re-checked on the Galaxy S24 device profile (360x780, touch
+  // + mobile UA + DSF 3 — the narrowest real device). The
+  // register form must still block submission without the terms
+  // checkbox, the Privacy Policy link must open the policy (with
+  // the not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal S24");
+    await page.getByPlaceholder("Email").fill(`legal-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("terms and public legal pages are readable on iPhone SE (round 432)", async ({ browser }) => {
+  // Round 432: the round-176 legal-pages flow (iPhone 15) and
+  // round 431 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). The register
+  // form must still block submission without the terms checkbox,
+  // the Privacy Policy link must open the policy (with the
+  // not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal SE");
+    await page.getByPlaceholder("Email").fill(`legal-se-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("terms and public legal pages are readable on iPhone 14 (round 433)", async ({ browser }) => {
+  // Round 433: the round-176 legal-pages flow (iPhone 15), round
+  // 431 (Galaxy S24) and round 432 (iPhone SE) re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF
+  // 3). The register form must still block submission without the
+  // terms checkbox, the Privacy Policy link must open the policy
+  // (with the not-end-to-end-encrypted disclosure), and /terms
+  // and /data-deletion must render without horizontal overflow.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal 14");
+    await page.getByPlaceholder("Email").fill(`legal-14-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("terms and public legal pages are readable on Pixel 6 (round 434)", async ({ browser }) => {
+  // Round 434: the round-176 legal-pages flow (iPhone 15), round
+  // 431 (Galaxy S24), round 432 (iPhone SE) and round 433
+  // (iPhone 14) re-checked on the Pixel 6 device profile
+  // (412x915, touch + mobile UA + DSF 2.625). The register form
+  // must still block submission without the terms checkbox, the
+  // Privacy Policy link must open the policy (with the
+  // not-end-to-end-encrypted disclosure), and /terms and
+  // /data-deletion must render without horizontal overflow. This
+  // completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Legal 6");
+    await page.getByPlaceholder("Email").fill(`legal-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const viewport = page.viewportSize()!;
+    const noOverflow = async () => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(viewport.width);
+    };
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await noOverflow();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await noOverflow();
+    await page.goto("/data-deletion");
+    await expect(page.getByRole("heading", { name: "Data deletion" })).toBeVisible();
+    await noOverflow();
+  } finally {
+    await ctx.close();
+  }
+});

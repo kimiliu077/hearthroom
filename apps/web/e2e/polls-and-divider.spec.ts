@@ -304,3 +304,238 @@ test("a single unread message keeps its divider on re-entry on Pixel 6 (round 24
     await ctxB.close();
   }
 });
+
+test("poll creation and voting fits on Galaxy S24 (round 324)", async ({ browser }) => {
+  // Round 324: the round-58 poll flow (iPhone 15) and round 102
+  // (320px) re-checked on the Galaxy S24 device profile (360x780,
+  // touch + mobile UA + DSF 3 — the narrowest real device). The
+  // poll form and option buttons live in the drawer, which is a
+  // 331px overlay at 360px; the 60-char unbroken option label
+  // must wrap, not widen the card, and the vote must register and
+  // persist across a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Poll S24", `r324-poll-${Date.now()}@example.com`);
+    await createRoom(page, "Poll S24 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    const viewport = page.viewportSize()!;
+    const question = page.getByPlaceholder("What should we choose?");
+    await expect(question).toBeVisible();
+    const questionBox = await question.boundingBox();
+    expect(questionBox!.x + questionBox!.width, "question input right edge").toBeLessThanOrEqual(viewport.width);
+    await question.fill("Dinner this week?");
+    const longOption = "Z".repeat(60);
+    await page.getByPlaceholder(/One option per line/).fill(`Friday night\n${longOption}\nSunday noon`);
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Dinner this week?")).toBeVisible();
+    const longBtn = page.getByRole("button", { name: new RegExp(longOption.slice(0, 20)) });
+    const longBox = await longBtn.boundingBox();
+    expect(longBox, "long option button box").toBeTruthy();
+    expect(longBox!.x, "long option left").toBeGreaterThanOrEqual(0);
+    expect(longBox!.x + longBox!.width, "long option right edge").toBeLessThanOrEqual(viewport.width);
+    await longBtn.click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    // The drawer is closed after a reload, so the poll card is not in
+    // view until it is opened again.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll creation and voting fits on iPhone SE (round 325)", async ({ browser }) => {
+  // Round 325: the round-58 poll flow (iPhone 15), round 102
+  // (320px) and round 324 (Galaxy S24) re-checked on the iPhone SE
+  // device profile (375x667, touch + mobile UA + DSF 2). The poll
+  // form and option buttons live in the drawer; the 60-char
+  // unbroken option label must wrap, not widen the card, and the
+  // vote must register and persist across a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Poll SE", `r325-poll-${Date.now()}@example.com`);
+    await createRoom(page, "Poll SE Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    const viewport = page.viewportSize()!;
+    const question = page.getByPlaceholder("What should we choose?");
+    await expect(question).toBeVisible();
+    const questionBox = await question.boundingBox();
+    expect(questionBox!.x + questionBox!.width, "question input right edge").toBeLessThanOrEqual(viewport.width);
+    await question.fill("Dinner this week?");
+    const longOption = "Z".repeat(60);
+    await page.getByPlaceholder(/One option per line/).fill(`Friday night\n${longOption}\nSunday noon`);
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Dinner this week?")).toBeVisible();
+    const longBtn = page.getByRole("button", { name: new RegExp(longOption.slice(0, 20)) });
+    const longBox = await longBtn.boundingBox();
+    expect(longBox, "long option button box").toBeTruthy();
+    expect(longBox!.x, "long option left").toBeGreaterThanOrEqual(0);
+    expect(longBox!.x + longBox!.width, "long option right edge").toBeLessThanOrEqual(viewport.width);
+    await longBtn.click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    // The drawer is closed after a reload, so the poll card is not in
+    // view until it is opened again.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll creation and voting fits on Pixel 6a (round 326)", async ({ browser }) => {
+  // Round 326: the round-58 poll flow (iPhone 15), round 102
+  // (320px), round 324 (Galaxy S24) and round 325 (iPhone SE)
+  // re-checked on the Pixel 6a device profile (412x892, touch +
+  // mobile UA + DSF 2.63). The poll form and option buttons live
+  // in the drawer; the 60-char unbroken option label must wrap,
+  // not widen the card, and the vote must register and persist
+  // across a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Poll 6a", `r326-poll-${Date.now()}@example.com`);
+    await createRoom(page, "Poll 6a Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    const viewport = page.viewportSize()!;
+    const question = page.getByPlaceholder("What should we choose?");
+    await expect(question).toBeVisible();
+    const questionBox = await question.boundingBox();
+    expect(questionBox!.x + questionBox!.width, "question input right edge").toBeLessThanOrEqual(viewport.width);
+    await question.fill("Dinner this week?");
+    const longOption = "Z".repeat(60);
+    await page.getByPlaceholder(/One option per line/).fill(`Friday night\n${longOption}\nSunday noon`);
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Dinner this week?")).toBeVisible();
+    const longBtn = page.getByRole("button", { name: new RegExp(longOption.slice(0, 20)) });
+    const longBox = await longBtn.boundingBox();
+    expect(longBox, "long option button box").toBeTruthy();
+    expect(longBox!.x, "long option left").toBeGreaterThanOrEqual(0);
+    expect(longBox!.x + longBox!.width, "long option right edge").toBeLessThanOrEqual(viewport.width);
+    await longBtn.click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    // The drawer is closed after a reload, so the poll card is not in
+    // view until it is opened again.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll creation and voting fits on iPhone 14 (round 327)", async ({ browser }) => {
+  // Round 327: the round-58 poll flow (iPhone 15), round 102
+  // (320px), round 324 (Galaxy S24), round 325 (iPhone SE) and
+  // round 326 (Pixel 6a) re-checked on the iPhone 14 device
+  // profile (390x844, touch + mobile UA + DSF 3). The poll form
+  // and option buttons live in the drawer; the 60-char unbroken
+  // option label must wrap, not widen the card, and the vote must
+  // register and persist across a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Poll 14", `r327-poll-${Date.now()}@example.com`);
+    await createRoom(page, "Poll 14 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    const viewport = page.viewportSize()!;
+    const question = page.getByPlaceholder("What should we choose?");
+    await expect(question).toBeVisible();
+    const questionBox = await question.boundingBox();
+    expect(questionBox!.x + questionBox!.width, "question input right edge").toBeLessThanOrEqual(viewport.width);
+    await question.fill("Dinner this week?");
+    const longOption = "Z".repeat(60);
+    await page.getByPlaceholder(/One option per line/).fill(`Friday night\n${longOption}\nSunday noon`);
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Dinner this week?")).toBeVisible();
+    const longBtn = page.getByRole("button", { name: new RegExp(longOption.slice(0, 20)) });
+    const longBox = await longBtn.boundingBox();
+    expect(longBox, "long option button box").toBeTruthy();
+    expect(longBox!.x, "long option left").toBeGreaterThanOrEqual(0);
+    expect(longBox!.x + longBox!.width, "long option right edge").toBeLessThanOrEqual(viewport.width);
+    await longBtn.click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    // The drawer is closed after a reload, so the poll card is not in
+    // view until it is opened again.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll creation and voting fits on Pixel 6 (round 328)", async ({ browser }) => {
+  // Round 328: the round-58 poll flow (iPhone 15), round 102
+  // (320px), round 324 (Galaxy S24), round 325 (iPhone SE), round
+  // 326 (Pixel 6a) and round 327 (iPhone 14) re-checked on the
+  // Pixel 6 device profile (412x915, touch + mobile UA + DSF
+  // 2.625). The poll form and option buttons live in the drawer;
+  // the 60-char unbroken option label must wrap, not widen the
+  // card, and the vote must register and persist across a reload.
+  // This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Poll 6", `r328-poll-${Date.now()}@example.com`);
+    await createRoom(page, "Poll 6 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    const viewport = page.viewportSize()!;
+    const question = page.getByPlaceholder("What should we choose?");
+    await expect(question).toBeVisible();
+    const questionBox = await question.boundingBox();
+    expect(questionBox!.x + questionBox!.width, "question input right edge").toBeLessThanOrEqual(viewport.width);
+    await question.fill("Dinner this week?");
+    const longOption = "Z".repeat(60);
+    await page.getByPlaceholder(/One option per line/).fill(`Friday night\n${longOption}\nSunday noon`);
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Dinner this week?")).toBeVisible();
+    const longBtn = page.getByRole("button", { name: new RegExp(longOption.slice(0, 20)) });
+    const longBox = await longBtn.boundingBox();
+    expect(longBox, "long option button box").toBeTruthy();
+    expect(longBox!.x, "long option left").toBeGreaterThanOrEqual(0);
+    expect(longBox!.x + longBox!.width, "long option right edge").toBeLessThanOrEqual(viewport.width);
+    await longBtn.click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+    await page.reload();
+    // The drawer is closed after a reload, so the poll card is not in
+    // view until it is opened again.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Vote" }).click();
+    await expect(page.getByText("1 voted")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
