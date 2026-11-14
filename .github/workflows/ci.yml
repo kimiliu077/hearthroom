@@ -7,36 +7,37 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, X64]
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17.11-alpine3.24
-        env:
-          POSTGRES_DB: commonroom_test
-          POSTGRES_USER: commonroom
-          POSTGRES_PASSWORD: commonroom
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U commonroom -d commonroom_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Start Postgres for tests
+        run: |
+          docker rm -f ci-postgres 2>/dev/null || true
+          docker run -d --name ci-postgres \
+            -e POSTGRES_DB=commonroom_test \
+            -e POSTGRES_USER=commonroom \
+            -e POSTGRES_PASSWORD=commonroom \
+            -p 55432:5432 postgres:17.11-alpine3.24
+          for i in $(seq 1 30); do
+            if pg_isready -h localhost -p 55432 -U commonroom -d commonroom_test; then exit 0; fi
+            sleep 2
+          done
+          echo "Postgres did not become ready" >&2
+          docker logs ci-postgres
+          exit 1
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with: {python-version: "3.12"}
       - run: uv sync --frozen
       - run: bash -n scripts/*.sh
       - run: uv run pytest -q
         env:
-          DATABASE_URL: postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_test
+          DATABASE_URL: postgresql+psycopg://commonroom:commonroom@localhost:55432/commonroom_test
       - run: DATABASE_URL=sqlite:///./migration-test.db uv run alembic -c services/api/alembic.ini upgrade head
       - name: Create isolated PostgreSQL migration database
         env: {PGPASSWORD: commonroom}
-        run: psql -h localhost -U commonroom -d postgres -c 'CREATE DATABASE commonroom_migration'
-      - run: DATABASE_URL=postgresql+psycopg://commonroom:commonroom@localhost:5432/commonroom_migration uv run alembic -c services/api/alembic.ini upgrade head
+        run: psql -h localhost -p 55432 -U commonroom -d postgres -c 'CREATE DATABASE commonroom_migration'
+      - run: DATABASE_URL=postgresql+psycopg://commonroom:commonroom@localhost:55432/commonroom_migration uv run alembic -c services/api/alembic.ini upgrade head
       - name: Exercise backup encryption and signatures
         run: |
           backup_test="$(mktemp -d)"
@@ -47,10 +48,10 @@ jobs:
           printf 'synthetic backup\n' > "$backup_test/commonroom-20260101T000000Z.dump"
           printf 'synthetic uploads archive\n' > "$backup_test/uploads-20260101T000000Z.tar.gz"
           BACKUP_DIR="$backup_test" \
-          BACKUP_ENCRYPTION_KEY_FILE="$backup_test/encryption.key" \
-          BACKUP_SIGNING_KEY_FILE="$backup_test/signing.key" \
-          BACKUP_SIGNING_PUBLIC_KEY_FILE="$backup_test/signing.pub" \
-          scripts/encrypt-backups.sh
+            BACKUP_ENCRYPTION_KEY_FILE="$backup_test/encryption.key" \
+            BACKUP_SIGNING_KEY_FILE="$backup_test/signing.key" \
+            BACKUP_SIGNING_PUBLIC_KEY_FILE="$backup_test/signing.pub" \
+            scripts/encrypt-backups.sh
           test -f "$backup_test/commonroom-20260101T000000Z.dump.enc"
           test -f "$backup_test/commonroom-20260101T000000Z.dump.enc.sig"
           test ! -e "$backup_test/commonroom-20260101T000000Z.dump"
@@ -70,9 +71,12 @@ jobs:
         run: docker buildx imagetools inspect clamav/clamav-debian:1.4.6 | grep -q 'linux/arm64'
       - run: docker build -f services/api/Dockerfile -t commonroom-api-test .
       - run: docker run --rm --entrypoint python commonroom-api-test -c "import commonroom.main; import packages.groupstate"
+      - name: Stop test Postgres
+        if: always()
+        run: docker rm -f ci-postgres
   frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 180
     defaults: {run: {working-directory: apps/web}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -107,7 +111,7 @@ jobs:
           docker logs commonroom-web-test
           exit 1
   security:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, X64]
     timeout-minutes: 20
     permissions:
       contents: read
