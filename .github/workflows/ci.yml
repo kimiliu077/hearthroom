@@ -88,7 +88,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --registry=https://registry.npmjs.org --omit=dev --audit-level=high
       # GitHub's hosted image already contains Chromium runtime libraries.
       # Re-running apt through --with-deps can block indefinitely on runner locks.
       - run: npx playwright install chromium
@@ -120,9 +120,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}
-      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan for leaked secrets
+        run: |
+          command -v gitleaks >/dev/null || brew install gitleaks
+          gitleaks detect --verbose --redact
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
