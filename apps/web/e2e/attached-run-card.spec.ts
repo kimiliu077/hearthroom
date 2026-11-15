@@ -79,10 +79,12 @@ test("run card attaches under its triggering message at 390px (round 147)", asyn
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Attach Narrow Room")).toBeVisible();
     await page.getByRole("button", { name: "Add helper" }).click();
+    // Same no-key cloud provider as the first test: it fails instantly
+    // in the adapter with no network call (see the comment above).
     await page.route("**/agents/new", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const data = route.request().postDataJSON();
-      await route.continue({ postData: JSON.stringify({ ...data, provider: "ollama", model: "qwen3:1.7b" }) });
+      await route.continue({ postData: JSON.stringify({ ...data, provider: "openai", model: "gpt-4o-mini" }) });
     });
     await page.getByPlaceholder("Name, e.g. Planner").fill("CloudyNarrow");
     await page.getByRole("button", { name: "Create and add" }).click();
