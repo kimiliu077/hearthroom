@@ -142,7 +142,9 @@ test("the display name can be changed from the sidebar at 320px (round 115)", as
     await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old Narrow Display")).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
+// Reload re-serves the page from the dev server and re-fetches /auth/me;
+    // on the loaded Mac runner that can take longer than 15s (CI #262).
+    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
