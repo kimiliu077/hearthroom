@@ -865,8 +865,15 @@ test("during a server outage the banner stays on the saved confirmation instead 
     // a `sh -c` wrapper whose own command line contains the pattern,
     // so a naive ps+grep returns the wrapper — killing it leaves the
     // API running and no banner ever appears (first T22 run).
-    const pid = execSync("ss -ltnp 2>/dev/null | grep ':8100' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2").toString().trim();
-    expect(pid).toMatch(/^\d+$/);
+        // `ss` is Linux-only; on macOS (the self-hosted runner) find the
+        // listener with lsof instead — it returns the pid holding the
+        // socket itself, so no `sh -c` wrapper confusion.
+        const pid = (
+                process.platform === "darwin"
+                  ? execSync("lsof -ti:8100 2>/dev/null | head -1")
+                  : execSync("ss -ltnp 2>/dev/null | grep ':8100' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2")
+              ).toString().trim();
+        expect(pid).toMatch(/^\d+$/);
     execSync(`kill ${pid}`);
     // The banner settles on the WS-interrupted state within a few
     // seconds; from then on the 2s poll must not flip it back to a
