@@ -394,7 +394,12 @@ test("the Highlights panel clears its toggle at the 1207/1208px band edge (round
   // to its base top 80px — and 1208px is also the drawer threshold
   // (the drawer starts open at ≥1208px). Both sides must keep the
   // panel off the Highlights toggle, and the toggle must close the
-  // panel.
+    // panel.
+    // Round 289: the 1207px cap was removed — the 132px band now
+    // applies at all widths ≥851px, so the panel top is 132 on both
+    // sides of the edge (the header wraps to two rows near 1208px and
+    // the 80px top would overlap the toggle). The overlap assertion
+    // below is the real safety property; the top value pins the band rule.
   test.setTimeout(180_000);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -411,7 +416,7 @@ test("the Highlights panel clears its toggle at the 1207/1208px band edge (round
     await page.getByPlaceholder("Room name").fill("Highlights Edge 1207 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Highlights Edge 1207 Room")).toBeVisible();
-    for (const [width, expectedTop] of [[1207, 132], [1208, 80]] as const) {
+    for (const [width, expectedTop] of [[1207, 132], [1208, 132]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
       const toggle = page.getByRole("button", { name: "Highlights", exact: true });
