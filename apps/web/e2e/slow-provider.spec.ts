@@ -1,7 +1,7 @@
 import http from "node:http";
 import { devices, expect, test, type Page } from "@playwright/test";
 
-// A stub Ollama on 127.0.0.1:11434 (the API's default OLLAMA_BASE_URL),
+// A stub Ollama on 127.0.0.1:11435 (the API's OLLAMA_BASE_URL in playwright.config.ts),
 // so a slow provider can be simulated with no config change and no real
 // Ollama — the same trick round 9 round 4 used for its 25s stub. The
 // stub answers POST /api/chat with NDJSON lines after a configurable
@@ -66,7 +66,7 @@ function createSlowStub() {
   });
   return {
     state,
-    start: () => new Promise<void>((resolve) => server.listen(11434, "127.0.0.1", resolve)),
+    start: () => new Promise<void>((resolve) => server.listen(11435, "127.0.0.1", resolve)),
     stop: async () => {
       timers.forEach((t) => clearTimeout(t));
       timers.clear();
