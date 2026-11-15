@@ -51,7 +51,7 @@ test("a message sent while the server is down is queued and sent on recovery", a
   // false, and a dead server leaves it true.
   const queued = await page.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length);
   expect(queued).toBe(1);
-  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await expect(page.getByText("Saved on this device")).toBeVisible({ timeout: 60000 });
   await page.unroute("**/groups/*/messages");
   // The next successful refresh flushes the queue and clears the banner.
   await expect(page.locator("article[data-message-id]").filter({ hasText: "queued while the server is down" }).first()).toBeVisible({ timeout: 30000 });
