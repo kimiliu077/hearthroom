@@ -20,14 +20,18 @@ test("run card attaches under its triggering message", async ({ page }) => {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "Add helper" }).click();
   // A Failed card is used because it persists (a Generating pill with a
-  // mock agent would vanish in milliseconds): an Ollama agent with no
-  // server listening fails fast (connection refused), and its Failed
-  // card (with Retry) stays up. Ollama also needs no API key, so the
-  // add-helper form submits without one.
+  // mock agent would vanish in milliseconds): an agent with a cloud
+  // provider and no key fails instantly inside the adapter (no network
+  // call), and its Failed card (with Retry) stays up. The form submits
+  // without a key because the route below rewrites the provider after
+  // the form's own validation. (An Ollama agent used to be used here,
+  // but on the Mac runner the run stayed "Thinking" for 59s: something
+  // accepts connections on 11435 without responding, so the
+  // connection-refused fast fail never happened.)
   await page.route("**/agents/new", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     const data = route.request().postDataJSON();
-    await route.continue({ postData: JSON.stringify({ ...data, provider: "ollama", model: "qwen3:1.7b" }) });
+    await route.continue({ postData: JSON.stringify({ ...data, provider: "openai", model: "gpt-4o-mini" }) });
   });
   await page.getByPlaceholder("Name, e.g. Planner").fill("Cloudy");
   await page.getByRole("button", { name: "Create and add" }).click();
