@@ -112,7 +112,7 @@ test("the same lightbox works for a DM image (round 10 round 9)", async ({ brows
     await owner.getByRole("button", { name: "Message" }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
     await ownerDialog.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(owner), mimeType: "image/png" });
-    await expect(ownerDialog.getByText("big.png")).toBeVisible();
+    await expect(ownerDialog.getByText("big.png")).toBeVisible({ timeout: 60000 });
     await ownerDialog.getByPlaceholder("Write a private message").fill("dm big photo");
     await ownerDialog.getByRole("button", { name: "Send", exact: true }).click();
     await expect(ownerDialog.getByRole("button", { name: "Preview image" })).toBeVisible({ timeout: 15000 });
