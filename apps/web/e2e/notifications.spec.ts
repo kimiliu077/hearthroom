@@ -498,6 +498,11 @@ test("the notifications panel clears its bell at the 1207/1208px band edge (roun
   // to its base top 80px — and 1208px is also the drawer threshold
   // (the drawer starts open at ≥1208px). Both sides must keep the
   // panel off the bell, and the bell must close the panel.
+    // Round 289: the 1207px cap was removed — the 132px band now
+    // applies at all widths ≥851px, so the panel top is 132 on both
+    // sides of the edge (the header wraps to two rows near 1208px and
+    // the 80px top would overlap the bell). The overlap assertion
+    // below is the real safety property; the top value pins the band rule.
   test.setTimeout(180_000);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -514,7 +519,7 @@ test("the notifications panel clears its bell at the 1207/1208px band edge (roun
     await page.getByPlaceholder("Room name").fill("Notif Edge 1207 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notif Edge 1207 Room")).toBeVisible();
-    for (const [width, expectedTop] of [[1207, 132], [1208, 80]] as const) {
+    for (const [width, expectedTop] of [[1207, 132], [1208, 132]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
       const bell = page.getByLabel("Notifications", { exact: true });
