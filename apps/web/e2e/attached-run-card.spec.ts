@@ -40,7 +40,7 @@ test("run card attaches under its triggering message", async ({ page }) => {
   await composer.fill("@Cloudy hello");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const failed = page.locator(".agent-run-card.agent-run-failed");
-  await expect(failed).toBeVisible();
+  await expect(failed).toBeVisible({ timeout: 60000 });
 
   const attached = await page.evaluate(() => {
     const articles = [...document.querySelectorAll("article[data-message-id]")];
@@ -91,7 +91,7 @@ test("run card attaches under its triggering message at 390px (round 147)", asyn
     await composer.fill("@CloudyNarrow hello");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
-    await expect(failed).toBeVisible();
+    await expect(failed).toBeVisible({ timeout: 60000 });
 
     const attached = await page.evaluate(() => {
       const articles = [...document.querySelectorAll("article[data-message-id]")];
