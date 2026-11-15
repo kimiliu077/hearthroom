@@ -111,6 +111,12 @@ test("the same lightbox works for a DM image (round 10 round 9)", async ({ brows
     await expect(member.locator("header").getByText("Lightbox DM Room")).toBeVisible({ timeout: 30000 });
     await owner.getByRole("button", { name: "Message" }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    // The DM thread is created asynchronously after the dialog opens,
+    // and the file input stays disabled until it exists: wait for the
+    // attach button to enable before choosing a file. Without this the
+    // file was chosen while the thread was still null and the upload
+    // was silently dropped (round 10 round 9, Mac runner).
+    await expect(ownerDialog.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 30000 });
     await ownerDialog.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(owner), mimeType: "image/png" });
     await expect(ownerDialog.getByText("big.png")).toBeVisible({ timeout: 60000 });
     await ownerDialog.getByPlaceholder("Write a private message").fill("dm big photo");
