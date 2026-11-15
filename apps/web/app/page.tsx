@@ -4024,7 +4024,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom }: any) {
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span>📎 {attachment.name}</span><button type="button" onClick={() => setAttachment(null)}>×</button></div>}
         <form onSubmit={send} className="mt-3 flex gap-2">
-          <input ref={filePicker} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAttachment(f).catch(fail); }} />
+          <input ref={filePicker} type="file" className="hidden" disabled={!thread} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAttachment(f).catch(fail); }} />
           <button type="button" disabled={!thread} onClick={() => filePicker.current?.click()} aria-label={language === "zh" ? "添加附件" : "Add attachment"}>📎</button>
           {recording ? (<><button type="button" onClick={() => stopVoice()} className="recording-active" title={language === "zh" ? "录音" : "Record voice"}>⏹️</button><button type="button" onClick={() => cancelVoice()} title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button></>) : (<button type="button" disabled={!thread} onClick={() => void startVoice()} title={language === "zh" ? "录音" : "Record voice"}>🎙️</button>)}
           <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder={language === "zh" ? "写一条私聊消息" : "Write a private message"} required />
