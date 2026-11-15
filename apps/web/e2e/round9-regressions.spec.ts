@@ -296,7 +296,7 @@ test("the 180s fallback clock starts when the POST lands, not at click", async (
       }, 25_000);
     } else { res.writeHead(404); res.end(); }
   });
-  await new Promise<void>((resolve) => stub.listen(11434, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => stub.listen(11435, "127.0.0.1", resolve));
   try {
     await register(page, "Clock Tester");
     await createRoom(page, "Clock Room");
