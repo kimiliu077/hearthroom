@@ -142,9 +142,14 @@ test("the display name can be changed from the sidebar at 320px (round 115)", as
     await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old Narrow Display")).toHaveCount(0);
     await page.reload();
-// Reload re-serves the page from the dev server and re-fetches /auth/me;
-    // on the loaded Mac runner that can take longer than 15s (CI #262).
-    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 60000 });
+    // Reload auto-selects the first room (loadGroups), which collapses
+    // the sidebar to 0x0 at 320px — the name button is only reachable
+    // from the room list, so go back first (CI #262/#263: waiting 60s
+    // here did not help; the button is hidden inside a room, not slow).
+    await expect(page.locator("header").getByText("Display Narrow Room")).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }

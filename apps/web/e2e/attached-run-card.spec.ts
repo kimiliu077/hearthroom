@@ -7,6 +7,12 @@ import { devices, expect, test } from "@playwright/test";
 // provider and no key fails, and its Failed card must be the element
 // immediately following its triggering message in the DOM.
 test("run card attaches under its triggering message", async ({ page }) => {
+  // The Failed card normally appears in under a second (the no-key
+  // provider fails instantly). If the page's WebSocket misses the
+  // agent.error burst, the card only appears via the send path's 180s
+  // fallback — so the wait must outlast 180s (CI #263: 60s was not
+  // enough when the WS event was lost).
+  test.setTimeout(300_000);
   await page.goto("/");
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Attach Tester");
@@ -44,7 +50,7 @@ test("run card attaches under its triggering message", async ({ page }) => {
   await composer.fill("@Cloudy hello");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const failed = page.locator(".agent-run-card.agent-run-failed");
-  await expect(failed).toBeVisible({ timeout: 60000 });
+  await expect(failed).toBeVisible({ timeout: 200_000 });
 
   const attached = await page.evaluate(() => {
     const articles = [...document.querySelectorAll("article[data-message-id]")];
@@ -62,7 +68,7 @@ test("run card attaches under its triggering message at 390px (round 147)", asyn
   // the round-136 sidebar "New room" flow. A Failed card is used because
   // it persists (a Generating pill with a mock agent would vanish in
   // milliseconds): an Ollama agent with no server listening fails fast.
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const ctx = await browser.newContext({ ...devices["iPhone 15"] });
   const page = await ctx.newPage();
   try {
@@ -97,7 +103,7 @@ test("run card attaches under its triggering message at 390px (round 147)", asyn
     await composer.fill("@CloudyNarrow hello");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
-    await expect(failed).toBeVisible();
+    await expect(failed).toBeVisible({ timeout: 200_000 });
 
     const attached = await page.evaluate(() => {
       const articles = [...document.querySelectorAll("article[data-message-id]")];

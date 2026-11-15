@@ -649,9 +649,16 @@ export default function Home() {
       // The server answered, so it is reachable again: flush anything
       // queued while it was down, and clear a stale network-failure
       // banner (a "Failed to fetch" that no longer applies). Any other
-      // error text is left alone.
+      // error text is left alone. The offline-saved confirmation stays
+      // while anything is still queued: a poll that started before the
+      // outage can land after the send queued a message and would
+      // otherwise clear the confirmation before it was ever seen
+      // (CI #263 round5:1349); it clears on the next refresh once the
+      // queue has actually flushed.
       void flushOffline().then((sent) => { if (sent) void refresh(); });
-      setError((cur) => (cur === "Failed to fetch" || cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH || cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH ? "" : cur));
+      let queuedOffline = false;
+      try { const p = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); queuedOffline = Array.isArray(p) && p.length > 0; } catch { queuedOffline = false; }
+      setError((cur) => (cur === "Failed to fetch" || cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH || ((cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH) && !queuedOffline) ? "" : cur));
     } catch (e) {
       if (navigator.onLine) failUnlessPriority(e);
     } finally {
