@@ -245,6 +245,9 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
   // intentionally ONE scrollable row (nowrap + overflow-x, PR #30
   // batch), so buttons past the right edge are reachable by swiping
   // the row — the oracle is scroll-reachability, not initial position.
+  // After the round-771 label shortening the row fits at 320px, so
+  // overflow itself is not asserted; the per-button loop below is the
+  // reachability oracle.
   test.setTimeout(180_000);
   const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
   const page = await ctx.newPage();
@@ -252,9 +255,8 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
     await register(page, "Narrow Tester", `r52-narrow-${Date.now()}@example.com`);
     await createRoom(page, "Narrow Room");
     const viewport = page.viewportSize()!;
-    const actionsRow = page.locator(".room-primary-actions");
-    const rowMetrics = await actionsRow.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
-    expect(rowMetrics.scrollWidth, "actions row scrollable").toBeGreaterThan(rowMetrics.clientWidth);
+    // (No overflow assertion: after the round-771 label shortening
+    // the row fits at 320px. The loop below is the oracle.)
     for (const name of ["Room info", "Invite people", "Search messages", "Highlights", "Notifications", "More room actions"]) {
       const btn = page.getByRole("button", { name, exact: true });
       await btn.scrollIntoViewIfNeeded();

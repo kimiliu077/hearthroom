@@ -4,6 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import quote
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, Response, UploadFile, File, Form, BackgroundTasks
+from starlette.websockets import WebSocketDisconnected
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.encoders import jsonable_encoder
@@ -1721,7 +1722,17 @@ async def ws(ws:WebSocket,gid:str):
             if value=="ping": await ws.send_json({"type":"pong"})
     except (WebSocketDisconnect,HTTPException,json.JSONDecodeError,asyncio.TimeoutError):
         hub.cleanup(gid,ws)
-        if ws.client_state.name!="DISCONNECTED": await ws.close()
+        # A dead network leaves the socket stuck at CLOSING (a close
+        # frame was already sent), so ws.close() raises
+        # WebSocketDisconnected — a RuntimeError, NOT a
+        # WebSocketDisconnect — instead of closing quietly. Swallow
+        # both, otherwise every offline disconnect logs an unhandled
+        # exception (round 766 probe).
+        if ws.client_state.name!="DISCONNECTED":
+            try:
+                await ws.close()
+            except (WebSocketDisconnect, WebSocketDisconnected):
+                pass
 
 @app.post("/memories",status_code=201)
 def add_memory(x:MemoryIn,u:User=Depends(current_user),db:Session=Depends(get_db)):

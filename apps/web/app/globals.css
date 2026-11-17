@@ -160,6 +160,50 @@ select:focus-visible {
 .room-primary-actions button {
   white-space: nowrap;
 }
+/* ≤480px the owner-only Invite button makes the actions row overflow
+   (482px of buttons in a 361px row at 393px): once the owner role
+   loads, the bell is pushed off-screen and the user cannot see or tap
+   it (round 771). Shorten the two text labels and tighten the padding
+   so the row fits. The short labels are visual only — each button
+   keeps its full accessible name via aria-label, so tests and screen
+   readers still see "Invite people" / "Room info". */
+.room-primary-actions .action-label-short { display: none; }
+@media (max-width: 480px) {
+  .room-primary-actions .action-label-full { display: none; }
+  .room-primary-actions .action-label-short { display: inline; }
+  .room-primary-actions { gap: 0.25rem; }
+  /* !important + the extra .room-header qualifier: the ≤850px block
+     below sets padding-inline with !important on .room-header button
+     (0,1,1), which otherwise wins over this rule on source order
+     alone (round 779 diag: buttons still measured 10.4px sides at
+     320px, so this tightening never applied). */
+  .room-header .room-primary-actions button { padding-left: 0.375rem !important; padding-right: 0.375rem !important; }
+  /* A little more room for the actions row: the header's side
+     padding is 1rem, which leaves the row exactly at its limit.
+     (More specific than the ≤850px .room-header rule so it wins.) */
+  .layout .room-header { padding-left: 0.75rem !important; padding-right: 0.75rem !important; padding-top: 0.4rem !important; padding-bottom: 0.4rem !important; row-gap: 0.25rem; }
+  /* Header compaction at ≤480px (round 780): the room header
+     measured 163px at 320px (29% of a 568px viewport). The fat rows
+     are the helper strip (44px: the Add helper button inherits the
+     ≤850px 44px button min-height) and the actions row (44px). Cap
+     both at the same 32px/36px touch targets the message action row
+     already uses, and tighten the header's vertical padding and row
+     gap. Expected saving ~29px (163 → ~134px). */
+  .room-header .agent-strip .agent-add,
+  .room-header .agent-strip .agent-chip { min-height: 2rem; }
+  .room-header .room-primary-actions button { min-height: 36px; }
+}
+/* ≤360px even the shortened row is too wide (320px probe, round 779:
+   361px of buttons in a 296px row; the bell ends 9px off-screen and
+   the room menu ~50px). The Highlights button is the widest (98px),
+   so it collapses to a star icon; it keeps its full accessible name
+   via aria-label, so tests and screen readers still see
+   "Highlights" / "重点". 393px keeps the full text label. */
+.room-primary-actions .hl-label-short { display: none; }
+@media (max-width: 360px) {
+  .room-primary-actions .hl-label-full { display: none; }
+  .room-primary-actions .hl-label-short { display: inline; }
+}
 /* Room list: long names truncate to one line instead of wrapping. */
 .room-list button {
   overflow: hidden;

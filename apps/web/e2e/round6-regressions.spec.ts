@@ -514,7 +514,7 @@ test("a private chat can send an image and shows it to both sides on Galaxy S24 
 test("a private chat can send an image and shows it to both sides on iPhone SE (round 449)", async ({ browser }: { browser: Browser }) => {
   // Round 449: the round-6 DM image flow (desktop) and round 448
   // (Galaxy S24) re-checked on the iPhone SE device profile
-  // (375x667, touch + mobile UA + DSF 2). The owner is on the
+  // (320x568, touch + mobile UA + DSF 2). The owner is on the
   // device profile, the member on desktop. The drawer starts
   // closed below 1208px; the Message button lives in its People
   // tab (round 49 pattern, "Message" exact-scoped to the drawer
@@ -986,7 +986,7 @@ test("Escape closes the add-helper dialog on Galaxy S24 (round 577)", async ({ b
 
 test("Escape closes the add-helper dialog on iPhone SE (round 578)", async ({ browser }: { browser: Browser }) => {
   // Round 578: the round-577 Escape-closes-add-helper flow (Galaxy
-  // S24) re-checked on the iPhone SE device profile (375x667, touch
+  // S24) re-checked on the iPhone SE device profile (320x568, touch
   // + mobile UA + DSF 2). A real room is used (the demo entry sits
   // behind the welcome hero, hidden at phone widths). Same phone
   // rules: the register landing signal is the sidebar's "New room"
@@ -1221,7 +1221,7 @@ test("Escape closes the private chat dialog on Galaxy S24 (round 583)", async ({
 test("Escape closes the private chat dialog on iPhone SE (round 584)", async ({ browser }: { browser: Browser }) => {
   // Round 584: the round-582 Escape-closes-DM-dialog flow (iPhone
   // 15) and round 583 (Galaxy S24) re-checked on the iPhone SE
-  // device profile (375x667, touch + mobile UA + DSF 2). The owner
+  // device profile (320x568, touch + mobile UA + DSF 2). The owner
   // is on the phone profile, the member on desktop. Same phone
   // rules: the owner's register landing signal is the sidebar's "New
   // room" button (the welcome hero is hidden at phone widths); the
@@ -1499,7 +1499,7 @@ test("the share link dialog states the 72 hour expiry on Galaxy S24 (round 589)"
 test("the share link dialog states the 72 hour expiry on iPhone SE (round 590)", async ({ browser }: { browser: Browser }) => {
   // Round 590: the round-588 share-link expiry flow (iPhone 15) and
   // round 589 (Galaxy S24) re-checked on the iPhone SE device
-  // profile (375x667, touch + mobile UA + DSF 2). A real room + a
+  // profile (320x568, touch + mobile UA + DSF 2). A real room + a
   // sent message is used (the demo entry sits behind the welcome
   // hero, hidden at phone widths). Same phone rules: the register
   // landing signal is the sidebar's "New room" button (the welcome
@@ -1715,7 +1715,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
 test("a wrong password on delete-account shows the error on the welcome page on iPhone SE (round 596)", async ({ browser }: { browser: Browser }) => {
   // Round 596: the round-594 delete-account wrong-password flow
   // (iPhone 15) and round 595 (Galaxy S24) re-checked on the iPhone
-  // SE device profile (375x667, touch + mobile UA + DSF 2). Fresh
+  // SE device profile (320x568, touch + mobile UA + DSF 2). Fresh
   // account, no rooms: the welcome page is showing. At phone widths
   // the welcome hero is hidden, so the landing / still-signed-in
   // signal is the sidebar's "New room" button — not "Make plans
@@ -1934,7 +1934,7 @@ test("registering through an invite link joins the room on Galaxy S24 (round 655
 test("registering through an invite link joins the room on iPhone SE (round 656)", async ({ browser }: { browser: Browser }) => {
   // Round 656: the round-6 desktop invite-link registration check
   // re-checked with the newcomer on the iPhone SE device profile
-  // (375x667, touch + mobile UA + DSF 2) and the owner on desktop.
+  // (320x568, touch + mobile UA + DSF 2) and the owner on desktop.
   // Same flow as round 654: owner creates a room and invites the
   // newcomer's email; newcomer opens the invite link on the phone,
   // registers (email prefilled and read-only), and the app
@@ -2154,7 +2154,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
 
 test("a revoked invite link says invalid instead of showing a false confirmation on iPhone SE (round 662)", async ({ browser }: { browser: Browser }) => {
   // Round 662: the round-6 desktop revoked-invite check re-checked
-  // with the visitor on the iPhone SE device profile (375x667,
+  // with the visitor on the iPhone SE device profile (320x568,
   // touch + mobile UA + DSF 2) and the owner on desktop. Same flow
   // as round 660: owner creates a room, invites an email, revokes
   // the invite, then the visitor opens the link on the phone — the
@@ -2389,7 +2389,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
 
 test("inviting a registered user sends a pending link to accept, and pending invites show expiry on iPhone SE (round 668)", async ({ browser }: { browser: Browser }) => {
   // Round 668: the round-6 desktop pending-invite check re-checked
-  // with the member on the iPhone SE device profile (375x667,
+  // with the member on the iPhone SE device profile (320x568,
   // touch + mobile UA + DSF 2) and the owner on desktop. Same flow
   // as round 666: member registers on the phone first, owner
   // creates a room and invites the member's email — the dialog must
@@ -2670,7 +2670,7 @@ test("a decision can be disagreed with, and objectors are shown on Galaxy S24 (r
 
 test("a decision can be disagreed with, and objectors are shown on iPhone SE (round 674)", async ({ browser }: { browser: Browser }) => {
   // Round 674: the round-6 desktop decision-disagree check
-  // re-checked on the iPhone SE device profile (375x667, touch +
+  // re-checked on the iPhone SE device profile (320x568, touch +
   // mobile UA + DSF 2). Same flow as round 672: register, create a
   // room, open the drawer via "Room info", open the Plans tab,
   // create a "Weekend trip" plan, disagree — the card must show
@@ -2870,6 +2870,1628 @@ test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on i
     await page.waitForTimeout(3000);
     await expect(status).toHaveValue("IN_PROGRESS");
     await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on Galaxy S24 (round 679)", async ({ browser }: { browser: Browser }) => {
+  // Round 679: the round-6 desktop action-status check re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3). Same flow as round 678: register, create a room,
+  // open the drawer via "Room info", open the Next tab, add a
+  // "Buy sandwiches" next step, then set its status dropdown to
+  // CANCELLED and to IN_PROGRESS — both values must stick after
+  // 3s with no .app-error.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tester");
+    await page.getByPlaceholder("Email").fill(`r679-action-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("Buy sandwiches");
+    await page.getByRole("button", { name: "Add next step" }).click();
+    await expect(page.getByText("Buy sandwiches")).toBeVisible();
+    const status = page.locator("select:has(option[value='CANCELLED'])");
+    await status.selectOption("CANCELLED");
+    await expect(status).toHaveValue("CANCELLED");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("CANCELLED");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+    await status.selectOption("IN_PROGRESS");
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on iPhone SE (round 680)", async ({ browser }: { browser: Browser }) => {
+  // Round 680: the round-6 desktop action-status check re-checked
+  // on the iPhone SE device profile (320x568, touch + mobile UA
+  // + DSF 2). Same flow as round 678: register, create a room,
+  // open the drawer via "Room info", open the Next tab, add a
+  // "Buy sandwiches" next step, then set its status dropdown to
+  // CANCELLED and to IN_PROGRESS — both values must stick after
+  // 3s with no .app-error.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tester");
+    await page.getByPlaceholder("Email").fill(`r680-action-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("Buy sandwiches");
+    await page.getByRole("button", { name: "Add next step" }).click();
+    await expect(page.getByText("Buy sandwiches")).toBeVisible();
+    const status = page.locator("select:has(option[value='CANCELLED'])");
+    await status.selectOption("CANCELLED");
+    await expect(status).toHaveValue("CANCELLED");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("CANCELLED");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+    await status.selectOption("IN_PROGRESS");
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on Pixel 6a (round 681)", async ({ browser }: { browser: Browser }) => {
+  // Round 681: the round-6 desktop action-status check re-checked
+  // on the Pixel 6a device profile (412x915, touch + mobile UA
+  // + DSF 2.625). Same flow as round 678: register, create a
+  // room, open the drawer via "Room info", open the Next tab, add
+  // a "Buy sandwiches" next step, then set its status dropdown to
+  // CANCELLED and to IN_PROGRESS — both values must stick after
+  // 3s with no .app-error.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tester");
+    await page.getByPlaceholder("Email").fill(`r681-action-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("Buy sandwiches");
+    await page.getByRole("button", { name: "Add next step" }).click();
+    await expect(page.getByText("Buy sandwiches")).toBeVisible();
+    const status = page.locator("select:has(option[value='CANCELLED'])");
+    await status.selectOption("CANCELLED");
+    await expect(status).toHaveValue("CANCELLED");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("CANCELLED");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+    await status.selectOption("IN_PROGRESS");
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on iPhone 14 (round 682)", async ({ browser }: { browser: Browser }) => {
+  // Round 682: the round-6 desktop action-status check re-checked
+  // on the iPhone 14 device profile (390x844, touch + mobile UA
+  // + DSF 3). Same flow as round 678: register, create a room,
+  // open the drawer via "Room info", open the Next tab, add a
+  // "Buy sandwiches" next step, then set its status dropdown to
+  // CANCELLED and to IN_PROGRESS — both values must stick after
+  // 3s with no .app-error.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tester");
+    await page.getByPlaceholder("Email").fill(`r682-action-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("Buy sandwiches");
+    await page.getByRole("button", { name: "Add next step" }).click();
+    await expect(page.getByText("Buy sandwiches")).toBeVisible();
+    const status = page.locator("select:has(option[value='CANCELLED'])");
+    await status.selectOption("CANCELLED");
+    await expect(status).toHaveValue("CANCELLED");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("CANCELLED");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+    await status.selectOption("IN_PROGRESS");
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("action items accept IN_PROGRESS and CANCELLED, not just OPEN and DONE on Pixel 6 (round 683)", async ({ browser }: { browser: Browser }) => {
+  // Round 683: the round-6 desktop action-status check re-checked
+  // on the Pixel 6 device profile (411x915, touch + mobile UA
+  // + DSF 2.625). Same flow as round 678: register, create a
+  // room, open the drawer via "Room info", open the Next tab, add
+  // a "Buy sandwiches" next step, then set its status dropdown to
+  // CANCELLED and to IN_PROGRESS — both values must stick after
+  // 3s with no .app-error.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tester");
+    await page.getByPlaceholder("Email").fill(`r683-action-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("Buy sandwiches");
+    await page.getByRole("button", { name: "Add next step" }).click();
+    await expect(page.getByText("Buy sandwiches")).toBeVisible();
+    const status = page.locator("select:has(option[value='CANCELLED'])");
+    await status.selectOption("CANCELLED");
+    await expect(status).toHaveValue("CANCELLED");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("CANCELLED");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+    await status.selectOption("IN_PROGRESS");
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await page.waitForTimeout(3000);
+    await expect(status).toHaveValue("IN_PROGRESS");
+    await expect(page.locator(".app-error")).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on iPhone 15 (round 684)", async ({ browser }: { browser: Browser }) => {
+  // Round 684: the round-6 desktop stop-while-sending check
+  // re-checked on the iPhone 15 device profile (393x852, touch +
+  // mobile UA + DSF 3). Same flow: register, open the demo room
+  // (the sidebar carries a "✦ Try a shared plan" mobile-demo
+  // button under "New room" — the welcome hero is hidden at
+  // phone widths), hold the message POST 15s, send "@Planner
+  // hello slow world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands (the fix
+  // re-issues the cancel), no run card comes back, and a
+  // follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r684-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on Galaxy S24 (round 685)", async ({ browser }: { browser: Browser }) => {
+  // Round 685: the round-6 desktop stop-while-sending check
+  // re-checked on the Galaxy S24 device profile (360x780, touch
+  // + mobile UA + DSF 3). Same flow as round 684: register, open
+  // the demo room via the sidebar "✦ Try a shared plan" button,
+  // hold the message POST 15s, send "@Planner hello slow
+  // world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands, no run card
+  // comes back, and a follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r685-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on iPhone SE (round 686)", async ({ browser }: { browser: Browser }) => {
+  // Round 686: the round-6 desktop stop-while-sending check
+  // re-checked on the iPhone SE device profile (320x568, touch +
+  // mobile UA + DSF 2). Same flow as round 684: register, open
+  // the demo room via the sidebar "✦ Try a shared plan" button,
+  // hold the message POST 15s, send "@Planner hello slow
+  // world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands, no run card
+  // comes back, and a follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r686-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on Pixel 6a (round 687)", async ({ browser }: { browser: Browser }) => {
+  // Round 687: the round-6 desktop stop-while-sending check
+  // re-checked on the Pixel 6a device profile (412x915, touch +
+  // mobile UA + DSF 2.625). Same flow as round 684: register,
+  // open the demo room via the sidebar "✦ Try a shared plan"
+  // button, hold the message POST 15s, send "@Planner hello slow
+  // world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands, no run card
+  // comes back, and a follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r687-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on iPhone 14 (round 688)", async ({ browser }: { browser: Browser }) => {
+  // Round 688: the round-6 desktop stop-while-sending check
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). Same flow as round 684: register, open
+  // the demo room via the sidebar "✦ Try a shared plan" button,
+  // hold the message POST 15s, send "@Planner hello slow
+  // world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands, no run card
+  // comes back, and a follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r688-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("stopping a run while its message is still sending cancels the reply on Pixel 6 (round 689)", async ({ browser }: { browser: Browser }) => {
+  // Round 689: the round-6 desktop stop-while-sending check
+  // re-checked on the Pixel 6 device profile (411x915, touch +
+  // mobile UA + DSF 2.625). Same flow as round 684: register,
+  // open the demo room via the sidebar "✦ Try a shared plan"
+  // button, hold the message POST 15s, send "@Planner hello slow
+  // world", Stop the Thinking card, expect ≥1 DELETE
+  // /generations, then ≥2 after the POST lands, no run card
+  // comes back, and a follow-up message still sends.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Stop While Sending Tester");
+    await page.getByPlaceholder("Email").fill(`r689-stop-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await new Promise((r) => setTimeout(r, 15000));
+      await route.continue();
+    });
+    const deletes: number[] = [];
+    await page.route("**/groups/*/generations/*", async (route) => {
+      if (route.request().method() === "DELETE") deletes.push(Date.now());
+      await route.continue();
+    });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.click();
+    await composer.fill("@Planner hello slow world");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Thinking")).toBeVisible();
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect(deletes.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => deletes.length, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(8000);
+    await expect(card).toHaveCount(0);
+    await page.unroute("**/groups/*/messages");
+    await sendMessage(page, "room still works after the stop");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on iPhone 15 (round 690)", async ({ browser }: { browser: Browser }) => {
+  // Round 690: the round-6 desktop past-events check re-checked
+  // on the iPhone 15 device profile (393x852, touch + mobile UA
+  // + DSF 3). Same flow: register, create a room, open the
+  // drawer via "Room info", open the Events tab, add a past
+  // event (yesterday) then a future event (+7 days) — the future
+  // event must sort above the past one and the past one must
+  // carry a "Past" tag. (The "Events" tab is a drawer tab; the
+  // drawer starts closed below 1208px, per the round-672
+  // lesson.)
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r690-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on Galaxy S24 (round 691)", async ({ browser }: { browser: Browser }) => {
+  // Round 691: the round-6 desktop past-events check re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3). Same flow as round 690: register, create a room,
+  // open the drawer via "Room info", open the Events tab, add a
+  // past event (yesterday) then a future event (+7 days) — the
+  // future event must sort above the past one and the past one
+  // must carry a "Past" tag.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r691-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on iPhone SE (round 692)", async ({ browser }: { browser: Browser }) => {
+  // Round 692: the round-6 desktop past-events check re-checked
+  // on the iPhone SE device profile (320x568, touch + mobile UA
+  // + DSF 2). Same flow as round 690: register, create a room,
+  // open the drawer via "Room info", open the Events tab, add a
+  // past event (yesterday) then a future event (+7 days) — the
+  // future event must sort above the past one and the past one
+  // must carry a "Past" tag.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r692-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on Pixel 6a (round 693)", async ({ browser }: { browser: Browser }) => {
+  // Round 693: the round-6 desktop past-events check re-checked
+  // on the Pixel 6a device profile (412x915, touch + mobile UA
+  // + DSF 2.625). Same flow as round 690: register, create a
+  // room, open the drawer via "Room info", open the Events tab,
+  // add a past event (yesterday) then a future event (+7 days) —
+  // the future event must sort above the past one and the past
+  // one must carry a "Past" tag.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r693-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on iPhone 14 (round 694)", async ({ browser }: { browser: Browser }) => {
+  // Round 694: the round-6 desktop past-events check re-checked
+  // on the iPhone 14 device profile (390x844, touch + mobile UA
+  // + DSF 3). Same flow as round 690: register, create a room,
+  // open the drawer via "Room info", open the Events tab, add a
+  // past event (yesterday) then a future event (+7 days) — the
+  // future event must sort above the past one and the past one
+  // must carry a "Past" tag.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r694-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("past events sort below upcoming ones and carry a Past tag on Pixel 6 (round 695)", async ({ browser }: { browser: Browser }) => {
+  // Round 695: the round-6 desktop past-events check re-checked
+  // on the Pixel 6 device profile (411x915, touch + mobile UA +
+  // DSF 2.625). Same flow as round 690: register, create a room,
+  // open the drawer via "Room info", open the Events tab, add a
+  // past event (yesterday) then a future event (+7 days) — the
+  // future event must sort above the past one and the past one
+  // must carry a "Past" tag.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Sorter");
+    await page.getByPlaceholder("Email").fill(`r695-event-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Sort Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    const drawer = page.locator(".context");
+    const past = new Date(Date.now() - 24 * 3600 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await drawer.getByPlaceholder("Event name").fill("R6 past event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(past));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 past event")).toBeVisible();
+    await drawer.getByPlaceholder("Event name").fill("R6 future event");
+    await drawer.locator('input[name="starts_at"]').fill(toLocalInput(future));
+    await drawer.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("R6 future event")).toBeVisible();
+    const futureBox = await drawer.getByText("R6 future event").boundingBox();
+    const pastBox = await drawer.getByText("R6 past event").boundingBox();
+    expect(futureBox!.y).toBeLessThan(pastBox!.y);
+    await expect(drawer.getByText("Past", { exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on iPhone 15 (round 696)", async ({ browser }: { browser: Browser }) => {
+  // Round 696: the round-6 desktop poll-limit check re-checked
+  // on the iPhone 15 device profile (393x852, touch + mobile UA
+  // + DSF 3). Same flow: register, create a room, open the
+  // drawer via "Room info", open the Vote tab, check the "2–10
+  // options" hint, fill 11 options, "Start a vote" — the backend
+  // 422s and the error must surface as exactly one .app-error
+  // with no poll card created. (The Vote tab is a drawer tab; the
+  // drawer starts closed below 1208px, per the round-672
+  // lesson.)
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r696-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on Galaxy S24 (round 697)", async ({ browser }: { browser: Browser }) => {
+  // Round 697: the round-6 desktop poll-limit check re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3). Same flow as round 696: register, create a room,
+  // open the drawer via "Room info", open the Vote tab, check
+  // the "2–10 options" hint, fill 11 options, "Start a vote" —
+  // the backend 422s and the error must surface as exactly one
+  // .app-error with no poll card created.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r697-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on iPhone SE (round 698)", async ({ browser }: { browser: Browser }) => {
+  // Round 698: the round-6 desktop poll-limit check re-checked
+  // on the iPhone SE device profile (320x568, touch + mobile UA
+  // + DSF 2). Same flow as round 696: register, create a room,
+  // open the drawer via "Room info", open the Vote tab, check
+  // the "2–10 options" hint, fill 11 options, "Start a vote" —
+  // the backend 422s and the error must surface as exactly one
+  // .app-error with no poll card created.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r698-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on Pixel 6a (round 699)", async ({ browser }: { browser: Browser }) => {
+  // Round 699: the round-6 desktop poll-limit check re-checked
+  // on the Pixel 6a device profile (412x915, touch + mobile UA
+  // + DSF 2.625). Same flow as round 696: register, create a
+  // room, open the drawer via "Room info", open the Vote tab,
+  // check the "2–10 options" hint, fill 11 options, "Start a
+  // vote" — the backend 422s and the error must surface as
+  // exactly one .app-error with no poll card created.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r699-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on iPhone 14 (round 700)", async ({ browser }: { browser: Browser }) => {
+  // Round 700: the round-6 desktop poll-limit check re-checked
+  // on the iPhone 14 device profile (390x844, touch + mobile UA
+  // + DSF 3). Same flow as round 696: register, create a room,
+  // open the drawer via "Room info", open the Vote tab, check
+  // the "2–10 options" hint, fill 11 options, "Start a vote" —
+  // the backend 422s and the error must surface as exactly one
+  // .app-error with no poll card created.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r700-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("poll form states the 2-10 option limit, and 11 options fail visibly on Pixel 6 (round 701)", async ({ browser }: { browser: Browser }) => {
+  // Round 701: the round-6 desktop poll-limit check re-checked
+  // on the Pixel 6 device profile (411x915, touch + mobile UA +
+  // DSF 2.625). Same flow as round 696: register, create a room,
+  // open the drawer via "Room info", open the Vote tab, check
+  // the "2–10 options" hint, fill 11 options, "Start a vote" —
+  // the backend 422s and the error must surface as exactly one
+  // .app-error with no poll card created.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Limiter");
+    await page.getByPlaceholder("Email").fill(`r701-poll-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Limit Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("2–10 options")).toBeVisible();
+    await drawer.getByPlaceholder("What should we choose?").fill("R6 weekend plan");
+    const eleven = Array.from({ length: 11 }, (_, i) => `Option ${i + 1}`).join("\n");
+    await drawer.getByPlaceholder(/One option per line/).fill(eleven);
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.locator(".app-error")).toHaveCount(1);
+    await expect(drawer.locator("b", { hasText: "R6 weekend plan" })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on iPhone 15 (round 702)", async ({ browser }: { browser: Browser }) => {
+  // Round 702: the round-6 desktop 500-retry check re-checked
+  // on the iPhone 15 device profile (393x852, touch + mobile UA
+  // + DSF 3). Same flow: register, create a room, fail the first
+  // message POST with a 500, let the retry through — the message
+  // must land exactly once (the retry reuses the same
+  // client_request_id, so the server dedupes instead of
+  // duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r702-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on Galaxy S24 (round 703)", async ({ browser }: { browser: Browser }) => {
+  // Round 703: the round-6 desktop 500-retry check re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3). Same flow as round 702: register, create a room,
+  // fail the first message POST with a 500, let the retry
+  // through — the message must land exactly once (the retry
+  // reuses the same client_request_id, so the server dedupes
+  // instead of duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r703-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on iPhone SE (round 704)", async ({ browser }: { browser: Browser }) => {
+  // Round 704: the round-6 desktop 500-retry check re-checked
+  // on the iPhone SE device profile (320x568, touch + mobile UA
+  // + DSF 2). Same flow as round 702: register, create a room,
+  // fail the first message POST with a 500, let the retry
+  // through — the message must land exactly once (the retry
+  // reuses the same client_request_id, so the server dedupes
+  // instead of duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r704-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on Pixel 6a (round 705)", async ({ browser }: { browser: Browser }) => {
+  // Round 705: the round-6 desktop 500-retry check re-checked
+  // on the Pixel 6a device profile (412x915, touch + mobile UA
+  // + DSF 2.625). Same flow as round 702: register, create a
+  // room, fail the first message POST with a 500, let the retry
+  // through — the message must land exactly once (the retry
+  // reuses the same client_request_id, so the server dedupes
+  // instead of duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r705-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on iPhone 14 (round 706)", async ({ browser }: { browser: Browser }) => {
+  // Round 706: the round-6 desktop 500-retry check re-checked
+  // on the iPhone 14 device profile (390x844, touch + mobile UA
+  // + DSF 3). Same flow as round 702: register, create a room,
+  // fail the first message POST with a 500, let the retry
+  // through — the message must land exactly once (the retry
+  // reuses the same client_request_id, so the server dedupes
+  // instead of duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r706-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a transient 500 on send is retried once, and the message lands exactly once on Pixel 6 (round 707)", async ({ browser }: { browser: Browser }) => {
+  // Round 707: the round-6 desktop 500-retry check re-checked
+  // on the Pixel 6 device profile (411x915, touch + mobile UA +
+  // DSF 2.625). Same flow as round 702: register, create a room,
+  // fail the first message POST with a 500, let the retry
+  // through — the message must land exactly once (the retry
+  // reuses the same client_request_id, so the server dedupes
+  // instead of duplicating).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retry Tester");
+    await page.getByPlaceholder("Email").fill(`r707-retry-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retry Room");
+    let posts = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await sendMessage(page, "retry me once");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "retry me once" })).toHaveCount(1);
+    await page.unroute("**/groups/*/messages");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on iPhone 15 (round 708)", async ({ browser }: { browser: Browser }) => {
+  // Round 708: the round-6 desktop Chinese-mode check
+  // re-checked on the iPhone 15 device profile (393x852, touch
+  // + mobile UA + DSF 3). Same flow: register, create a room,
+  // send a question, create a "Weekend trip" plan, create a
+  // "Weekend?" poll, vote Saturday — then switch to Chinese via
+  // the room ⋯ menu and check "人已投" (vote count), "人已确认"
+  // (decision count on the Plans tab) and "回答最新问题" (the
+  // answer chip). Phone differences: drawer tabs need "Room
+  // info" first (round-672 lesson); the drawer overlay covers
+  // the header "Room info" button while open, so close it with
+  // the drawer's own "Collapse side panel" button ("收起侧边栏"
+  // in Chinese) and re-open it with "房间信息" after switching
+  // language (room.info.zh is "房间信息"); close it again for
+  // the composer tray toggle check.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r708-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on Galaxy S24 (round 709)", async ({ browser }: { browser: Browser }) => {
+  // Round 709: the round-6 desktop Chinese-mode check
+  // re-checked on the Galaxy S24 device profile (360x780, touch
+  // + mobile UA + DSF 3). Same flow as round 708: register,
+  // create a room, send a question, create a "Weekend trip"
+  // plan, create a "Weekend?" poll, vote Saturday — then switch
+  // to Chinese via the room ⋯ menu and check "人已投" (vote
+  // count), "人已确认" (decision count on the Plans tab) and
+  // "回答最新问题" (the answer chip). Close the drawer with the
+  // drawer's own "Collapse side panel" button ("收起侧边栏" in
+  // Chinese) and re-open it with "房间信息" after switching
+  // language (round-708 lesson).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r709-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on iPhone SE (round 710)", async ({ browser }: { browser: Browser }) => {
+  // Round 710: the round-6 desktop Chinese-mode check
+  // re-checked on the iPhone SE device profile (320x568, touch
+  // + mobile UA + DSF 2). Same flow as rounds 708-709:
+  // register, create a room, send a question, create a
+  // "Weekend trip" plan, create a "Weekend?" poll, vote
+  // Saturday — then switch to Chinese via the room ⋯ menu and
+  // check "人已投" (vote count), "人已确认" (decision count on
+  // the Plans tab) and "回答最新问题" (the answer chip). Close
+  // the drawer with the drawer's own "Collapse side panel"
+  // button ("收起侧边栏" in Chinese) and re-open it with
+  // "房间信息" after switching language (round-708 lesson).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r710-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on Pixel 6a (round 711)", async ({ browser }: { browser: Browser }) => {
+  // Round 711: the round-6 desktop Chinese-mode check
+  // re-checked on the Pixel 6a device profile (412x892, touch
+  // + mobile UA + DSF 2.63). Same flow as rounds 708-710:
+  // register, create a room, send a question, create a
+  // "Weekend trip" plan, create a "Weekend?" poll, vote
+  // Saturday — then switch to Chinese via the room ⋯ menu and
+  // check "人已投" (vote count), "人已确认" (decision count on
+  // the Plans tab) and "回答最新问题" (the answer chip). Close
+  // the drawer with the drawer's own "Collapse side panel"
+  // button ("收起侧边栏" in Chinese) and re-open it with
+  // "房间信息" after switching language (round-708 lesson).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r711-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on iPhone 14 (round 712)", async ({ browser }: { browser: Browser }) => {
+  // Round 712: the round-6 desktop Chinese-mode check
+  // re-checked on the iPhone 14 device profile (390x844, touch
+  // + mobile UA + DSF 3). Same flow as rounds 708-711:
+  // register, create a room, send a question, create a
+  // "Weekend trip" plan, create a "Weekend?" poll, vote
+  // Saturday — then switch to Chinese via the room ⋯ menu and
+  // check "人已投" (vote count), "人已确认" (decision count on
+  // the Plans tab) and "回答最新问题" (the answer chip). Close
+  // the drawer with the drawer's own "Collapse side panel"
+  // button ("收起侧边栏" in Chinese) and re-open it with
+  // "房间信息" after switching language (round-708 lesson).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r712-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Chinese mode translates vote counts, decision counts and the answer chip on Pixel 6 (round 713)", async ({ browser }: { browser: Browser }) => {
+  // Round 713: the round-6 desktop Chinese-mode check
+  // re-checked on the Pixel 6 device profile (412x892, touch +
+  // mobile UA + DSF 2.63). Same flow as rounds 708-712:
+  // register, create a room, send a question, create a
+  // "Weekend trip" plan, create a "Weekend?" poll, vote
+  // Saturday — then switch to Chinese via the room ⋯ menu and
+  // check "人已投" (vote count), "人已确认" (decision count on
+  // the Plans tab) and "回答最新问题" (the answer chip). Close
+  // the drawer with the drawer's own "Collapse side panel"
+  // button ("收起侧边栏" in Chinese) and re-open it with
+  // "房间信息" after switching language (round-708 lesson).
+  // NOTE: the -g pattern "on Pixel 6" also matches the Pixel 6a
+  // test, so the probe runs 2 tests (Pixel 6 + Pixel 6a
+  // re-check).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Zh Tester");
+    await page.getByPlaceholder("Email").fill(`r713-zh-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Zh Room");
+    await sendMessage(page, "any ideas?");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByPlaceholder("What are we planning?").fill("Weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.getByText("Weekend trip")).toBeVisible();
+    await page.getByRole("button", { name: "Vote", exact: true }).click();
+    await page.getByPlaceholder("What should we choose?").fill("Weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(page.getByText("Weekend?")).toBeVisible();
+    await page.getByRole("button", { name: "Saturday" }).click();
+    await page.getByRole("button", { name: "Save my choice" }).click();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "中文" }).click();
+    await page.getByRole("button", { name: "房间信息" }).click();
+    await expect(page.getByText("人已投")).toBeVisible();
+    await page.getByRole("button", { name: "计划", exact: true }).click();
+    await expect(page.getByText("人已确认")).toBeVisible();
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    if ((await page.getByText("回答最新问题").count()) === 0) {
+      await page.getByRole("button", { name: "快捷建议" }).click();
+    }
+    await expect(page.getByText("回答最新问题")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Escape closes the add-helper dialog on iPhone 15 (round 714)", async ({ browser }: { browser: Browser }) => {
+  // Round 714: the 390px Escape-closes-add-helper flow re-checked on
+  // the iPhone 15 device profile (393x852, touch + mobile UA + DSF
+  // 3) — the only missing phone version (Galaxy S24 / iPhone SE /
+  // Pixel 6a / iPhone 14 / Pixel 6 done in rounds 577-581). Same
+  // flow as round 577: register inline (the welcome hero is hidden
+  // at phone widths, so the landing signal is the sidebar's "New
+  // room" button), create a real room, open "Add helper", the
+  // dialog (.fixed.inset-0.z-50) appears once, Escape closes it.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 15"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Escape Tester 15");
+    await page.getByPlaceholder("Email").fill(`r714-esc-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Escape 15 Room");
+    await page.getByRole("button", { name: "Add helper" }).click();
+    const dialog = page.locator(".fixed.inset-0.z-50");
+    await expect(dialog).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   } finally {
     await ctx.close();
   }

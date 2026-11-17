@@ -185,6 +185,22 @@ test("sending then scrolling up immediately stays at the top", async ({ page }) 
   expect((await scrollMetrics(page))!.scrollTop).toBeLessThan(50);
 });
 
+test("sending while reading history jumps to the bottom", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await register(page, "Send Tester");
+  await createRoom(page, "Send Room");
+  for (let i = 1; i <= 15; i++) await sendMessage(page, `history ${i}`);
+  await page.evaluate(() => {
+    const area = [...document.querySelectorAll(".scroll")].find((el) => el.querySelector("article[data-message-id]")) as HTMLElement;
+    area.scrollTo({ top: 0 });
+  });
+  await page.waitForTimeout(300);
+  expect((await scrollMetrics(page))!.scrollTop).toBeLessThan(50);
+  await sendMessage(page, "from history");
+  await expect.poll(async () => (await scrollMetrics(page))!.gap, { timeout: 15000 }).toBeLessThan(120);
+});
+
 test("Escape cancels reply mode", async ({ page }) => {
   test.setTimeout(180_000);
   await register(page, "Escape Tester");

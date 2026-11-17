@@ -291,6 +291,14 @@ export default function Home() {
     stuckRef.current = next;
     setStuck(next);
   };
+  // scrollTop where the bottom last was, recorded by scrollToBottom
+  // (synchronous for behavior:"auto"). The follow effect below uses it
+  // to tell the two ways the view can end up away from the bottom
+  // apart: the user scrolled up (scrollTop dropped below this value)
+  // versus new messages appended below a view that was at the bottom
+  // (scrollTop unchanged, content grew). Reset per room, like the
+  // entry-jump state.
+  const lastBottomTopRef = useRef(0);
   // "Where you left": first unread message + count, captured on room entry.
   const [unread, setUnread] = useState<{ firstId: string; count: number; jump?: boolean } | null>(null);
   // Notification click target: {gid, messageId} to scroll to once the
@@ -561,6 +569,7 @@ export default function Home() {
     lastMarkedIdRef.current = null;
     lastSeenIdRef.current = null;
     entryJumpDoneRef.current = false;
+    lastBottomTopRef.current = 0;
   }, [gid]);
   const isNearBottom = () => {
     const area = messageScroll.current;
@@ -569,7 +578,13 @@ export default function Home() {
   };
   const scrollToBottom = () => {
     const area = messageScroll.current;
-    if (area) area.scrollTo({ top: area.scrollHeight, behavior: "auto" });
+    if (!area) return;
+    area.scrollTo({ top: area.scrollHeight, behavior: "auto" });
+    // behavior:"auto" moves scrollTop synchronously, so this is the new
+    // bottom position; the follow effect reads it to tell a view the
+    // user moved up from one that content growth pushed away from the
+    // bottom.
+    lastBottomTopRef.current = area.scrollTop;
   };
   // Mark the room read only once per newest message, and only when the
   // user is actually at the bottom looking at it. Reading history must
@@ -691,6 +706,21 @@ export default function Home() {
   // all: the jump owns the initial position.
   useEffect(() => {
     if (!stuckRef.current) return;
+    // Live position check: a programmatic scroll moves scrollTop
+    // synchronously, but the scroll event that clears `stuck` is
+    // dispatched asynchronously. A poll tick landing in that window
+    // would otherwise yank the view back to the bottom (CI #275,
+    // round3:173). But "not near the bottom" alone is not proof the
+    // user left: when new messages append below a view that was at
+    // the bottom, scrollTop stays put while the content grows, so the
+    // gap opens without any scroll at all — and the plain guard
+    // deadlocked the follow at the top of a fresh room, failing
+    // notifications:547 in CI #281/#282 (and 3/3 locally). The view
+    // moved up only if scrollTop dropped below where the bottom last
+    // was: then don't follow; otherwise the gap is content growth,
+    // so follow.
+    const area = messageScroll.current;
+    if (area && !isNearBottom() && area.scrollTop < lastBottomTopRef.current) return;
     if (!entryJumpDoneRef.current) return;
     scrollToBottom();
     maybeMarkRead();
@@ -1178,9 +1208,13 @@ export default function Home() {
             ? old
             : [...old, sent],
         );
-        // Your own send takes you to the bottom; the stuck effect scrolls
-        // there once the message lands.
+        // Your own send takes you to the bottom. Scroll directly here:
+        // the stuck effect now also checks the live scroll position, so
+        // it would skip the jump if you were reading history when you
+        // sent. The message lands one render later, when the effect
+        // re-runs it finishes the last message-height of the jump.
         setStuckBoth(true);
+        scrollToBottom();
         // Attach each invoked agent's run under this message. If the
         // agent was already running when this message was sent, this
         // message is queued behind the current run, so remember it for
@@ -1793,18 +1827,20 @@ export default function Home() {
                 />
                 {ctx.my_role === "owner" && <button
                   onClick={() => { setDialog("invite"); setShowNotifications(false); }}
+                  aria-label={t("room.invite")}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  {t("room.invite")}
+                  <span className="action-label-full">{t("room.invite")}</span><span className="action-label-short">{language === "zh" ? "邀请" : "Invite"}</span>
                 </button>}
-                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  {language === "zh" ? "重点" : "Highlights"}
+                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                  <span className="hl-label-full">{language === "zh" ? "重点" : "Highlights"}</span><span className="hl-label-short">★</span>
                 </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
+                  aria-label={t("room.info")}
                   className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
                 >
-                  {t("room.info")}
+                  <span className="action-label-full">{t("room.info")}</span><span className="action-label-short">{language === "zh" ? "信息" : "Info"}</span>
                 </button>
                 <button onClick={() => { setShowNotifications(!showNotifications); setShowHighlights(false); setShowRoomMenu(false); }} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
                   🔔{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
