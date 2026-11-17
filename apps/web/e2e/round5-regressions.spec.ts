@@ -49,8 +49,10 @@ test("a message sent while the server is down is queued and sent on recovery", a
   // Before the fix this showed only a "Failed to fetch" banner and the
   // message was lost: the queue only took over when navigator.onLine was
   // false, and a dead server leaves it true.
-  const queued = await page.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length);
-  expect(queued).toBe(1);
+  // The queue write lands asynchronously (the POST must reject first),
+  // so poll for it instead of reading once right after Enter — a plain
+  // read can win the race and see 0 (CI #286, round5:1349).
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 10000 }).toBe(1);
   await expect(page.getByText("Saved on this device")).toBeVisible({ timeout: 60000 });
   await page.unroute("**/groups/*/messages");
   // The next successful refresh flushes the queue and clears the banner.
@@ -1385,8 +1387,10 @@ test("a message sent while the server is down is queued and sent on recovery on 
     });
     await page.getByPlaceholder(/Share a thought/).fill("queued while the server is down");
     await page.keyboard.press("Enter");
-    const queued = await page.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length);
-    expect(queued).toBe(1);
+    // The queue write lands asynchronously (the POST must reject first),
+    // so poll for it instead of reading once right after Enter — a plain
+    // read can win the race and see 0 (CI #286, round5:1349).
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 10000 }).toBe(1);
     await expect(page.getByText("Saved on this device")).toBeVisible();
     await page.unroute("**/groups/*/messages");
     await expect(page.locator("article[data-message-id]").filter({ hasText: "queued while the server is down" }).first()).toBeVisible({ timeout: 30000 });
@@ -1397,3 +1401,4 @@ test("a message sent while the server is down is queued and sent on recovery on 
     await ctx.close();
   }
 });
+
