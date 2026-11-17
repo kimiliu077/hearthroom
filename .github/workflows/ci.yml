@@ -7,7 +7,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backend:
-    runs-on: [self-hosted, macOS, X64]
+    runs-on: [self-hosted, Linux, X64, instabox]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -76,7 +76,7 @@ jobs:
         if: always()
         run: docker rm -f ci-postgres
   frontend:
-    runs-on: [self-hosted, macOS, X64]
+    runs-on: [self-hosted, Linux, X64, instabox]
     timeout-minutes: 180
     defaults: {run: {working-directory: apps/web}}
     steps:
@@ -112,7 +112,7 @@ jobs:
           docker logs commonroom-web-test
           exit 1
   security:
-    runs-on: [self-hosted, macOS, X64]
+    runs-on: [self-hosted, Linux, X64, instabox]
     timeout-minutes: 20
     permissions:
       contents: read
