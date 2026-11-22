@@ -1410,3 +1410,325 @@ test("an offline DM voice take is queued and sent on reconnect on Galaxy S24 (ro
     await memberContext.close();
   }
 });
+
+test("the DM dialog fits and sends on Galaxy S24 (round 352)", async ({ browser }) => {
+  // Round 352: the round-53 DM dialog flow (320px) re-checked on
+  // the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). The dialog card must fit
+  // the 360px viewport, the close button and the Send button must
+  // stay inside the card, and a private message must send and
+  // show in the dialog.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "DM S24 Member", `r352-member-${unique}@example.com`);
+    await owner.goto("/");
+    await expect(owner.getByPlaceholder("Display name").or(owner.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await owner.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await owner.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(owner.getByPlaceholder("Display name")).toBeVisible();
+    await owner.getByPlaceholder("Display name").fill("DM S24 Owner");
+    await owner.getByPlaceholder("Email").fill(`r352-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM S24 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r352-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM S24 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "dialog card box").toBeTruthy();
+    expect(cardBox!.width, "dialog card width").toBeLessThanOrEqual(360);
+    const closeBox = await dialog.getByRole("button", { name: "×" }).boundingBox();
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(360);
+    const sendBtn = dialog.getByRole("button", { name: "Send" });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send right edge").toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    await dialog.getByPlaceholder(/Write a private message/).fill("R352DM hello");
+    await sendBtn.click();
+    await expect(dialog.getByText("R352DM hello")).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "×" }).click();
+    await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("the DM dialog fits and sends on iPhone SE (round 353)", async ({ browser }) => {
+  // Round 353: the round-53 DM dialog flow (320px) and round 352
+  // (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The dialog card must
+  // fit the 375px viewport, the close button and the Send button
+  // must stay inside the card, and a private message must send
+  // and show in the dialog.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "DM SE Member", `r353-member-${unique}@example.com`);
+    await owner.goto("/");
+    await expect(owner.getByPlaceholder("Display name").or(owner.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await owner.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await owner.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(owner.getByPlaceholder("Display name")).toBeVisible();
+    await owner.getByPlaceholder("Display name").fill("DM SE Owner");
+    await owner.getByPlaceholder("Email").fill(`r353-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM SE Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r353-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM SE Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "dialog card box").toBeTruthy();
+    expect(cardBox!.width, "dialog card width").toBeLessThanOrEqual(375);
+    const closeBox = await dialog.getByRole("button", { name: "×" }).boundingBox();
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(375);
+    const sendBtn = dialog.getByRole("button", { name: "Send" });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send right edge").toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    await dialog.getByPlaceholder(/Write a private message/).fill("R353DM hello");
+    await sendBtn.click();
+    await expect(dialog.getByText("R353DM hello")).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "×" }).click();
+    await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("the DM dialog fits and sends on Pixel 6a (round 354)", async ({ browser }) => {
+  // Round 354: the round-53 DM dialog flow (320px), round 352
+  // (Galaxy S24) and round 353 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The dialog card must fit the 412px viewport, the close
+  // button and the Send button must stay inside the card, and a
+  // private message must send and show in the dialog.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6a"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "DM 6a Member", `r354-member-${unique}@example.com`);
+    await owner.goto("/");
+    await expect(owner.getByPlaceholder("Display name").or(owner.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await owner.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await owner.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(owner.getByPlaceholder("Display name")).toBeVisible();
+    await owner.getByPlaceholder("Display name").fill("DM 6a Owner");
+    await owner.getByPlaceholder("Email").fill(`r354-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM 6a Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r354-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM 6a Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "dialog card box").toBeTruthy();
+    expect(cardBox!.width, "dialog card width").toBeLessThanOrEqual(412);
+    const closeBox = await dialog.getByRole("button", { name: "×" }).boundingBox();
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(412);
+    const sendBtn = dialog.getByRole("button", { name: "Send" });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send right edge").toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    await dialog.getByPlaceholder(/Write a private message/).fill("R354DM hello");
+    await sendBtn.click();
+    await expect(dialog.getByText("R354DM hello")).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "×" }).click();
+    await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("the DM dialog fits and sends on iPhone 14 (round 355)", async ({ browser }) => {
+  // Round 355: the round-53 DM dialog flow (320px), round 352
+  // (Galaxy S24), round 353 (iPhone SE) and round 354 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The dialog card must fit the 390px
+  // viewport, the close button and the Send button must stay
+  // inside the card, and a private message must send and show in
+  // the dialog.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "DM 14 Member", `r355-member-${unique}@example.com`);
+    await owner.goto("/");
+    await expect(owner.getByPlaceholder("Display name").or(owner.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await owner.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await owner.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(owner.getByPlaceholder("Display name")).toBeVisible();
+    await owner.getByPlaceholder("Display name").fill("DM 14 Owner");
+    await owner.getByPlaceholder("Email").fill(`r355-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM 14 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r355-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM 14 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "dialog card box").toBeTruthy();
+    expect(cardBox!.width, "dialog card width").toBeLessThanOrEqual(390);
+    const closeBox = await dialog.getByRole("button", { name: "×" }).boundingBox();
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(390);
+    const sendBtn = dialog.getByRole("button", { name: "Send" });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send right edge").toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    await dialog.getByPlaceholder(/Write a private message/).fill("R355DM hello");
+    await sendBtn.click();
+    await expect(dialog.getByText("R355DM hello")).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "×" }).click();
+    await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});
+
+test("the DM dialog fits and sends on Pixel 6 (round 356)", async ({ browser }) => {
+  // Round 356: the round-53 DM dialog flow (320px), round 352
+  // (Galaxy S24), round 353 (iPhone SE), round 354 (Pixel 6a)
+  // and round 355 (iPhone 14) re-checked on the Pixel 6 device
+  // profile (412x915, touch + mobile UA + DSF 2.625). The dialog
+  // card must fit the 412px viewport, the close button and the
+  // Send button must stay inside the card, and a private message
+  // must send and show in the dialog. This completes the matrix.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const memberContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const member = await memberContext.newPage();
+  try {
+    await member.setViewportSize({ width: 1280, height: 800 });
+    await register(member, "DM 6 Member", `r356-member-${unique}@example.com`);
+    await owner.goto("/");
+    await expect(owner.getByPlaceholder("Display name").or(owner.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await owner.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await owner.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(owner.getByPlaceholder("Display name")).toBeVisible();
+    await owner.getByPlaceholder("Display name").fill("DM 6 Owner");
+    await owner.getByPlaceholder("Email").fill(`r356-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM 6 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r356-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM 6 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const card = owner.locator(".fixed.inset-0.z-50 > div");
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "dialog card box").toBeTruthy();
+    expect(cardBox!.width, "dialog card width").toBeLessThanOrEqual(412);
+    const closeBox = await dialog.getByRole("button", { name: "×" }).boundingBox();
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(412);
+    const sendBtn = dialog.getByRole("button", { name: "Send" });
+    const sendBox = await sendBtn.boundingBox();
+    expect(sendBox, "send button box").toBeTruthy();
+    expect(sendBox!.x + sendBox!.width, "send right edge").toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+    await dialog.getByPlaceholder(/Write a private message/).fill("R356DM hello");
+    await sendBtn.click();
+    await expect(dialog.getByText("R356DM hello")).toBeVisible({ timeout: 15000 });
+    await dialog.getByRole("button", { name: "×" }).click();
+    await expect(dialog.getByText("Private chat with")).toBeHidden();
+  } finally {
+    await ownerContext.close();
+    await memberContext.close();
+  }
+});

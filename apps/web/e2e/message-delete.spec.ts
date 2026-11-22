@@ -173,3 +173,269 @@ test("deleting a message asks first, then removes only that message at 320px (ro
     await ctx.close();
   }
 });
+
+test("deleting a message asks first, then removes only that message on Galaxy S24 (round 362)", async ({ browser }) => {
+  // Round 362: the round-95 message delete flow (iPhone 15) and
+  // round 108 (320px) re-checked on the Galaxy S24 device
+  // profile (360x780, touch + mobile UA + DSF 3 — the narrowest
+  // real device). Dismissing the native confirm keeps the
+  // message; accepting removes only that message, and the
+  // removal must be server truth after a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete S24 Owner");
+    await page.getByPlaceholder("Email").fill(`r362-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete S24 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Dismissing the confirm keeps the message.
+    page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("Delete this message?"); await dialog.dismiss(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Accepting removes it; the other message stays.
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+    // Reload: the removal must be server truth, not just the live-update
+    // event dropping the row from local state.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Delete S24 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Delete S24 Room" }).click();
+      await expect(page.locator("header").getByText("Delete S24 Room")).toBeVisible({ timeout: 30000 });
+    }
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a message asks first, then removes only that message on iPhone SE (round 363)", async ({ browser }) => {
+  // Round 363: the round-95 message delete flow (iPhone 15) and
+  // round 362 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). Dismissing the
+  // native confirm keeps the message; accepting removes only
+  // that message, and the removal must be server truth after a
+  // reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete SE Owner");
+    await page.getByPlaceholder("Email").fill(`r363-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete SE Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Dismissing the confirm keeps the message.
+    page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("Delete this message?"); await dialog.dismiss(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Accepting removes it; the other message stays.
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+    // Reload: the removal must be server truth, not just the live-update
+    // event dropping the row from local state.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Delete SE Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Delete SE Room" }).click();
+      await expect(page.locator("header").getByText("Delete SE Room")).toBeVisible({ timeout: 30000 });
+    }
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a message asks first, then removes only that message on Pixel 6a (round 364)", async ({ browser }) => {
+  // Round 364: the round-95 message delete flow (iPhone 15),
+  // round 362 (Galaxy S24) and round 363 (iPhone SE) re-checked
+  // on the Pixel 6a device profile (412x892, touch + mobile UA +
+  // DSF 2.63). Dismissing the native confirm keeps the message;
+  // accepting removes only that message, and the removal must be
+  // server truth after a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 6a Owner");
+    await page.getByPlaceholder("Email").fill(`r364-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 6a Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 6a Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Dismissing the confirm keeps the message.
+    page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("Delete this message?"); await dialog.dismiss(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Accepting removes it; the other message stays.
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+    // Reload: the removal must be server truth, not just the live-update
+    // event dropping the row from local state.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Delete 6a Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Delete 6a Room" }).click();
+      await expect(page.locator("header").getByText("Delete 6a Room")).toBeVisible({ timeout: 30000 });
+    }
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a message asks first, then removes only that message on iPhone 14 (round 365)", async ({ browser }) => {
+  // Round 365: the round-95 message delete flow (iPhone 15),
+  // round 362 (Galaxy S24), round 363 (iPhone SE) and round 364
+  // (Pixel 6a) re-checked on the iPhone 14 device profile
+  // (390x844, touch + mobile UA + DSF 3). Dismissing the native
+  // confirm keeps the message; accepting removes only that
+  // message, and the removal must be server truth after a reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 14 Owner");
+    await page.getByPlaceholder("Email").fill(`r365-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 14 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 14 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Dismissing the confirm keeps the message.
+    page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("Delete this message?"); await dialog.dismiss(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Accepting removes it; the other message stays.
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+    // Reload: the removal must be server truth, not just the live-update
+    // event dropping the row from local state.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Delete 14 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Delete 14 Room" }).click();
+      await expect(page.locator("header").getByText("Delete 14 Room")).toBeVisible({ timeout: 30000 });
+    }
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a message asks first, then removes only that message on Pixel 6 (round 366)", async ({ browser }) => {
+  // Round 366: the round-95 message delete flow (iPhone 15),
+  // round 362 (Galaxy S24), round 363 (iPhone SE), round 364
+  // (Pixel 6a) and round 365 (iPhone 14) re-checked on the Pixel
+  // 6 device profile (412x915, touch + mobile UA + DSF 2.625).
+  // Dismissing the native confirm keeps the message; accepting
+  // removes only that message, and the removal must be server
+  // truth after a reload. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 6 Owner");
+    await page.getByPlaceholder("Email").fill(`r366-del-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 6 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 6 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Dismissing the confirm keeps the message.
+    page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("Delete this message?"); await dialog.dismiss(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
+    // Accepting removes it; the other message stays.
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await openDelete(page, "Delete this message");
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+    // Reload: the removal must be server truth, not just the live-update
+    // event dropping the row from local state.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Delete 6 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Delete 6 Room" }).click();
+      await expect(page.locator("header").getByText("Delete 6 Room")).toBeVisible({ timeout: 30000 });
+    }
+    await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

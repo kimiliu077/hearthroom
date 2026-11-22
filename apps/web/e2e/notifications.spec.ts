@@ -725,3 +725,184 @@ test("the notifications panel close button works at 320px with the drawer open (
     await ctx.close();
   }
 });
+
+test("the notifications panel close button works on iPhone SE with the drawer open (round 291)", async ({ browser }) => {
+  // Round 291: the round 251 ×-button fix re-checked on the iPhone
+  // SE device profile (375x667, touch + mobile UA + DSF 2): the
+  // panel is w-[min(22rem,calc(100vw-2rem))] = 343px, its × must
+  // stay inside the viewport and clickable while the drawer
+  // (fixed z-40) is open underneath the panel (fixed z-50).
+  // Matrix so far: 1024px / iPhone 15 / 320px; this adds iPhone SE.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Notif Close SE User", `notif-close-se-${Date.now()}@example.com`);
+    await createRoom(page, "Notif Close SE Room");
+    const bell = page.getByLabel("Notifications", { exact: true });
+    await bell.scrollIntoViewIfNeeded();
+    await bell.click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("No notifications")).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
+    await expect(panel).toBeVisible();
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    await expect(closeBtn).toBeVisible();
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "close button box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(375);
+    await closeBtn.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("aside.context")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the notifications panel close button works on Galaxy S24 with the drawer open (round 296)", async ({ browser }) => {
+  // Round 296: the round 251 ×-button fix re-checked on the Galaxy
+  // S24 device profile (360x780, touch + mobile UA + DSF 3 — the
+  // narrowest real device): the panel is
+  // w-[min(22rem,calc(100vw-2rem))] = 328px, its × must stay
+  // inside the viewport and clickable while the drawer (fixed
+  // z-40) is open underneath the panel (fixed z-50). Matrix so
+  // far: 1024px / iPhone 15 / 320px / iPhone SE; this adds
+  // Galaxy S24.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Notif Close S24 User", `notif-close-s24-${Date.now()}@example.com`);
+    await createRoom(page, "Notif Close S24 Room");
+    const bell = page.getByLabel("Notifications", { exact: true });
+    await bell.scrollIntoViewIfNeeded();
+    await bell.click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("No notifications")).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
+    await expect(panel).toBeVisible();
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    await expect(closeBtn).toBeVisible();
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "close button box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(360);
+    await closeBtn.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("aside.context")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the notifications panel close button works on Pixel 6a with the drawer open (round 303)", async ({ browser }) => {
+  // Round 303: the round 251 ×-button fix re-checked on the Pixel
+  // 6a device profile (412x892, touch + mobile UA + DSF 2.63):
+  // the panel is w-[min(22rem,calc(100vw-2rem))] = 352px, its ×
+  // must stay inside the viewport and clickable while the drawer
+  // (fixed z-40) is open underneath the panel (fixed z-50).
+  // Matrix so far: 1024px / iPhone 15 / 320px / iPhone SE /
+  // Galaxy S24; this adds Pixel 6a.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Notif Close 6a User", `notif-close-6a-${Date.now()}@example.com`);
+    await createRoom(page, "Notif Close 6a Room");
+    const bell = page.getByLabel("Notifications", { exact: true });
+    await bell.scrollIntoViewIfNeeded();
+    await bell.click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("No notifications")).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
+    await expect(panel).toBeVisible();
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    await expect(closeBtn).toBeVisible();
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "close button box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(412);
+    await closeBtn.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("aside.context")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the notifications panel close button works on iPhone 14 with the drawer open (round 304)", async ({ browser }) => {
+  // Round 304: the round 251 ×-button fix re-checked on the iPhone
+  // 14 device profile (390x844, touch + mobile UA + DSF 3): the
+  // panel is w-[min(22rem,calc(100vw-2rem))] = 352px, its × must
+  // stay inside the viewport and clickable while the drawer
+  // (fixed z-40) is open underneath the panel (fixed z-50).
+  // Matrix so far: 1024px / iPhone 15 / 320px / iPhone SE /
+  // Galaxy S24 / Pixel 6a; this adds iPhone 14.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Notif Close 14 User", `notif-close-14-${Date.now()}@example.com`);
+    await createRoom(page, "Notif Close 14 Room");
+    const bell = page.getByLabel("Notifications", { exact: true });
+    await bell.scrollIntoViewIfNeeded();
+    await bell.click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("No notifications")).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
+    await expect(panel).toBeVisible();
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    await expect(closeBtn).toBeVisible();
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "close button box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(390);
+    await closeBtn.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("aside.context")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the notifications panel close button works on Pixel 6 with the drawer open (round 307)", async ({ browser }) => {
+  // Round 307: the round 251 ×-button fix re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625): the
+  // panel is w-[min(22rem,calc(100vw-2rem))] = 352px, its × must
+  // stay inside the viewport and clickable while the drawer
+  // (fixed z-40) is open underneath the panel (fixed z-50).
+  // Matrix so far: 1024px / iPhone 15 / 320px / iPhone SE /
+  // Galaxy S24 / Pixel 6a / iPhone 14; this adds Pixel 6 and
+  // completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Notif Close 6 User", `notif-close-6-${Date.now()}@example.com`);
+    await createRoom(page, "Notif Close 6 Room");
+    const bell = page.getByLabel("Notifications", { exact: true });
+    await bell.scrollIntoViewIfNeeded();
+    await bell.click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("No notifications")).toBeVisible();
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
+    await expect(panel).toBeVisible();
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    await expect(closeBtn).toBeVisible();
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "close button box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(412);
+    await closeBtn.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("aside.context")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

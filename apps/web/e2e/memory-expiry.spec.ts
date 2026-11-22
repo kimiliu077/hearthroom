@@ -110,3 +110,230 @@ test("a memory created with a 1-week expiry shows its expiry date at 390px (roun
     await ctx.close();
   }
 });
+
+test("a memory created with a 1-week expiry shows its expiry date on Galaxy S24 (round 342)", async ({ browser }) => {
+  // Round 342: the round-145 expiry flow (iPhone 15) re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3 — the narrowest real device). The Remember form lives
+  // in the 331px drawer; the expiry select must stay usable and
+  // the created card must show the expiry date.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory S24 Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory S24 Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea on S24");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(360);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea on S24")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a memory created with a 1-week expiry shows its expiry date on iPhone SE (round 343)", async ({ browser }) => {
+  // Round 343: the round-145 expiry flow (iPhone 15) and round
+  // 342 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The Remember form lives
+  // in the drawer; the expiry select must stay usable and the
+  // created card must show the expiry date.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory SE Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-se-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory SE Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea on SE");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(375);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea on SE")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a memory created with a 1-week expiry shows its expiry date on Pixel 6a (round 344)", async ({ browser }) => {
+  // Round 344: the round-145 expiry flow (iPhone 15), round 342
+  // (Galaxy S24) and round 343 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The Remember form lives in the drawer; the expiry
+  // select must stay usable and the created card must show the
+  // expiry date.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 6a Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-6a-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 6a Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea on 6a");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea on 6a")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a memory created with a 1-week expiry shows its expiry date on iPhone 14 (round 345)", async ({ browser }) => {
+  // Round 345: the round-145 expiry flow (iPhone 15), round 342
+  // (Galaxy S24), round 343 (iPhone SE) and round 344 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The Remember form lives in the drawer;
+  // the expiry select must stay usable and the created card must
+  // show the expiry date.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 14 Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-14-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 14 Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea on 14");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(390);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea on 14")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a memory created with a 1-week expiry shows its expiry date on Pixel 6 (round 346)", async ({ browser }) => {
+  // Round 346: the round-145 expiry flow (iPhone 15), round 342
+  // (Galaxy S24), round 343 (iPhone SE), round 344 (Pixel 6a)
+  // and round 345 (iPhone 14) re-checked on the Pixel 6 device
+  // profile (412x915, touch + mobile UA + DSF 2.625). The
+  // Remember form lives in the drawer; the expiry select must
+  // stay usable and the created card must show the expiry date.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 6 Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 6 Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea on P6");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea on P6")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a memory created with a 1-week expiry shows its expiry date at 320px (round 445)", async ({ browser }) => {
+  // Round 445: the round-145 expiry flow (iPhone 15) and rounds
+  // 342-346 (Galaxy S24 / iPhone SE / Pixel 6a / iPhone 14 /
+  // Pixel 6) re-checked at 320px (320x568 viewport — the
+  // narrowest width the loop covers). The Remember form lives in
+  // the 294px drawer; the expiry select must stay usable and the
+  // created card must show the expiry date. This completes the
+  // matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 320 Expiry");
+    await page.getByPlaceholder("Email").fill(`memexp-320-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 320 Expiry Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Loves Earl Grey tea at 320px");
+    const select = page.getByLabel("Expires");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "expiry select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "expiry select right edge").toBeLessThanOrEqual(320);
+    await select.selectOption({ label: "Expires in 1 week" });
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.getByText("Loves Earl Grey tea at 320px")).toBeVisible({ timeout: 15000 });
+    const expected = new Date(Date.now() + 7 * 86400_000).toLocaleDateString("en-US");
+    await expect(page.getByText(`Expires ${expected}`)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

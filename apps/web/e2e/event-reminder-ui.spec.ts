@@ -221,3 +221,127 @@ test("the event form offers a reminder lead time and the card shows it on iPhone
     await ctx.close();
   }
 });
+
+test("the event form offers a reminder lead time and the card shows it on Galaxy S24 (round 329)", async ({ browser }) => {
+  // Round 329: the round-167 reminder form flow (iPhone 15) and
+  // round 189 (320px) re-checked on the Galaxy S24 device profile
+  // (360x780, touch + mobile UA + DSF 3 — the narrowest real
+  // device). The Events form lives in the 331px drawer and the
+  // reminder_minutes select must stay usable; the created card
+  // must show the chosen lead time.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder S24 UI");
+    await createRoom(page, "Reminder S24 UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("S24 reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(360);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("S24 reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the event form offers a reminder lead time and the card shows it on iPhone SE (round 330)", async ({ browser }) => {
+  // Round 330: the round-167 reminder form flow (iPhone 15) and
+  // round 329 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). The Events form
+  // lives in the drawer and the reminder_minutes select must stay
+  // usable; the created card must show the chosen lead time.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder SE UI");
+    await createRoom(page, "Reminder SE UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("SE reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(375);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("SE reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the event form offers a reminder lead time and the card shows it on Pixel 6a (round 331)", async ({ browser }) => {
+  // Round 331: the round-167 reminder form flow (iPhone 15),
+  // round 329 (Galaxy S24) and round 330 (iPhone SE) re-checked
+  // on the Pixel 6a device profile (412x892, touch + mobile UA +
+  // DSF 2.63). The Events form lives in the drawer and the
+  // reminder_minutes select must stay usable; the created card
+  // must show the chosen lead time.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder 6a UI");
+    await createRoom(page, "Reminder 6a UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("6a reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("6a reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the event form offers a reminder lead time and the card shows it on Pixel 6 (round 332)", async ({ browser }) => {
+  // Round 332: the round-167 reminder form flow (iPhone 15),
+  // round 329 (Galaxy S24), round 330 (iPhone SE) and round 331
+  // (Pixel 6a) re-checked on the Pixel 6 device profile (412x915,
+  // touch + mobile UA + DSF 2.625). The Events form lives in the
+  // drawer and the reminder_minutes select must stay usable; the
+  // created card must show the chosen lead time. This completes
+  // the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Reminder 6 UI");
+    await createRoom(page, "Reminder 6 UI Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await openEvents(page);
+    await page.getByPlaceholder("Event name").fill("P6 reminder event");
+    await page.locator('input[name="starts_at"]').fill(localInputValue(120));
+    const select = page.locator('select[name="reminder_minutes"]');
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "reminder select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "reminder select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption({ label: "Reminder 30 min before" });
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(page.getByText("P6 reminder event")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

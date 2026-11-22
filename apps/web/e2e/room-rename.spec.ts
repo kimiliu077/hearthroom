@@ -275,3 +275,180 @@ test("the owner can rename a room from the ⋯ menu on Pixel 6a (round 231)", as
     await ctx.close();
   }
 });
+
+test("the owner can rename a room from the ⋯ menu on Galaxy S24 (round 392)", async ({ browser }) => {
+  // Round 392: the round-158 rename flow (iPhone 15) re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3 — the narrowest real device). The ⋯ menu sits in the
+  // scrollable header actions row, the rename modal is
+  // prefilled, and after saving the header and the sidebar entry
+  // must show the new name.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename S24");
+    await page.getByPlaceholder("Email").fill(`r392-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    // At 360px the room is open in thread view and the sidebar is
+    // hidden by design (list/thread single view) — go back to the
+    // room list to check the sidebar entry.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu on iPhone SE (round 393)", async ({ browser }) => {
+  // Round 393: the round-158 rename flow (iPhone 15) and round
+  // 392 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The ⋯ menu sits in the
+  // scrollable header actions row, the rename modal is
+  // prefilled, and after saving the header and the sidebar entry
+  // must show the new name.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename SE");
+    await page.getByPlaceholder("Email").fill(`r393-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    // At 375px the room is open in thread view and the sidebar is
+    // hidden by design (list/thread single view) — go back to the
+    // room list to check the sidebar entry.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu on iPhone 14 (round 394)", async ({ browser }) => {
+  // Round 394: the round-158 rename flow (iPhone 15), round 392
+  // (Galaxy S24) and round 393 (iPhone SE) re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF
+  // 3). The ⋯ menu sits in the scrollable header actions row,
+  // the rename modal is prefilled, and after saving the header
+  // and the sidebar entry must show the new name.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename 14");
+    await page.getByPlaceholder("Email").fill(`r394-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    // At 390px the room is open in thread view and the sidebar is
+    // hidden by design (list/thread single view) — go back to the
+    // room list to check the sidebar entry.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the owner can rename a room from the ⋯ menu on Pixel 6 (round 395)", async ({ browser }) => {
+  // Round 395: the round-158 rename flow (iPhone 15), round 392
+  // (Galaxy S24), round 393 (iPhone SE) and round 394 (iPhone
+  // 14) re-checked on the Pixel 6 device profile (412x915, touch
+  // + mobile UA + DSF 2.625). The ⋯ menu sits in the scrollable
+  // header actions row, the rename modal is prefilled, and after
+  // saving the header and the sidebar entry must show the new
+  // name. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename 6");
+    await page.getByPlaceholder("Email").fill(`r395-rename-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Old Room Name");
+    const moreBtn = page.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await page.getByRole("button", { name: "Rename room" }).click();
+    const input = page.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Old Room Name");
+    await input.fill("New Room Name");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("header").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("header").getByText("Old Room Name")).toHaveCount(0);
+    // At 412px the room is open in thread view and the sidebar is
+    // hidden by design (list/thread single view) — go back to the
+    // room list to check the sidebar entry.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByText("New Room Name")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByText("Old Room Name")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "horizontal overflow after rename").toBeLessThanOrEqual(0);
+  } finally {
+    await ctx.close();
+  }
+});

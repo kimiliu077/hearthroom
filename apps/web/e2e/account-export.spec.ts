@@ -146,3 +146,257 @@ test("exporting account data downloads a JSON dump of my data at 390px (round 12
     await ctx.close();
   }
 });
+
+test("exporting account data downloads a JSON dump of my data on Galaxy S24 (round 435)", async ({ browser }) => {
+  // Round 435: the round-127 export flow (iPhone 15) re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile
+  // UA + DSF 3 — the narrowest real device). The sidebar
+  // collapses to 0x0 once inside a room at phone widths (round
+  // 86), so "Export data" is only reachable from the room list,
+  // via "Back to rooms". The Next.js dev overlay indicator covers
+  // the button at phone widths, so the test removes the portal
+  // before clicking (harness accommodation, not a product change,
+  // same as rounds 120/127). The dump must contain the user's
+  // display name, room and message, and no password.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Export S24 Owner");
+    await page.getByPlaceholder("Email").fill(`r435-exp-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Export S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Export S24 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Export this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = `/tmp/r435-export-${Date.now()}.json`;
+    await download.saveAs(path);
+    const data = JSON.parse(fs.readFileSync(path, "utf-8"));
+    expect(data.user.display_name).toBe("Export S24 Owner");
+    expect(JSON.stringify(data.groups)).toContain("Export S24 Room");
+    expect(JSON.stringify(data.messages)).toContain("Export this message");
+    expect(JSON.stringify(data)).not.toContain("safe-password-123");
+    fs.unlinkSync(path);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("exporting account data downloads a JSON dump of my data on iPhone SE (round 436)", async ({ browser }) => {
+  // Round 436: the round-127 export flow (iPhone 15) and round
+  // 435 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The sidebar collapses
+  // to 0x0 once inside a room at phone widths (round 86), so
+  // "Export data" is only reachable from the room list, via
+  // "Back to rooms". The Next.js dev overlay indicator covers
+  // the button at phone widths, so the test removes the portal
+  // before clicking (harness accommodation, not a product change,
+  // same as rounds 120/127). The dump must contain the user's
+  // display name, room and message, and no password.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Export SE Owner");
+    await page.getByPlaceholder("Email").fill(`r436-exp-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Export SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Export SE Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Export this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = `/tmp/r436-export-${Date.now()}.json`;
+    await download.saveAs(path);
+    const data = JSON.parse(fs.readFileSync(path, "utf-8"));
+    expect(data.user.display_name).toBe("Export SE Owner");
+    expect(JSON.stringify(data.groups)).toContain("Export SE Room");
+    expect(JSON.stringify(data.messages)).toContain("Export this message");
+    expect(JSON.stringify(data)).not.toContain("safe-password-123");
+    fs.unlinkSync(path);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("exporting account data downloads a JSON dump of my data on Pixel 6a (round 437)", async ({ browser }) => {
+  // Round 437: the round-127 export flow (iPhone 15), round 435
+  // (Galaxy S24) and round 436 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The sidebar collapses to 0x0 once inside a room at
+  // phone widths (round 86), so "Export data" is only reachable
+  // from the room list, via "Back to rooms". The Next.js dev
+  // overlay indicator covers the button at phone widths, so the
+  // test removes the portal before clicking (harness
+  // accommodation, not a product change, same as rounds 120/127).
+  // The dump must contain the user's display name, room and
+  // message, and no password.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Export 6a Owner");
+    await page.getByPlaceholder("Email").fill(`r437-exp-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Export 6a Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Export 6a Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Export this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = `/tmp/r437-export-${Date.now()}.json`;
+    await download.saveAs(path);
+    const data = JSON.parse(fs.readFileSync(path, "utf-8"));
+    expect(data.user.display_name).toBe("Export 6a Owner");
+    expect(JSON.stringify(data.groups)).toContain("Export 6a Room");
+    expect(JSON.stringify(data.messages)).toContain("Export this message");
+    expect(JSON.stringify(data)).not.toContain("safe-password-123");
+    fs.unlinkSync(path);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("exporting account data downloads a JSON dump of my data on iPhone 14 (round 438)", async ({ browser }) => {
+  // Round 438: the round-127 export flow (iPhone 15), round 435
+  // (Galaxy S24), round 436 (iPhone SE) and round 437 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The sidebar collapses to 0x0 once inside
+  // a room at phone widths (round 86), so "Export data" is only
+  // reachable from the room list, via "Back to rooms". The
+  // Next.js dev overlay indicator covers the button at phone
+  // widths, so the test removes the portal before clicking
+  // (harness accommodation, not a product change, same as rounds
+  // 120/127). The dump must contain the user's display name,
+  // room and message, and no password.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Export 14 Owner");
+    await page.getByPlaceholder("Email").fill(`r438-exp-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Export 14 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Export 14 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Export this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = `/tmp/r438-export-${Date.now()}.json`;
+    await download.saveAs(path);
+    const data = JSON.parse(fs.readFileSync(path, "utf-8"));
+    expect(data.user.display_name).toBe("Export 14 Owner");
+    expect(JSON.stringify(data.groups)).toContain("Export 14 Room");
+    expect(JSON.stringify(data.messages)).toContain("Export this message");
+    expect(JSON.stringify(data)).not.toContain("safe-password-123");
+    fs.unlinkSync(path);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("exporting account data downloads a JSON dump of my data on Pixel 6 (round 439)", async ({ browser }) => {
+  // Round 439: the round-127 export flow (iPhone 15), round 435
+  // (Galaxy S24), round 436 (iPhone SE), round 437 (Pixel 6a)
+  // and round 438 (iPhone 14) re-checked on the Pixel 6 device
+  // profile (412x915, touch + mobile UA + DSF 2.625). The sidebar
+  // collapses to 0x0 once inside a room at phone widths (round
+  // 86), so "Export data" is only reachable from the room list,
+  // via "Back to rooms". The Next.js dev overlay indicator covers
+  // the button at phone widths, so the test removes the portal
+  // before clicking (harness accommodation, not a product change,
+  // same as rounds 120/127). The dump must contain the user's
+  // display name, room and message, and no password. This
+  // completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Export 6 Owner");
+    await page.getByPlaceholder("Email").fill(`r439-exp-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Export 6 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Export 6 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Export this message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    const path = `/tmp/r439-export-${Date.now()}.json`;
+    await download.saveAs(path);
+    const data = JSON.parse(fs.readFileSync(path, "utf-8"));
+    expect(data.user.display_name).toBe("Export 6 Owner");
+    expect(JSON.stringify(data.groups)).toContain("Export 6 Room");
+    expect(JSON.stringify(data.messages)).toContain("Export this message");
+    expect(JSON.stringify(data)).not.toContain("safe-password-123");
+    fs.unlinkSync(path);
+  } finally {
+    await ctx.close();
+  }
+});

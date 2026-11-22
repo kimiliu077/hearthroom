@@ -269,3 +269,187 @@ test("the lightbox fits on Galaxy S24 (round 234)", async ({ browser }) => {
     await ctx.close();
   }
 });
+
+test("the lightbox fits on iPhone SE (round 404)", async ({ browser }) => {
+  // Round 404: the round-54/161/234 lightbox fit re-checked on
+  // the iPhone SE device profile (375x667, touch + mobile UA +
+  // DSF 2). The lightbox image is capped at 90vh / 92vw and its
+  // close button is absolute right-4 top-4; the 1200x900 upload
+  // would overflow a 375px viewport without the caps.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox SE");
+    await page.getByPlaceholder("Email").fill(`r404-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox SE Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("se big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "se big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "se big photo", 200);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the lightbox fits on Pixel 6a (round 405)", async ({ browser }) => {
+  // Round 405: the round-54/161/234 lightbox fit and round 404
+  // (iPhone SE) re-checked on the Pixel 6a device profile
+  // (412x892, touch + mobile UA + DSF 2.63). The lightbox image
+  // is capped at 90vh / 92vw and its close button is absolute
+  // right-4 top-4; the 1200x900 upload would overflow a 412px
+  // viewport without the caps.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox 6a");
+    await page.getByPlaceholder("Email").fill(`r405-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox 6a Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("6a big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "6a big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "6a big photo", 200);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the lightbox fits on iPhone 14 (round 406)", async ({ browser }) => {
+  // Round 406: the round-54/161/234 lightbox fit, round 404
+  // (iPhone SE) and round 405 (Pixel 6a) re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF
+  // 3). The lightbox image is capped at 90vh / 92vw and its
+  // close button is absolute right-4 top-4; the 1200x900 upload
+  // would overflow a 390px viewport without the caps.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox 14");
+    await page.getByPlaceholder("Email").fill(`r406-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox 14 Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("14 big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "14 big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "14 big photo", 200);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the lightbox fits on Pixel 6 (round 407)", async ({ browser }) => {
+  // Round 407: the round-54/161/234 lightbox fit, round 404
+  // (iPhone SE), round 405 (Pixel 6a) and round 406 (iPhone 14)
+  // re-checked on the Pixel 6 device profile (412x915, touch +
+  // mobile UA + DSF 2.625). The lightbox image is capped at 90vh
+  // / 92vw and its close button is absolute right-4 top-4; the
+  // 1200x900 upload would overflow a 412px viewport without the
+  // caps. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByPlaceholder("Display name").or(page.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+    if (await page.getByRole("button", { name: "Need an account? Register" }).count()) {
+      await page.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+    }
+    await expect(page.getByPlaceholder("Display name")).toBeVisible();
+    await page.getByPlaceholder("Display name").fill("Lightbox 6");
+    await page.getByPlaceholder("Email").fill(`r407-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox 6 Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(page), mimeType: "image/png" });
+    await expect(page.getByText("big.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("6 big photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "6 big photo" })).toBeVisible({ timeout: 15000 });
+    const dialog = await openLightboxFromArticle(page, "6 big photo", 200);
+    const viewport = page.viewportSize()!;
+    const bigBox = await dialog.locator("img").boundingBox();
+    expect(bigBox, "lightbox image box").toBeTruthy();
+    expect(bigBox!.width, "lightbox image width").toBeLessThanOrEqual(viewport.width);
+    expect(bigBox!.height, "lightbox image height").toBeLessThanOrEqual(viewport.height);
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await closeBtn.boundingBox();
+    expect(closeBox, "lightbox close box").toBeTruthy();
+    expect(closeBox!.x + closeBox!.width, "lightbox close right edge").toBeLessThanOrEqual(viewport.width);
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

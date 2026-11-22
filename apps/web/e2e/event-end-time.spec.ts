@@ -205,3 +205,188 @@ test("an event card with an end time and a long location fits the Pixel 6 drawer
     await ctx.close();
   }
 });
+
+test("an event card with an end time and a long location fits the Galaxy S24 drawer (round 535)", async ({ browser }: { browser: Browser }) => {
+  // Round 535: the round-151 end-time card (iPhone 15) re-checked on
+  // the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). At 360px the card lives in
+  // the 331px drawer and its date line holds start + "to" + end +
+  // location; with a long title and location the line must wrap
+  // (break-words) instead of pushing the drawer wider than the
+  // viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"], timezoneId: "America/Los_Angeles" });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("End Time S24");
+    await page.getByPlaceholder("Email").fill(`r535-end-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event End S24 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await expect(page.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    const longTitle = "Movie night with a very long title that keeps going on and on";
+    const longLocation = "Cinema City Center Multiplex Auditorium 12, 1234 Long Street Name Boulevard";
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.locator('input[name="ends_at"]').fill("2030-01-02T20:30");
+    await panel.getByPlaceholder("Location (optional)").fill(longLocation);
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    await expect(panel.locator("small", { hasText: "to" })).toBeVisible();
+    await expect(panel.getByText(longLocation)).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const panelScroll = await panel.evaluate((el) => el.scrollWidth);
+    expect(panelScroll, "events drawer does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+    const docScroll = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(docScroll, "page does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an event card with an end time and a long location fits the iPhone SE drawer (round 536)", async ({ browser }: { browser: Browser }) => {
+  // Round 536: the round-151 end-time card (iPhone 15) and round
+  // 535 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). At 375px the card lives
+  // in the 346px drawer and its date line holds start + "to" + end
+  // + location; with a long title and location the line must wrap
+  // (break-words) instead of pushing the drawer wider than the
+  // viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"], timezoneId: "America/Los_Angeles" });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("End Time SE");
+    await page.getByPlaceholder("Email").fill(`r536-end-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event End SE Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await expect(page.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    const longTitle = "Movie night with a very long title that keeps going on and on";
+    const longLocation = "Cinema City Center Multiplex Auditorium 12, 1234 Long Street Name Boulevard";
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.locator('input[name="ends_at"]').fill("2030-01-02T20:30");
+    await panel.getByPlaceholder("Location (optional)").fill(longLocation);
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    await expect(panel.locator("small", { hasText: "to" })).toBeVisible();
+    await expect(panel.getByText(longLocation)).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const panelScroll = await panel.evaluate((el) => el.scrollWidth);
+    expect(panelScroll, "events drawer does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+    const docScroll = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(docScroll, "page does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an event card with an end time and a long location fits the Pixel 6a drawer (round 537)", async ({ browser }: { browser: Browser }) => {
+  // Round 537: the round-151 end-time card (iPhone 15), round 535
+  // (Galaxy S24) and round 536 (iPhone SE) re-checked on the Pixel
+  // 6a device profile (412x892, touch + mobile UA + DSF 2.63). At
+  // 412px the card lives in the 380px drawer and its date line
+  // holds start + "to" + end + location; with a long title and
+  // location the line must wrap (break-words) instead of pushing
+  // the drawer wider than the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"], timezoneId: "America/Los_Angeles" });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("End Time 6a");
+    await page.getByPlaceholder("Email").fill(`r537-end-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event End 6a Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await expect(page.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    const longTitle = "Movie night with a very long title that keeps going on and on";
+    const longLocation = "Cinema City Center Multiplex Auditorium 12, 1234 Long Street Name Boulevard";
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.locator('input[name="ends_at"]').fill("2030-01-02T20:30");
+    await panel.getByPlaceholder("Location (optional)").fill(longLocation);
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    await expect(panel.locator("small", { hasText: "to" })).toBeVisible();
+    await expect(panel.getByText(longLocation)).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const panelScroll = await panel.evaluate((el) => el.scrollWidth);
+    expect(panelScroll, "events drawer does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+    const docScroll = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(docScroll, "page does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an event card with an end time and a long location fits the iPhone 14 drawer (round 538)", async ({ browser }: { browser: Browser }) => {
+  // Round 538: the round-151 end-time card (iPhone 15), round 535
+  // (Galaxy S24), round 536 (iPhone SE) and round 537 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). At 390px the card lives in the 361px drawer
+  // and its date line holds start + "to" + end + location; with a
+  // long title and location the line must wrap (break-words) instead
+  // of pushing the drawer wider than the viewport. This completes
+  // the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"], timezoneId: "America/Los_Angeles" });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("End Time 14");
+    await page.getByPlaceholder("Email").fill(`r538-end-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event End 14 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "Events", exact: true }).click();
+    await expect(page.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    const longTitle = "Movie night with a very long title that keeps going on and on";
+    const longLocation = "Cinema City Center Multiplex Auditorium 12, 1234 Long Street Name Boulevard";
+    await panel.getByPlaceholder("Event name").fill(longTitle);
+    await panel.locator('input[name="starts_at"]').fill("2030-01-02T18:00");
+    await panel.locator('input[name="ends_at"]').fill("2030-01-02T20:30");
+    await panel.getByPlaceholder("Location (optional)").fill(longLocation);
+    await panel.getByRole("button", { name: "Add reminder" }).click();
+    await expect(panel.getByText(longTitle)).toBeVisible({ timeout: 15000 });
+    await expect(panel.locator("small", { hasText: "to" })).toBeVisible();
+    await expect(panel.getByText(longLocation)).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const panelScroll = await panel.evaluate((el) => el.scrollWidth);
+    expect(panelScroll, "events drawer does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+    const docScroll = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(docScroll, "page does not overflow horizontally").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});

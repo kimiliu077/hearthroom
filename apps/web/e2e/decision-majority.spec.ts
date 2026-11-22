@@ -399,3 +399,272 @@ test("a majority decision approves at 2 of 3 on Pixel 6a (round 243)", async ({ 
     await cContext.close();
   }
 });
+
+test("a majority decision approves at 2 of 3 on Galaxy S24 (round 417)", async ({ browser }) => {
+  // Round 417: the round-175 majority-approve flow (iPhone 15)
+  // re-checked on the Galaxy S24 device profile (360x780, touch +
+  // mobile UA + DSF 3 — the narrowest real device), all three
+  // users on the profile. At phone widths the drawer starts
+  // closed, so openPlans opens it via "Room info" first; the
+  // drawer stays open across tab switches. 2 of 3 agreeing must
+  // approve without the owner.
+  test.setTimeout(300_000);
+  const ownerContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const bContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const cContext = await browser.newContext({ ...devices["Galaxy S24"] });
+  const owner = await ownerContext.newPage();
+  const b = await bContext.newPage();
+  const c = await cContext.newPage();
+  const unique = Date.now();
+  const roomName = "Majority S24 Room";
+  try {
+    await register(b, "Majority S24 B", `r417-b-${unique}@example.com`);
+    await register(c, "Majority S24 C", `r417-c-${unique}@example.com`);
+    await register(owner, "Majority S24 Owner", `r417-owner-${unique}@example.com`);
+    await createRoom(owner, roomName);
+    await b.goto(await invite(owner, `r417-b-${unique}@example.com`));
+    await expect(b.locator("header").getByText(roomName)).toBeVisible();
+    await c.goto(await invite(owner, `r417-c-${unique}@example.com`));
+    await expect(c.locator("header").getByText(roomName)).toBeVisible();
+
+    const openPlansMobile = async (page: Page) => {
+      if ((await page.locator(".context nav").count()) === 0) {
+        await page.getByRole("button", { name: "Room info" }).click();
+        await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+      }
+      await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
+      await expect(page.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    };
+
+    await openPlansMobile(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("Majority S24 trip");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await owner.getByLabel("Approval rule").selectOption({ label: "Majority is enough" });
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    await expect(owner.getByText("Majority S24 trip")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Majority rule")).toBeVisible();
+    await expect(owner.getByText("0/3 confirmed")).toBeVisible();
+    await expect(owner.getByText("Still discussing")).toBeVisible();
+    // B agrees: 1/3, still discussing.
+    await openPlansMobile(b);
+    await b.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(b.getByText("1/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(b.getByText("Still discussing")).toBeVisible();
+    // C agrees: 2/3 tips a majority — approved without the owner.
+    await openPlansMobile(c);
+    const agreeBox = await c.getByRole("button", { name: "I agree", exact: true }).boundingBox();
+    expect(agreeBox, "I agree button box").toBeTruthy();
+    expect(agreeBox!.x + agreeBox!.width, "I agree right edge").toBeLessThanOrEqual(360);
+    await c.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(c.getByText("2/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(c.getByText("Majority agreed")).toBeVisible();
+    await expect(owner.getByText("Majority agreed")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("2/3 confirmed")).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await bContext.close();
+    await cContext.close();
+  }
+});
+
+test("a majority decision approves at 2 of 3 on iPhone SE (round 418)", async ({ browser }) => {
+  // Round 418: the round-175 majority-approve flow (iPhone 15)
+  // and round 417 (Galaxy S24) re-checked on the iPhone SE
+  // device profile (375x667, touch + mobile UA + DSF 2), all
+  // three users on the profile. At phone widths the drawer
+  // starts closed, so openPlans opens it via "Room info" first;
+  // the drawer stays open across tab switches. 2 of 3 agreeing
+  // must approve without the owner.
+  test.setTimeout(300_000);
+  const ownerContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const bContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const cContext = await browser.newContext({ ...devices["iPhone SE"] });
+  const owner = await ownerContext.newPage();
+  const b = await bContext.newPage();
+  const c = await cContext.newPage();
+  const unique = Date.now();
+  const roomName = "Majority SE Room";
+  try {
+    await register(b, "Majority SE B", `r418-b-${unique}@example.com`);
+    await register(c, "Majority SE C", `r418-c-${unique}@example.com`);
+    await register(owner, "Majority SE Owner", `r418-owner-${unique}@example.com`);
+    await createRoom(owner, roomName);
+    await b.goto(await invite(owner, `r418-b-${unique}@example.com`));
+    await expect(b.locator("header").getByText(roomName)).toBeVisible();
+    await c.goto(await invite(owner, `r418-c-${unique}@example.com`));
+    await expect(c.locator("header").getByText(roomName)).toBeVisible();
+
+    const openPlansMobile = async (page: Page) => {
+      if ((await page.locator(".context nav").count()) === 0) {
+        await page.getByRole("button", { name: "Room info" }).click();
+        await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+      }
+      await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
+      await expect(page.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    };
+
+    await openPlansMobile(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("Majority SE trip");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await owner.getByLabel("Approval rule").selectOption({ label: "Majority is enough" });
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    await expect(owner.getByText("Majority SE trip")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Majority rule")).toBeVisible();
+    await expect(owner.getByText("0/3 confirmed")).toBeVisible();
+    await expect(owner.getByText("Still discussing")).toBeVisible();
+    // B agrees: 1/3, still discussing.
+    await openPlansMobile(b);
+    await b.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(b.getByText("1/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(b.getByText("Still discussing")).toBeVisible();
+    // C agrees: 2/3 tips a majority — approved without the owner.
+    await openPlansMobile(c);
+    const agreeBox = await c.getByRole("button", { name: "I agree", exact: true }).boundingBox();
+    expect(agreeBox, "I agree button box").toBeTruthy();
+    expect(agreeBox!.x + agreeBox!.width, "I agree right edge").toBeLessThanOrEqual(375);
+    await c.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(c.getByText("2/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(c.getByText("Majority agreed")).toBeVisible();
+    await expect(owner.getByText("Majority agreed")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("2/3 confirmed")).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await bContext.close();
+    await cContext.close();
+  }
+});
+
+test("a majority decision approves at 2 of 3 on iPhone 14 (round 419)", async ({ browser }) => {
+  // Round 419: the round-175 majority-approve flow (iPhone 15),
+  // round 417 (Galaxy S24) and round 418 (iPhone SE) re-checked
+  // on the iPhone 14 device profile (390x844, touch + mobile UA
+  // + DSF 3), all three users on the profile. At phone widths
+  // the drawer starts closed, so openPlans opens it via "Room
+  // info" first; the drawer stays open across tab switches. 2 of
+  // 3 agreeing must approve without the owner.
+  test.setTimeout(300_000);
+  const ownerContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const bContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const cContext = await browser.newContext({ ...devices["iPhone 14"] });
+  const owner = await ownerContext.newPage();
+  const b = await bContext.newPage();
+  const c = await cContext.newPage();
+  const unique = Date.now();
+  const roomName = "Majority 14 Room";
+  try {
+    await register(b, "Majority 14 B", `r419-b-${unique}@example.com`);
+    await register(c, "Majority 14 C", `r419-c-${unique}@example.com`);
+    await register(owner, "Majority 14 Owner", `r419-owner-${unique}@example.com`);
+    await createRoom(owner, roomName);
+    await b.goto(await invite(owner, `r419-b-${unique}@example.com`));
+    await expect(b.locator("header").getByText(roomName)).toBeVisible();
+    await c.goto(await invite(owner, `r419-c-${unique}@example.com`));
+    await expect(c.locator("header").getByText(roomName)).toBeVisible();
+
+    const openPlansMobile = async (page: Page) => {
+      if ((await page.locator(".context nav").count()) === 0) {
+        await page.getByRole("button", { name: "Room info" }).click();
+        await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+      }
+      await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
+      await expect(page.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    };
+
+    await openPlansMobile(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("Majority 14 trip");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await owner.getByLabel("Approval rule").selectOption({ label: "Majority is enough" });
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    await expect(owner.getByText("Majority 14 trip")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Majority rule")).toBeVisible();
+    await expect(owner.getByText("0/3 confirmed")).toBeVisible();
+    await expect(owner.getByText("Still discussing")).toBeVisible();
+    // B agrees: 1/3, still discussing.
+    await openPlansMobile(b);
+    await b.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(b.getByText("1/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(b.getByText("Still discussing")).toBeVisible();
+    // C agrees: 2/3 tips a majority — approved without the owner.
+    await openPlansMobile(c);
+    const agreeBox = await c.getByRole("button", { name: "I agree", exact: true }).boundingBox();
+    expect(agreeBox, "I agree button box").toBeTruthy();
+    expect(agreeBox!.x + agreeBox!.width, "I agree right edge").toBeLessThanOrEqual(390);
+    await c.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(c.getByText("2/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(c.getByText("Majority agreed")).toBeVisible();
+    await expect(owner.getByText("Majority agreed")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("2/3 confirmed")).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await bContext.close();
+    await cContext.close();
+  }
+});
+
+test("a majority decision approves at 2 of 3 on Pixel 6 (round 420)", async ({ browser }) => {
+  // Round 420: the round-175 majority-approve flow (iPhone 15),
+  // round 417 (Galaxy S24), round 418 (iPhone SE) and round 419
+  // (iPhone 14) re-checked on the Pixel 6 device profile
+  // (412x915, touch + mobile UA + DSF 2.625), all three users on
+  // the profile. At phone widths the drawer starts closed, so
+  // openPlans opens it via "Room info" first; the drawer stays
+  // open across tab switches. 2 of 3 agreeing must approve
+  // without the owner. This completes the matrix.
+  test.setTimeout(300_000);
+  const ownerContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const bContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const cContext = await browser.newContext({ ...devices["Pixel 6"] });
+  const owner = await ownerContext.newPage();
+  const b = await bContext.newPage();
+  const c = await cContext.newPage();
+  const unique = Date.now();
+  const roomName = "Majority 6 Room";
+  try {
+    await register(b, "Majority 6 B", `r420-b-${unique}@example.com`);
+    await register(c, "Majority 6 C", `r420-c-${unique}@example.com`);
+    await register(owner, "Majority 6 Owner", `r420-owner-${unique}@example.com`);
+    await createRoom(owner, roomName);
+    await b.goto(await invite(owner, `r420-b-${unique}@example.com`));
+    await expect(b.locator("header").getByText(roomName)).toBeVisible();
+    await c.goto(await invite(owner, `r420-c-${unique}@example.com`));
+    await expect(c.locator("header").getByText(roomName)).toBeVisible();
+
+    const openPlansMobile = async (page: Page) => {
+      if ((await page.locator(".context nav").count()) === 0) {
+        await page.getByRole("button", { name: "Room info" }).click();
+        await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+      }
+      await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
+      await expect(page.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    };
+
+    await openPlansMobile(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("Majority 6 trip");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Beach or mountains?");
+    await owner.getByLabel("Approval rule").selectOption({ label: "Majority is enough" });
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    await expect(owner.getByText("Majority 6 trip")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Majority rule")).toBeVisible();
+    await expect(owner.getByText("0/3 confirmed")).toBeVisible();
+    await expect(owner.getByText("Still discussing")).toBeVisible();
+    // B agrees: 1/3, still discussing.
+    await openPlansMobile(b);
+    await b.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(b.getByText("1/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(b.getByText("Still discussing")).toBeVisible();
+    // C agrees: 2/3 tips a majority — approved without the owner.
+    await openPlansMobile(c);
+    const agreeBox = await c.getByRole("button", { name: "I agree", exact: true }).boundingBox();
+    expect(agreeBox, "I agree button box").toBeTruthy();
+    expect(agreeBox!.x + agreeBox!.width, "I agree right edge").toBeLessThanOrEqual(412);
+    await c.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(c.getByText("2/3 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(c.getByText("Majority agreed")).toBeVisible();
+    await expect(owner.getByText("Majority agreed")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("2/3 confirmed")).toBeVisible();
+  } finally {
+    await ownerContext.close();
+    await bContext.close();
+    await cContext.close();
+  }
+});

@@ -205,3 +205,204 @@ test("the retention setting survives a reload on Galaxy S24 (round 250)", async 
     await ctx.close();
   }
 });
+
+test("the retention setting survives a reload on iPhone SE (round 485)", async ({ browser }) => {
+  // Round 485: the round-138 flow (iPhone 15) and round 250
+  // (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The drawer is only
+  // 346px wide and the retention select sits in the People panel;
+  // the select must fit and the setting must persist server-side
+  // across a reload. Phone-safe registration (round 46) and "Room
+  // info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retention SE Owner");
+    await page.getByPlaceholder("Email").fill(`r485-ret-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retention SE Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    const select = panel.getByLabel("Automatically delete messages older than");
+    await expect(select).toHaveValue("");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "retention select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "retention select right edge").toBeLessThanOrEqual(375);
+    await select.selectOption("90");
+    await expect.poll(async () => {
+      const ctx = await page.evaluate(async () => {
+        const groups = await (await fetch("http://127.0.0.1:8100/groups", { credentials: "include" })).json();
+        const context = await (await fetch(`http://127.0.0.1:8100/groups/${groups[0].id}/context`, { credentials: "include" })).json();
+        return context.retention_days;
+      });
+      return ctx;
+    }, { timeout: 15000 }).toBe(90);
+    await page.reload();
+    await expect(page.locator("header").getByText("Retention SE Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    await expect(panel.getByLabel("Automatically delete messages older than")).toHaveValue("90");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the retention setting survives a reload on Pixel 6a (round 486)", async ({ browser }) => {
+  // Round 486: the round-138 flow (iPhone 15), round 250 (Galaxy
+  // S24) and round 485 (iPhone SE) re-checked on the Pixel 6a
+  // device profile (412x892, touch + mobile UA + DSF 2.63). The
+  // retention select sits in the People panel; the select must fit
+  // and the setting must persist server-side across a reload.
+  // Phone-safe registration (round 46) and "Room info" to open
+  // the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retention 6a Owner");
+    await page.getByPlaceholder("Email").fill(`r486-ret-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retention 6a Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    const select = panel.getByLabel("Automatically delete messages older than");
+    await expect(select).toHaveValue("");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "retention select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "retention select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption("90");
+    await expect.poll(async () => {
+      const ctx = await page.evaluate(async () => {
+        const groups = await (await fetch("http://127.0.0.1:8100/groups", { credentials: "include" })).json();
+        const context = await (await fetch(`http://127.0.0.1:8100/groups/${groups[0].id}/context`, { credentials: "include" })).json();
+        return context.retention_days;
+      });
+      return ctx;
+    }, { timeout: 15000 }).toBe(90);
+    await page.reload();
+    await expect(page.locator("header").getByText("Retention 6a Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    await expect(panel.getByLabel("Automatically delete messages older than")).toHaveValue("90");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the retention setting survives a reload on iPhone 14 (round 487)", async ({ browser }) => {
+  // Round 487: the round-138 flow (iPhone 15), round 250 (Galaxy
+  // S24), round 485 (iPhone SE) and round 486 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The retention select sits in the People
+  // panel; the select must fit and the setting must persist
+  // server-side across a reload. Phone-safe registration (round
+  // 46) and "Room info" to open the drawer (round 83).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retention 14 Owner");
+    await page.getByPlaceholder("Email").fill(`r487-ret-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retention 14 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    const select = panel.getByLabel("Automatically delete messages older than");
+    await expect(select).toHaveValue("");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "retention select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "retention select right edge").toBeLessThanOrEqual(390);
+    await select.selectOption("90");
+    await expect.poll(async () => {
+      const ctx = await page.evaluate(async () => {
+        const groups = await (await fetch("http://127.0.0.1:8100/groups", { credentials: "include" })).json();
+        const context = await (await fetch(`http://127.0.0.1:8100/groups/${groups[0].id}/context`, { credentials: "include" })).json();
+        return context.retention_days;
+      });
+      return ctx;
+    }, { timeout: 15000 }).toBe(90);
+    await page.reload();
+    await expect(page.locator("header").getByText("Retention 14 Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    await expect(panel.getByLabel("Automatically delete messages older than")).toHaveValue("90");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the retention setting survives a reload on Pixel 6 (round 488)", async ({ browser }) => {
+  // Round 488: the round-138 flow (iPhone 15), round 250 (Galaxy
+  // S24), round 485 (iPhone SE), round 486 (Pixel 6a) and round
+  // 487 (iPhone 14) re-checked on the Pixel 6 device profile
+  // (412x915, touch + mobile UA + DSF 2.625). The retention select
+  // sits in the People panel; the select must fit and the setting
+  // must persist server-side across a reload. Phone-safe
+  // registration (round 46) and "Room info" to open the drawer
+  // (round 83). This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retention 6 Owner");
+    await page.getByPlaceholder("Email").fill(`r488-ret-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retention 6 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    const select = panel.getByLabel("Automatically delete messages older than");
+    await expect(select).toHaveValue("");
+    const selectBox = await select.boundingBox();
+    expect(selectBox, "retention select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "retention select right edge").toBeLessThanOrEqual(412);
+    await select.selectOption("90");
+    await expect.poll(async () => {
+      const ctx = await page.evaluate(async () => {
+        const groups = await (await fetch("http://127.0.0.1:8100/groups", { credentials: "include" })).json();
+        const context = await (await fetch(`http://127.0.0.1:8100/groups/${groups[0].id}/context`, { credentials: "include" })).json();
+        return context.retention_days;
+      });
+      return ctx;
+    }, { timeout: 15000 }).toBe(90);
+    await page.reload();
+    await expect(page.locator("header").getByText("Retention 6 Room")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openPeople(page);
+    await expect(panel.getByLabel("Automatically delete messages older than")).toHaveValue("90");
+  } finally {
+    await ctx.close();
+  }
+});

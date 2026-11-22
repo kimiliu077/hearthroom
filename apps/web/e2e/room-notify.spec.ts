@@ -226,3 +226,150 @@ test("a granted notification permission shows no error on Pixel 6a (round 237)",
     await ctx.close();
   }
 });
+
+test("a denied notification permission shows the blocked banner on Galaxy S24 (round 396)", async ({ browser }) => {
+  // Round 396: the round-98 denied branch (iPhone 15) re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA
+  // + DSF 3 — the narrowest real device). The banner renders in
+  // the room view (mx-4), which stays visible when a room is open
+  // at phone widths — unlike the list-view banner the round-90
+  // fix moved. It must appear and fit the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify S24 Denied");
+    await page.getByPlaceholder("Email").fill(`r396-no-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify S24 Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    const viewport = page.viewportSize()!;
+    const bannerBox = await banner.boundingBox();
+    expect(bannerBox, "blocked banner box").toBeTruthy();
+    expect(bannerBox!.x + bannerBox!.width, "blocked banner right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a denied notification permission shows the blocked banner on iPhone SE (round 397)", async ({ browser }) => {
+  // Round 397: the round-98 denied branch (iPhone 15) and round
+  // 396 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The banner renders in
+  // the room view (mx-4), which stays visible when a room is open
+  // at phone widths — unlike the list-view banner the round-90
+  // fix moved. It must appear and fit the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify SE Denied");
+    await page.getByPlaceholder("Email").fill(`r397-no-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify SE Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    const viewport = page.viewportSize()!;
+    const bannerBox = await banner.boundingBox();
+    expect(bannerBox, "blocked banner box").toBeTruthy();
+    expect(bannerBox!.x + bannerBox!.width, "blocked banner right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a denied notification permission shows the blocked banner on iPhone 14 (round 398)", async ({ browser }) => {
+  // Round 398: the round-98 denied branch (iPhone 15), round 396
+  // (Galaxy S24) and round 397 (iPhone SE) re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF
+  // 3). The banner renders in the room view (mx-4), which stays
+  // visible when a room is open at phone widths — unlike the
+  // list-view banner the round-90 fix moved. It must appear and
+  // fit the viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify 14 Denied");
+    await page.getByPlaceholder("Email").fill(`r398-no-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify 14 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify 14 Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    const viewport = page.viewportSize()!;
+    const bannerBox = await banner.boundingBox();
+    expect(bannerBox, "blocked banner box").toBeTruthy();
+    expect(bannerBox!.x + bannerBox!.width, "blocked banner right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a denied notification permission shows the blocked banner on Pixel 6 (round 399)", async ({ browser }) => {
+  // Round 399: the round-98 denied branch (iPhone 15), round 396
+  // (Galaxy S24), round 397 (iPhone SE) and round 398 (iPhone
+  // 14) re-checked on the Pixel 6 device profile (412x915, touch
+  // + mobile UA + DSF 2.625). The banner renders in the room view
+  // (mx-4), which stays visible when a room is open at phone
+  // widths — unlike the list-view banner the round-90 fix moved.
+  // It must appear and fit the viewport. This completes the
+  // matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notify 6 Denied");
+    await page.getByPlaceholder("Email").fill(`r399-no-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Notify 6 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Notify 6 Room")).toBeVisible();
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    const viewport = page.viewportSize()!;
+    const bannerBox = await banner.boundingBox();
+    expect(bannerBox, "blocked banner box").toBeTruthy();
+    expect(bannerBox!.x + bannerBox!.width, "blocked banner right edge").toBeLessThanOrEqual(viewport.width);
+  } finally {
+    await ctx.close();
+  }
+});

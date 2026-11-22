@@ -206,3 +206,285 @@ test("deleting an account needs the right password, then signs out for good at 3
     await ctx.close();
   }
 });
+
+test("deleting an account needs the right password, then signs out for good on Galaxy S24 (round 530)", async ({ browser }) => {
+  // Round 530: the round-90 account deletion flow (iPhone 15)
+  // re-checked on the Galaxy S24 device profile (360x780, touch +
+  // mobile UA + DSF 3 — the narrowest real device). The sidebar
+  // collapses to 0x0 once inside a room at phone widths (round 86),
+  // so "Delete account" is reached from the room list via "Back to
+  // rooms". The welcome hero is hidden at phone widths (round 46),
+  // so the re-login poll watches the sidebar "New room" button
+  // instead of the hero heading.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    const email = `r530-del-${Date.now()}@example.com`;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete S24 Me");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete S24 Account Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete S24 Account Room")).toBeVisible();
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    // A wrong password leaves the account (and the session) alone.
+    page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByRole("button", { name: "Delete S24 Account Room" })).toBeVisible();
+    // The right password deletes the account and signs out.
+    page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    // The deleted account can no longer sign in. Wait for the login to
+    // resolve either way first (round 33): the welcome signal here is
+    // the sidebar "New room" button, since the hero is hidden at 360px.
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(async () => {
+      if (await page.locator("aside").getByRole("button", { name: /New room/ }).count()) return "welcome";
+      if (await page.getByText("Invalid credentials").count()) return "error";
+      return "pending";
+    }, { timeout: 15000 }).toBe("error");
+    await expect(page.getByText("Invalid credentials")).toBeVisible();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting an account needs the right password, then signs out for good on iPhone SE (round 531)", async ({ browser }) => {
+  // Round 531: the round-90 account deletion flow (iPhone 15) and
+  // round 530 (Galaxy S24) re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2). The sidebar
+  // collapses to 0x0 once inside a room at phone widths (round 86),
+  // so "Delete account" is reached from the room list via "Back to
+  // rooms". The welcome hero is hidden at phone widths (round 46),
+  // so the re-login poll watches the sidebar "New room" button
+  // instead of the hero heading.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    const email = `r531-del-${Date.now()}@example.com`;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete SE Me");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete SE Account Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete SE Account Room")).toBeVisible();
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    // A wrong password leaves the account (and the session) alone.
+    page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByRole("button", { name: "Delete SE Account Room" })).toBeVisible();
+    // The right password deletes the account and signs out.
+    page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    // The deleted account can no longer sign in. Wait for the login to
+    // resolve either way first (round 33): the welcome signal here is
+    // the sidebar "New room" button, since the hero is hidden at 375px.
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(async () => {
+      if (await page.locator("aside").getByRole("button", { name: /New room/ }).count()) return "welcome";
+      if (await page.getByText("Invalid credentials").count()) return "error";
+      return "pending";
+    }, { timeout: 15000 }).toBe("error");
+    await expect(page.getByText("Invalid credentials")).toBeVisible();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting an account needs the right password, then signs out for good on Pixel 6a (round 532)", async ({ browser }) => {
+  // Round 532: the round-90 account deletion flow (iPhone 15),
+  // round 530 (Galaxy S24) and round 531 (iPhone SE) re-checked on
+  // the Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The sidebar collapses to 0x0 once inside a room at phone
+  // widths (round 86), so "Delete account" is reached from the room
+  // list via "Back to rooms". The welcome hero is hidden at phone
+  // widths (round 46), so the re-login poll watches the sidebar "New
+  // room" button instead of the hero heading.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    const email = `r532-del-${Date.now()}@example.com`;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 6a Me");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 6a Account Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 6a Account Room")).toBeVisible();
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    // A wrong password leaves the account (and the session) alone.
+    page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByRole("button", { name: "Delete 6a Account Room" })).toBeVisible();
+    // The right password deletes the account and signs out.
+    page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    // The deleted account can no longer sign in. Wait for the login to
+    // resolve either way first (round 33): the welcome signal here is
+    // the sidebar "New room" button, since the hero is hidden at 412px.
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(async () => {
+      if (await page.locator("aside").getByRole("button", { name: /New room/ }).count()) return "welcome";
+      if (await page.getByText("Invalid credentials").count()) return "error";
+      return "pending";
+    }, { timeout: 15000 }).toBe("error");
+    await expect(page.getByText("Invalid credentials")).toBeVisible();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting an account needs the right password, then signs out for good on iPhone 14 (round 533)", async ({ browser }) => {
+  // Round 533: the round-90 account deletion flow (iPhone 15),
+  // round 530 (Galaxy S24), round 531 (iPhone SE) and round 532
+  // (Pixel 6a) re-checked on the iPhone 14 device profile
+  // (390x844, touch + mobile UA + DSF 3). The sidebar collapses to
+  // 0x0 once inside a room at phone widths (round 86), so "Delete
+  // account" is reached from the room list via "Back to rooms". The
+  // welcome hero is hidden at phone widths (round 46), so the
+  // re-login poll watches the sidebar "New room" button instead of
+  // the hero heading.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    const email = `r533-del-${Date.now()}@example.com`;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 14 Me");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 14 Account Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 14 Account Room")).toBeVisible();
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    // A wrong password leaves the account (and the session) alone.
+    page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByRole("button", { name: "Delete 14 Account Room" })).toBeVisible();
+    // The right password deletes the account and signs out.
+    page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    // The deleted account can no longer sign in. Wait for the login to
+    // resolve either way first (round 33): the welcome signal here is
+    // the sidebar "New room" button, since the hero is hidden at 390px.
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(async () => {
+      if (await page.locator("aside").getByRole("button", { name: /New room/ }).count()) return "welcome";
+      if (await page.getByText("Invalid credentials").count()) return "error";
+      return "pending";
+    }, { timeout: 15000 }).toBe("error");
+    await expect(page.getByText("Invalid credentials")).toBeVisible();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting an account needs the right password, then signs out for good on Pixel 6 (round 534)", async ({ browser }) => {
+  // Round 534: the round-90 account deletion flow (iPhone 15),
+  // round 530 (Galaxy S24), round 531 (iPhone SE), round 532
+  // (Pixel 6a) and round 533 (iPhone 14) re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // sidebar collapses to 0x0 once inside a room at phone widths
+  // (round 86), so "Delete account" is reached from the room list
+  // via "Back to rooms". The welcome hero is hidden at phone widths
+  // (round 46), so the re-login poll watches the sidebar "New room"
+  // button instead of the hero heading. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    const email = `r534-del-${Date.now()}@example.com`;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete 6 Me");
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Delete 6 Account Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Delete 6 Account Room")).toBeVisible();
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    // A wrong password leaves the account (and the session) alone.
+    page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("aside").getByRole("button", { name: "Delete 6 Account Room" })).toBeVisible();
+    // The right password deletes the account and signs out.
+    page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    // The deleted account can no longer sign in. Wait for the login to
+    // resolve either way first (round 33): the welcome signal here is
+    // the sidebar "New room" button, since the hero is hidden at 412px.
+    await page.getByPlaceholder("Email").fill(email);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(async () => {
+      if (await page.locator("aside").getByRole("button", { name: /New room/ }).count()) return "welcome";
+      if (await page.getByText("Invalid credentials").count()) return "error";
+      return "pending";
+    }, { timeout: 15000 }).toBe("error");
+    await expect(page.getByText("Invalid credentials")).toBeVisible();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

@@ -139,3 +139,256 @@ test("reactions toggle on and off with a count chip at 320px (round 109)", async
     await ctx.close();
   }
 });
+
+test("reactions toggle on and off with a count chip on Galaxy S24 (round 382)", async ({ browser }) => {
+  // Round 382: the round-96 reactions flow (iPhone 15) and round
+  // 109 (320px) re-checked on the Galaxy S24 device profile
+  // (360x780, touch + mobile UA + DSF 3 — the narrowest real
+  // device). The quick reaction buttons are hover-revealed on the
+  // article; toggling must update the count chip, and the choice
+  // must persist across reload (server truth).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reaction S24 Owner");
+    await page.getByPlaceholder("Email").fill(`r382-react-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Reaction S24 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Reaction S24 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    // Reload: the reaction must be server truth.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Reaction S24 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Reaction S24 Room" }).click();
+      await expect(page.locator("header").getByText("Reaction S24 Room")).toBeVisible({ timeout: 30000 });
+    }
+    const reloaded = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(reloaded).toBeVisible({ timeout: 15000 });
+    await expect(reloaded.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reactions toggle on and off with a count chip on iPhone SE (round 383)", async ({ browser }) => {
+  // Round 383: the round-96 reactions flow (iPhone 15) and round
+  // 382 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The quick reaction
+  // buttons are hover-revealed on the article; toggling must
+  // update the count chip, and the choice must persist across
+  // reload (server truth).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reaction SE Owner");
+    await page.getByPlaceholder("Email").fill(`r383-react-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Reaction SE Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Reaction SE Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    // Reload: the reaction must be server truth.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Reaction SE Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Reaction SE Room" }).click();
+      await expect(page.locator("header").getByText("Reaction SE Room")).toBeVisible({ timeout: 30000 });
+    }
+    const reloaded = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(reloaded).toBeVisible({ timeout: 15000 });
+    await expect(reloaded.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reactions toggle on and off with a count chip on Pixel 6a (round 384)", async ({ browser }) => {
+  // Round 384: the round-96 reactions flow (iPhone 15), round
+  // 382 (Galaxy S24) and round 383 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The quick reaction buttons are hover-revealed on the
+  // article; toggling must update the count chip, and the choice
+  // must persist across reload (server truth).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reaction 6a Owner");
+    await page.getByPlaceholder("Email").fill(`r384-react-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Reaction 6a Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Reaction 6a Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    // Reload: the reaction must be server truth.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Reaction 6a Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Reaction 6a Room" }).click();
+      await expect(page.locator("header").getByText("Reaction 6a Room")).toBeVisible({ timeout: 30000 });
+    }
+    const reloaded = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(reloaded).toBeVisible({ timeout: 15000 });
+    await expect(reloaded.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reactions toggle on and off with a count chip on iPhone 14 (round 385)", async ({ browser }) => {
+  // Round 385: the round-96 reactions flow (iPhone 15), round
+  // 382 (Galaxy S24), round 383 (iPhone SE) and round 384 (Pixel
+  // 6a) re-checked on the iPhone 14 device profile (390x844,
+  // touch + mobile UA + DSF 3). The quick reaction buttons are
+  // hover-revealed on the article; toggling must update the
+  // count chip, and the choice must persist across reload
+  // (server truth).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reaction 14 Owner");
+    await page.getByPlaceholder("Email").fill(`r385-react-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Reaction 14 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Reaction 14 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    // Reload: the reaction must be server truth.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Reaction 14 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Reaction 14 Room" }).click();
+      await expect(page.locator("header").getByText("Reaction 14 Room")).toBeVisible({ timeout: 30000 });
+    }
+    const reloaded = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(reloaded).toBeVisible({ timeout: 15000 });
+    await expect(reloaded.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reactions toggle on and off with a count chip on Pixel 6 (round 386)", async ({ browser }) => {
+  // Round 386: the round-96 reactions flow (iPhone 15), round
+  // 382 (Galaxy S24), round 383 (iPhone SE), round 384 (Pixel
+  // 6a) and round 385 (iPhone 14) re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // quick reaction buttons are hover-revealed on the article;
+  // toggling must update the count chip, and the choice must
+  // persist across reload (server truth). This completes the
+  // matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reaction 6 Owner");
+    await page.getByPlaceholder("Email").fill(`r386-react-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("Reaction 6 Room");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Reaction 6 Room")).toBeVisible();
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    // Reload: the reaction must be server truth.
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("Reaction 6 Room").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "Reaction 6 Room" }).click();
+      await expect(page.locator("header").getByText("Reaction 6 Room")).toBeVisible({ timeout: 30000 });
+    }
+    const reloaded = page.locator("article[data-message-id]", { hasText: "React to this" });
+    await expect(reloaded).toBeVisible({ timeout: 15000 });
+    await expect(reloaded.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await ctx.close();
+  }
+});

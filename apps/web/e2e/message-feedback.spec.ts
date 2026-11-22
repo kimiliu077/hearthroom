@@ -149,3 +149,248 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
     await ctx.close();
   }
 });
+
+test("agent message feedback sticks and survives a reload on Galaxy S24 (round 372)", async ({ browser }) => {
+  // Round 372: the round-97 feedback flow (iPhone 15) and round
+  // 110 (320px) re-checked on the Galaxy S24 device profile
+  // (360x780, touch + mobile UA + DSF 3 — the narrowest real
+  // device). The demo room is entered via the sidebar's "Try a
+  // shared plan" button; the ✓ must move between Helpful / Not
+  // helpful and survive reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback S24 Tester");
+    await page.getByPlaceholder("Email").fill(`r372-fb-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
+    // Helpful first: the menu shows the ✓ on the chosen item.
+    let article = await openMenu(page);
+    await article.getByRole("button", { name: "Helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    // Switching to Not helpful moves the ✓.
+    await article.getByRole("button", { name: "Not helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
+    // Reload: the choice is server truth, not local state.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
+      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    }
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("agent message feedback sticks and survives a reload on iPhone SE (round 373)", async ({ browser }) => {
+  // Round 373: the round-97 feedback flow (iPhone 15) and round
+  // 372 (Galaxy S24) re-checked on the iPhone SE device profile
+  // (375x667, touch + mobile UA + DSF 2). The demo room is
+  // entered via the sidebar's "Try a shared plan" button; the ✓
+  // must move between Helpful / Not helpful and survive reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback SE Tester");
+    await page.getByPlaceholder("Email").fill(`r373-fb-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
+    // Helpful first: the menu shows the ✓ on the chosen item.
+    let article = await openMenu(page);
+    await article.getByRole("button", { name: "Helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    // Switching to Not helpful moves the ✓.
+    await article.getByRole("button", { name: "Not helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
+    // Reload: the choice is server truth, not local state.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
+      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    }
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("agent message feedback sticks and survives a reload on Pixel 6a (round 374)", async ({ browser }) => {
+  // Round 374: the round-97 feedback flow (iPhone 15), round 372
+  // (Galaxy S24) and round 373 (iPhone SE) re-checked on the
+  // Pixel 6a device profile (412x892, touch + mobile UA + DSF
+  // 2.63). The demo room is entered via the sidebar's "Try a
+  // shared plan" button; the ✓ must move between Helpful / Not
+  // helpful and survive reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback 6a Tester");
+    await page.getByPlaceholder("Email").fill(`r374-fb-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
+    // Helpful first: the menu shows the ✓ on the chosen item.
+    let article = await openMenu(page);
+    await article.getByRole("button", { name: "Helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    // Switching to Not helpful moves the ✓.
+    await article.getByRole("button", { name: "Not helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
+    // Reload: the choice is server truth, not local state.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
+      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    }
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("agent message feedback sticks and survives a reload on iPhone 14 (round 375)", async ({ browser }) => {
+  // Round 375: the round-97 feedback flow (iPhone 15), round 372
+  // (Galaxy S24), round 373 (iPhone SE) and round 374 (Pixel 6a)
+  // re-checked on the iPhone 14 device profile (390x844, touch +
+  // mobile UA + DSF 3). The demo room is entered via the sidebar's
+  // "Try a shared plan" button; the ✓ must move between Helpful /
+  // Not helpful and survive reload.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback 14 Tester");
+    await page.getByPlaceholder("Email").fill(`r375-fb-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
+    // Helpful first: the menu shows the ✓ on the chosen item.
+    let article = await openMenu(page);
+    await article.getByRole("button", { name: "Helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    // Switching to Not helpful moves the ✓.
+    await article.getByRole("button", { name: "Not helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
+    // Reload: the choice is server truth, not local state.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
+      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    }
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)", async ({ browser }) => {
+  // Round 376: the round-97 feedback flow (iPhone 15), round 372
+  // (Galaxy S24), round 373 (iPhone SE), round 374 (Pixel 6a)
+  // and round 375 (iPhone 14) re-checked on the Pixel 6 device
+  // profile (412x915, touch + mobile UA + DSF 2.625). The demo
+  // room is entered via the sidebar's "Try a shared plan"
+  // button; the ✓ must move between Helpful / Not helpful and
+  // survive reload. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback 6 Tester");
+    await page.getByPlaceholder("Email").fill(`r376-fb-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
+    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
+    // Helpful first: the menu shows the ✓ on the chosen item.
+    let article = await openMenu(page);
+    await article.getByRole("button", { name: "Helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    // Switching to Not helpful moves the ✓.
+    await article.getByRole("button", { name: "Not helpful", exact: true }).click();
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
+    // Reload: the choice is server truth, not local state.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    if (!inRoom) {
+      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
+      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    }
+    article = await openMenu(page);
+    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

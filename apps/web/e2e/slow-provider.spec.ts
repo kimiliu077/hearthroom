@@ -660,3 +660,291 @@ test("a second mention while a slow run holds the only AI slot fails busy on iPh
     await ctx.close();
   }
 });
+
+test("a provider that never answers fails at ~180s with a localized error on Galaxy S24 (round 293)", async ({ browser }) => {
+  // Round 293: the 180s-timeout flow (round 10 desktop, round 203
+  // iPhone 15, round 254 Pixel 6a, round 286 iPhone SE) re-checked
+  // on the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). The stub never answers
+  // (240s delay); the run must fail at ~180s with the localized
+  // "生成超时，请重试。" (not the raw English), the failed card must
+  // fit 360px, and the agent must not be stuck — a fresh mention
+  // afterwards must start a new run and get its reply.
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 240_000;
+  stub.state.chunks = ["NEVER_S24_OK"];
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Timeout S24 Tester");
+    await page.getByPlaceholder("Email").fill(`timeout-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Timeout S24 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow240");
+    await switchToZh(page);
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke take forever");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const failed = page.locator(".agent-run-card.agent-run-failed");
+    await expect(failed).toBeVisible({ timeout: 200_000 });
+    const failedBox = await failed.first().boundingBox();
+    expect(failedBox, "failed card box").toBeTruthy();
+    expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(363);
+    const error = page.locator(".agent-run-error").first();
+    await expect(error).toContainText("生成超时，请重试。");
+    await expect(error).not.toContainText("Generation timed out");
+    stub.state.delayMs = 0;
+    stub.state.chunks = ["FAST_AFTER_TIMEOUT_S24_OK"];
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke now answer fast");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "FAST_AFTER_TIMEOUT_S24_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});
+
+test("a slow provider that answers in ~130s still delivers its reply on Galaxy S24 (round 297)", async ({ browser }) => {
+  // Round 297: the 130s slow-provider flow (round 10 desktop, round
+  // 202 iPhone 15, round 253 Pixel 6a, round 282 iPhone SE)
+  // re-checked on the Galaxy S24 device profile (360x780, touch +
+  // mobile UA + DSF 3 — the narrowest real device). The long-wait
+  // run card — Thinking pill with the Ollama "est. 20–60s" ETA,
+  // still Generating at 60s, reply delivered at ~130s — must fit
+  // 360px.
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 130_000;
+  stub.state.chunks = ["SLOW130_S24_OK"];
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Slow S24 Tester");
+    await page.getByPlaceholder("Email").fill(`slow-s24-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Slow S24 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow130");
+    await page.getByPlaceholder(/Share a thought/).fill("@Slowpoke take your time");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card").first();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(/Thinking/);
+    await expect(card).toContainText(/est\. 20–60s/);
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "run card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(363);
+    await page.waitForTimeout(60_000);
+    await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
+    await expect(card).toBeVisible();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW130_S24_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 120_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});
+
+test("a slow provider that answers in ~130s still delivers its reply on iPhone 14 (round 312)", async ({ browser }) => {
+  // Round 312: the 130s slow-provider flow (round 10 desktop, round
+  // 202 iPhone 15, round 253 Pixel 6a, round 282 iPhone SE, round
+  // 297 Galaxy S24) re-checked on the iPhone 14 device profile
+  // (390x844, touch + mobile UA + DSF 3). The long-wait run card
+  // — Thinking pill with the Ollama "est. 20–60s" ETA, still
+  // Generating at 60s, reply delivered at ~130s — must fit 390px.
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 130_000;
+  stub.state.chunks = ["SLOW130_14_OK"];
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Slow 14 Tester");
+    await page.getByPlaceholder("Email").fill(`slow-14-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Slow 14 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow130");
+    await page.getByPlaceholder(/Share a thought/).fill("@Slowpoke take your time");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card").first();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(/Thinking/);
+    await expect(card).toContainText(/est\. 20–60s/);
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "run card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(393);
+    await page.waitForTimeout(60_000);
+    await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
+    await expect(card).toBeVisible();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW130_14_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 120_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});
+
+test("a provider that never answers fails at ~180s with a localized error on iPhone 14 (round 313)", async ({ browser }) => {
+  // Round 313: the 180s slow-provider flow (round 10 desktop, round
+  // 203 iPhone 15, round 254 Pixel 6a, round 286 iPhone SE, round
+  // 293 Galaxy S24) re-checked on the iPhone 14 device profile
+  // (390x844, touch + mobile UA + DSF 3). The run must fail at
+  // ~180s with the localized "生成超时，请重试。" (not "Generation
+  // timed out"), the failed card must fit 390px, and a fast
+  // re-mention must then deliver (agent not stuck).
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 240_000;
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Slow Timeout 14 Tester");
+    await page.getByPlaceholder("Email").fill(`slow-timeout-14-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Slow Timeout 14 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow240");
+    await switchToZh(page);
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke hello?");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const failedCard = page.locator(".agent-run-card.agent-run-failed").first();
+    await expect(failedCard).toBeVisible({ timeout: 240_000 });
+    const failedBox = await failedCard.boundingBox();
+    expect(failedBox, "failed run card box").toBeTruthy();
+    expect(failedBox!.x + failedBox!.width, "failed run card right edge").toBeLessThanOrEqual(393);
+    const error = page.locator(".agent-run-error").first();
+    await expect(error).toContainText("生成超时，请重试。");
+    await expect(error).not.toContainText("Generation timed out");
+    // The agent must not be stuck after the timeout: switch the
+    // stub to a fast reply and re-mention.
+    stub.state.delayMs = 100;
+    stub.state.chunks = ["SLOW180_14_OK"];
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke are you back?");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW180_14_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});
+
+test("a slow provider that answers in ~130s still delivers its reply on Pixel 6 (round 314)", async ({ browser }) => {
+  // Round 314: the 130s slow-provider flow (round 10 desktop, round
+  // 202 iPhone 15, round 253 Pixel 6a, round 282 iPhone SE, round
+  // 297 Galaxy S24, round 312 iPhone 14) re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // long-wait run card — Thinking pill with the Ollama "est.
+  // 20–60s" ETA, still Generating at 60s, reply delivered at
+  // ~130s — must fit 412px. This completes the 130s matrix.
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 130_000;
+  stub.state.chunks = ["SLOW130_6_OK"];
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Slow 6 Tester");
+    await page.getByPlaceholder("Email").fill(`slow-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Slow 6 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow130");
+    await page.getByPlaceholder(/Share a thought/).fill("@Slowpoke take your time");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const card = page.locator(".agent-run-card").first();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(/Thinking/);
+    await expect(card).toContainText(/est\. 20–60s/);
+    const cardBox = await card.boundingBox();
+    expect(cardBox, "run card box").toBeTruthy();
+    expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(415);
+    await page.waitForTimeout(60_000);
+    await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
+    await expect(card).toBeVisible();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW130_6_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 120_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});
+
+test("a provider that never answers fails at ~180s with a localized error on Pixel 6 (round 315)", async ({ browser }) => {
+  // Round 315: the 180s-timeout flow (round 10 desktop, round 203
+  // iPhone 15, round 254 Pixel 6a, round 286 iPhone SE, round 293
+  // Galaxy S24, round 313 iPhone 14) re-checked on the Pixel 6
+  // device profile (412x915, touch + mobile UA + DSF 2.625). The
+  // stub never answers (240s delay); the run must fail at ~180s
+  // with the localized "生成超时，请重试。" (not the raw English),
+  // the failed card must fit 412px, and the agent must not be
+  // stuck — a fresh mention afterwards must start a new run and
+  // get its reply. This completes the 180s matrix.
+  test.setTimeout(300_000);
+  const stub = createSlowStub();
+  stub.state.delayMs = 240_000;
+  stub.state.chunks = ["NEVER_6_OK"];
+  await stub.start();
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Timeout 6 Tester");
+    await page.getByPlaceholder("Email").fill(`timeout-6-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Timeout 6 Room");
+    await addOllamaHelper(page, "Slowpoke", "slow240");
+    await switchToZh(page);
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke take forever");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const failed = page.locator(".agent-run-card.agent-run-failed");
+    await expect(failed).toBeVisible({ timeout: 200_000 });
+    const failedBox = await failed.first().boundingBox();
+    expect(failedBox, "failed card box").toBeTruthy();
+    expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(415);
+    const error = page.locator(".agent-run-error").first();
+    await expect(error).toContainText("生成超时，请重试。");
+    await expect(error).not.toContainText("Generation timed out");
+    stub.state.delayMs = 0;
+    stub.state.chunks = ["FAST_AFTER_TIMEOUT_6_OK"];
+    await page.getByPlaceholder(/分享一个想法/).fill("@Slowpoke now answer fast");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "FAST_AFTER_TIMEOUT_6_OK" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await stub.stop();
+    await ctx.close();
+  }
+});

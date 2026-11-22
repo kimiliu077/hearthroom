@@ -100,3 +100,106 @@ test("P2 iPhone SE (320px): header fits, one action row, no overlap", async ({ b
   expect(m.headerHeight).toBeLessThanOrEqual(190);
   await context.close();
 });
+
+test("P3 Galaxy S24: header fits in ~180px, one action row, no overlap (round 490)", async ({ browser }) => {
+  // Round 490: the P1 iPhone 15 header regression re-checked on
+  // the Galaxy S24 device profile (360x780, touch + mobile UA +
+  // DSF 3 — the narrowest real device). The header must stay
+  // ~180px tall, the actions row a single scrollable row, the
+  // helper strip one row, and the title must not overlap Invite.
+  const context = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await context.newPage();
+  await register(page, "Phone Header");
+  await createRoom(page, "test1");
+  await addHelper(page, "nomi");
+  await addHelper(page, "gemini");
+  const m = await measureHeader(page);
+  console.log("HEADER360 " + JSON.stringify(m));
+  expect(m.titleOverlapsInvite).toBe(false);
+  expect(m.stripRows).toBe(1);
+  expect(m.actionsRows).toBe(1);
+  expect(m.headerHeight).toBeLessThanOrEqual(190);
+  // Every action stays reachable: the last button (•••) opens the menu
+  // even when it starts off-screen in the scrollable row.
+  await page.getByRole("button", { name: "More room actions" }).click();
+  await expect(page.getByText("Today digest")).toBeVisible();
+  await context.close();
+});
+
+test("P4 Pixel 6a: header fits in ~180px, one action row, no overlap (round 491)", async ({ browser }) => {
+  // Round 491: the P1 iPhone 15 header regression and round 490
+  // (Galaxy S24) re-checked on the Pixel 6a device profile
+  // (412x892, touch + mobile UA + DSF 2.63). The header must stay
+  // ~180px tall, the actions row a single scrollable row, the
+  // helper strip one row, and the title must not overlap Invite.
+  const context = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await context.newPage();
+  await register(page, "Phone Header");
+  await createRoom(page, "test1");
+  await addHelper(page, "nomi");
+  await addHelper(page, "gemini");
+  const m = await measureHeader(page);
+  console.log("HEADER412 " + JSON.stringify(m));
+  expect(m.titleOverlapsInvite).toBe(false);
+  expect(m.stripRows).toBe(1);
+  expect(m.actionsRows).toBe(1);
+  expect(m.headerHeight).toBeLessThanOrEqual(190);
+  // Every action stays reachable: the last button (•••) opens the menu
+  // even when it starts off-screen in the scrollable row.
+  await page.getByRole("button", { name: "More room actions" }).click();
+  await expect(page.getByText("Today digest")).toBeVisible();
+  await context.close();
+});
+
+test("P5 iPhone 14: header fits in ~180px, one action row, no overlap (round 492)", async ({ browser }) => {
+  // Round 492: the P1 iPhone 15 header regression, round 490
+  // (Galaxy S24) and round 491 (Pixel 6a) re-checked on the
+  // iPhone 14 device profile (390x844, touch + mobile UA + DSF
+  // 3). The header must stay ~180px tall, the actions row a
+  // single scrollable row, the helper strip one row, and the title
+  // must not overlap Invite.
+  const context = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await context.newPage();
+  await register(page, "Phone Header");
+  await createRoom(page, "test1");
+  await addHelper(page, "nomi");
+  await addHelper(page, "gemini");
+  const m = await measureHeader(page);
+  console.log("HEADER390-14 " + JSON.stringify(m));
+  expect(m.titleOverlapsInvite).toBe(false);
+  expect(m.stripRows).toBe(1);
+  expect(m.actionsRows).toBe(1);
+  expect(m.headerHeight).toBeLessThanOrEqual(190);
+  // Every action stays reachable: the last button (•••) opens the menu
+  // even when it starts off-screen in the scrollable row.
+  await page.getByRole("button", { name: "More room actions" }).click();
+  await expect(page.getByText("Today digest")).toBeVisible();
+  await context.close();
+});
+
+test("P6 Pixel 6: header fits in ~180px, one action row, no overlap (round 493)", async ({ browser }) => {
+  // Round 493: the P1 iPhone 15 header regression, round 490
+  // (Galaxy S24), round 491 (Pixel 6a) and round 492 (iPhone 14)
+  // re-checked on the Pixel 6 device profile (412x915, touch +
+  // mobile UA + DSF 2.625). The header must stay ~180px tall, the
+  // actions row a single scrollable row, the helper strip one row,
+  // and the title must not overlap Invite. This completes the
+  // matrix.
+  const context = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await context.newPage();
+  await register(page, "Phone Header");
+  await createRoom(page, "test1");
+  await addHelper(page, "nomi");
+  await addHelper(page, "gemini");
+  const m = await measureHeader(page);
+  console.log("HEADER412-6 " + JSON.stringify(m));
+  expect(m.titleOverlapsInvite).toBe(false);
+  expect(m.stripRows).toBe(1);
+  expect(m.actionsRows).toBe(1);
+  expect(m.headerHeight).toBeLessThanOrEqual(190);
+  // Every action stays reachable: the last button (•••) opens the menu
+  // even when it starts off-screen in the scrollable row.
+  await page.getByRole("button", { name: "More room actions" }).click();
+  await expect(page.getByText("Today digest")).toBeVisible();
+  await context.close();
+});

@@ -186,3 +186,151 @@ test("an action shows overdue past its due date until marked DONE on Galaxy S24 
     await ctx.close();
   }
 });
+
+test("an action shows overdue past its due date until marked DONE on iPhone SE (round 400)", async ({ browser }) => {
+  // Round 400: the round-163/192 status flow re-checked on the
+  // iPhone SE device profile (375x667, touch + mobile UA + DSF
+  // 2). Create an action with a past due date in the drawer's
+  // Next tab, see the Overdue flag, then mark it DONE via the
+  // status select — the flag must clear and the card must show ✓.
+  // The status select must stay inside the card at this width.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action SE", `r400-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action SE Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(375);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an action shows overdue past its due date until marked DONE on Pixel 6a (round 401)", async ({ browser }) => {
+  // Round 401: the round-163/192 status flow and round 400
+  // (iPhone SE) re-checked on the Pixel 6a device profile
+  // (412x892, touch + mobile UA + DSF 2.63). Create an action
+  // with a past due date in the drawer's Next tab, see the
+  // Overdue flag, then mark it DONE via the status select — the
+  // flag must clear and the card must show ✓. The status select
+  // must stay inside the card at this width.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action 6a", `r401-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action 6a Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(412);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an action shows overdue past its due date until marked DONE on iPhone 14 (round 402)", async ({ browser }) => {
+  // Round 402: the round-163/192 status flow, round 400 (iPhone
+  // SE) and round 401 (Pixel 6a) re-checked on the iPhone 14
+  // device profile (390x844, touch + mobile UA + DSF 3). Create
+  // an action with a past due date in the drawer's Next tab, see
+  // the Overdue flag, then mark it DONE via the status select —
+  // the flag must clear and the card must show ✓. The status
+  // select must stay inside the card at this width.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action 14", `r402-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action 14 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(390);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("an action shows overdue past its due date until marked DONE on Pixel 6 (round 403)", async ({ browser }) => {
+  // Round 403: the round-163/192 status flow, round 400 (iPhone
+  // SE), round 401 (Pixel 6a) and round 402 (iPhone 14)
+  // re-checked on the Pixel 6 device profile (412x915, touch +
+  // mobile UA + DSF 2.625). Create an action with a past due date
+  // in the drawer's Next tab, see the Overdue flag, then mark it
+  // DONE via the status select — the flag must clear and the card
+  // must show ✓. The status select must stay inside the card at
+  // this width. This completes the matrix.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6"] });
+  const page = await ctx.newPage();
+  try {
+    await register(page, "Action 6", `r403-action-${Date.now()}@example.com`);
+    await createRoom(page, "Action 6 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toBeVisible({ timeout: 15000 });
+    const panel = page.locator(".context");
+    await page.locator(".context nav").getByRole("button", { name: "Next", exact: true }).click();
+    await expect(panel.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await panel.getByPlaceholder("What needs to happen next?").fill("Buy milk");
+    await panel.getByLabel("Optional reminder").fill("2020-01-01T09:00");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText(/○ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toBeVisible();
+    const card = panel.locator(".rounded-xl", { hasText: "Buy milk" });
+    const statusSelect = card.locator("select").first();
+    const selectBox = await statusSelect.boundingBox();
+    expect(selectBox, "status select box").toBeTruthy();
+    expect(selectBox!.x + selectBox!.width, "status select right edge").toBeLessThanOrEqual(412);
+    await statusSelect.selectOption("DONE");
+    await expect(panel.getByText(/✓ Buy milk/)).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Overdue/)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
