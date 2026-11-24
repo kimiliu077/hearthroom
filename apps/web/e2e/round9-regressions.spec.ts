@@ -7626,3 +7626,3841 @@ test("deleting a room from the header menu returns to the room list at 412px (ro
     await ctx.close();
   }
 });
+test("a voice note sent in a DM renders its player inside the viewport at 412px (round 861)", async ({ browser }: { browser: Browser }) => {
+  // Round 861: UI-DIRECTION PROBE #83 — DM voice player at 412px
+  // (user 2026-11-15: mobile UI first). The 848 flow re-checked at
+  // 412px: the member on a 412px phone opens a DM with the owner
+  // from People, records a voice note with the fake mic, stops it,
+  // and the sent voice message shows a "▶️ Play voice note" button.
+  // Tapping it loads an <audio controls> player (max-w-full) plus a
+  // playback speed select, all inside the 85%-wide bubble in the
+  // dialog card. Play button, player and select must all sit inside
+  // the 412px viewport with no horizontal overflow.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r861-dmvoice-412-member-${unique}@example.com`;
+  const memberContext = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerContext = await browser.newContext();
+  const member = await memberContext.newPage();
+  const owner = await ownerContext.newPage();
+  try {
+    await register(owner, "DM Voice 412 Owner", `r861-dmvoice-412-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Voice 412 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Voice 412 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Voice 412 Room")).toBeVisible();
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = member.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    const mic = card.getByTitle("Record voice");
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await member.waitForTimeout(1500);
+    await card.getByTitle("Record voice").click();
+    const playButton = card.getByRole("button", { name: /Play voice note/ });
+    await expect(playButton).toBeVisible({ timeout: 30000 });
+    const playBox = await playButton.boundingBox();
+    console.log(`round 861: play button x=${playBox ? Math.round(playBox.x) : "?"} right=${playBox ? Math.round(playBox.x + playBox.width) : "?"}`);
+    expect(playBox, "play voice button").toBeTruthy();
+    expect(playBox!.x, "play button left").toBeGreaterThanOrEqual(0);
+    expect(playBox!.x + playBox!.width, "play button right edge").toBeLessThanOrEqual(412);
+    await playButton.click();
+    const audio = card.locator("audio");
+    await expect(audio).toBeVisible({ timeout: 15000 });
+    const audioBox = await audio.boundingBox();
+    console.log(`round 861: audio player x=${audioBox ? Math.round(audioBox.x) : "?"} right=${audioBox ? Math.round(audioBox.x + audioBox.width) : "?"}`);
+    expect(audioBox, "audio player").toBeTruthy();
+    expect(audioBox!.x, "player left").toBeGreaterThanOrEqual(0);
+    expect(audioBox!.x + audioBox!.width, "player right edge").toBeLessThanOrEqual(412);
+    const speed = card.getByLabel(/Playback speed/);
+    await expect(speed).toBeVisible();
+    const speedBox = await speed.boundingBox();
+    console.log(`round 861: speed select x=${speedBox ? Math.round(speedBox.x) : "?"} right=${speedBox ? Math.round(speedBox.x + speedBox.width) : "?"}`);
+    expect(speedBox, "speed select").toBeTruthy();
+    expect(speedBox!.x + speedBox!.width, "speed select right edge").toBeLessThanOrEqual(412);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 861: page scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(412);
+    await card.locator("div.mb-3").getByRole("button", { name: "×", exact: true }).click();
+    await expect(member.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("the image lightbox fits at 412px and closes from its × button (round 862)", async ({ browser }: { browser: Browser }) => {
+  // Round 862: UI-DIRECTION PROBE #84 — image lightbox at 412px
+  // (user 2026-11-15: mobile UI first). The 836 flow re-checked at
+  // 412px: same overlay: inset-0 dialog with p-4, image capped at
+  // 92vw, × button absolute right-4 top-4. At 412px the image
+  // renders ~379px wide, so the close button and the image edge are
+  // re-checked against the 412px viewport.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Lightbox 412 Tester");
+    await page.getByPlaceholder("Email").fill(`r862-lightbox-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Lightbox 412 Room");
+    const dataUrl = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 1200; c.height = 900;
+      const ctx2 = c.getContext("2d")!;
+      ctx2.fillStyle = "#c0392b"; ctx2.fillRect(0, 0, 1200, 900);
+      ctx2.fillStyle = "#ffffff"; ctx2.font = "80px sans-serif"; ctx2.fillText("LIGHTBOX", 300, 470);
+      return c.toDataURL("image/png");
+    });
+    await page.locator('input[type="file"]').setInputFiles({ name: "big412.png", buffer: Buffer.from(dataUrl.split(",")[1], "base64"), mimeType: "image/png" });
+    await expect(page.getByText("big412.png")).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("our big photo 412");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]").filter({ hasText: "our big photo 412" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    const toggle = article.getByRole("button", { name: /Preview image|Hide image/ });
+    await expect(toggle).toBeVisible({ timeout: 15000 });
+    if ((await toggle.textContent())?.includes("Preview image")) {
+      await toggle.click();
+    }
+    const inline = article.locator("img");
+    await expect(inline).toBeVisible({ timeout: 15000 });
+    await inline.click();
+    const dialog = page.getByRole("dialog", { name: "Image preview" });
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    const dialogBox = await dialog.boundingBox();
+    console.log(`round 862: dialog x=${dialogBox ? Math.round(dialogBox.x) : "?"} right=${dialogBox ? Math.round(dialogBox.x + dialogBox.width) : "?"} w=${dialogBox ? Math.round(dialogBox.width) : "?"}`);
+    expect(dialogBox, "lightbox dialog").toBeTruthy();
+    expect(dialogBox!.x, "dialog left").toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width, "dialog right edge").toBeLessThanOrEqual(412);
+    const big = dialog.locator("img");
+    const bigBox = await big.boundingBox();
+    console.log(`round 862: image x=${bigBox ? Math.round(bigBox.x) : "?"} right=${bigBox ? Math.round(bigBox.x + bigBox.width) : "?"} w=${bigBox ? Math.round(bigBox.width) : "?"} h=${bigBox ? Math.round(bigBox.height) : "?"}`);
+    expect(bigBox, "lightbox image").toBeTruthy();
+    expect(bigBox!.x, "image left").toBeGreaterThanOrEqual(0);
+    expect(bigBox!.x + bigBox!.width, "image right edge").toBeLessThanOrEqual(412);
+    expect(bigBox!.height, "image height").toBeGreaterThan(150);
+    const close = dialog.getByRole("button", { name: "Close" });
+    const closeBox = await close.boundingBox();
+    console.log(`round 862: close x=${closeBox ? Math.round(closeBox.x) : "?"} right=${closeBox ? Math.round(closeBox.x + closeBox.width) : "?"}`);
+    expect(closeBox, "lightbox close button").toBeTruthy();
+    expect(closeBox!.x, "close left").toBeGreaterThanOrEqual(0);
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(412);
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+    await inline.click();
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 862: page scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(412);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the Highlights panel fits at 412px with a real pinned message inside (round 863)", async ({ browser }: { browser: Browser }) => {
+  // Round 863: UI-DIRECTION PROBE #85 — Highlights panel at 412px
+  // (user 2026-11-15: mobile UI first). The 837 flow re-checked at
+  // 412px: the floating panel is min(24rem, 100vw-2rem) wide — 380px
+  // at this width — and must not paint past either edge, with a real
+  // pinned message inside and the × close button reachable.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Highlights 412 Tester");
+    await page.getByPlaceholder("Email").fill(`r863-highlight-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Highlights 412 Room");
+    await sendMessage(page, "HIGHLIGHT 412 TARGET: a very long pinned message so the Highlights panel row has to wrap inside the narrow panel without pushing past the viewport edge");
+    const target = page.locator("article[data-message-id]").filter({ hasText: "HIGHLIGHT 412 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Pin message" }).click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.filter({ hasText: "HIGHLIGHT 412 TARGET" }).first()).toBeVisible();
+    const box = await panel.boundingBox();
+    console.log(`round 863: panel x=${box ? Math.round(box.x) : "?"} right=${box ? Math.round(box.x + box.width) : "?"} w=${box ? Math.round(box.width) : "?"}`);
+    expect(box, "highlights panel box").toBeTruthy();
+    expect(box!.x, "panel left").toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, "panel right edge").toBeLessThanOrEqual(412);
+    const close = panel.getByRole("button", { name: "×" });
+    const closeBox = await close.boundingBox();
+    console.log(`round 863: close x=${closeBox ? Math.round(closeBox.x) : "?"} right=${closeBox ? Math.round(closeBox.x + closeBox.width) : "?"}`);
+    expect(closeBox, "panel close button").toBeTruthy();
+    expect(closeBox!.x, "close left").toBeGreaterThanOrEqual(0);
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(412);
+    await close.click();
+    await expect(panel).toHaveCount(0);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 863: page scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(412);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the Highlights Saved-by-me section fits at 412px (round 864)", async ({ browser }: { browser: Browser }) => {
+  // Round 864: UI-DIRECTION PROBE #86 — Highlights "Saved by me"
+  // at 412px (user 2026-11-15: mobile UI first). The 838 flow
+  // re-checked at 412px: save a long message from its menu, open
+  // Highlights, and check the "Saved by me" section renders the
+  // message inside the 412px panel (same min(24rem, 100vw-2rem)
+  // geometry — 380px at this width) with the × close button
+  // reachable. The saved row is located by its button role (838
+  // lesson: a wide article/li/div filter selector never resolves
+  // under strict mode).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Saved 412 Tester");
+    await page.getByPlaceholder("Email").fill(`r864-saved-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Saved 412 Room");
+    await sendMessage(page, "SAVED 412 TARGET: a very long message to save so the Saved-by-me row has to wrap inside the narrower panel without pushing past the viewport edge");
+    const target = page.locator("article[data-message-id]").filter({ hasText: "SAVED 412 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Save message" }).click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("Saved by me")).toBeVisible();
+    await expect(panel.filter({ hasText: "SAVED 412 TARGET" }).first()).toBeVisible();
+    const box = await panel.boundingBox();
+    console.log(`round 864: panel x=${box ? Math.round(box.x) : "?"} right=${box ? Math.round(box.x + box.width) : "?"} w=${box ? Math.round(box.width) : "?"}`);
+    expect(box, "highlights panel box").toBeTruthy();
+    expect(box!.x, "panel left").toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, "panel right edge").toBeLessThanOrEqual(412);
+    const close = panel.getByRole("button", { name: "×" });
+    const closeBox = await close.boundingBox();
+    console.log(`round 864: close x=${closeBox ? Math.round(closeBox.x) : "?"} right=${closeBox ? Math.round(closeBox.x + closeBox.width) : "?"}`);
+    expect(closeBox, "panel close button").toBeTruthy();
+    expect(closeBox!.x, "close left").toBeGreaterThanOrEqual(0);
+    expect(closeBox!.x + closeBox!.width, "close right edge").toBeLessThanOrEqual(412);
+    const savedRow = panel.getByRole("button", { name: /SAVED 412 TARGET/ });
+    const rowBox = await savedRow.boundingBox();
+    console.log(`round 864: saved row x=${rowBox ? Math.round(rowBox.x) : "?"} right=${rowBox ? Math.round(rowBox.x + rowBox.width) : "?"}`);
+    expect(rowBox, "saved row box").toBeTruthy();
+    expect(rowBox!.x, "saved row left").toBeGreaterThanOrEqual(0);
+    expect(rowBox!.x + rowBox!.width, "saved row right edge").toBeLessThanOrEqual(412);
+    await close.click();
+    await expect(panel).toHaveCount(0);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 864: page scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(412);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the full invite-accept-message exchange works end to end at 390px (round 865)", async ({ browser }: { browser: Browser }) => {
+  // Round 865: FUNCTIONAL-FLOW PROBE #1 — the core two-user chain at
+  // 390px (user 2026-11-15: phone UI first, functional flows after the
+  // width sweeps; all widths 320/360/375/390/412 swept by round 864).
+  // Owner registers, creates a room, invites a second user by email;
+  // the member registers plain (open mode ignores invite_token) then
+  // opens the invite link, lands in the room, and the two exchange
+  // messages both ways. Each side must see the other's message arrive
+  // live, and neither page may overflow 390px.
+  test.setTimeout(180_000);
+  const memberEmail = `r865-member-${Date.now()}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    // Owner: register at 390px (mobile assertion: sidebar New room button,
+    // not the desktop hero text).
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Flow 865 Owner");
+    await owner.getByPlaceholder("Email").fill(`r865-owner-${Date.now()}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Flow 865 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    console.log(`round 865: invite url captured len=${inviteUrl.length}`);
+    // Member: register plain with the invited email, then open the invite link.
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Flow 865 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Flow 865 Room")).toBeVisible({ timeout: 30000 });
+    console.log("round 865: member landed in room via invite link");
+    // Owner sends; member must see it arrive live.
+    await sendMessage(owner, "FLOW 865 OWNER: welcome to the room");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 865 OWNER" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 865: member saw owner message");
+    // Member replies; owner must see it arrive live.
+    await sendMessage(member, "FLOW 865 MEMBER: thanks, I am in");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 865 MEMBER" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 865: owner saw member reply");
+    // Geometry: neither page overflows 390px.
+    for (const [who, pg] of [["owner", owner], ["member", member]] as const) {
+      const scrollWidth = await pg.evaluate(() => document.documentElement.scrollWidth);
+      console.log(`round 865: ${who} scrollWidth=${scrollWidth}`);
+      expect(scrollWidth, `${who} page scrollWidth`).toBeLessThanOrEqual(390);
+    }
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("the memory add-search-edit-revoke chain works end to end at 390px (round 866)", async ({ browser }: { browser: Browser }) => {
+  // Round 866: FUNCTIONAL-FLOW PROBE #2 — the group-memory CRUD chain
+  // at 390px: add two memories, search narrows, clear restores, edit
+  // one (v1 -> v2, new text searchable), revoke the other. Each step is
+  // covered in isolation elsewhere (memory-search / memory-edit /
+  // edge-cases revoke); this probe chains them in one session to catch
+  // state leaking between steps.
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Flow 866");
+    await page.getByPlaceholder("Email").fill(`r866-memory-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Flow 866 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "Remember", exact: true }).click();
+    await expect(panel.getByPlaceholder("e.g. Mom does not eat spicy food")).toBeVisible({ timeout: 15000 });
+    // Same diagnostic poll as memory-search's addMemory: the add has
+    // flaked in CI (#290/#293/#294), so the failure must name its cause.
+    const addMemory = async (text: string) => {
+      const input = panel.getByPlaceholder("e.g. Mom does not eat spicy food");
+      await input.fill(text);
+      await panel.getByRole("button", { name: "Add memory" }).click();
+      await expect.poll(async () => {
+        if (await panel.getByText(text).count()) return "visible";
+        const alert = page.locator("[role='alert']").first();
+        if (await alert.count()) return "error: " + ((await alert.textContent()) ?? "").replace(/×$/, "").trim();
+        if ((await input.inputValue()) === "") return "cleared-but-missing";
+        return "input-still-filled";
+      }, { timeout: 30000 }).toBe("visible");
+    };
+    // Add A, then edit it while it is the only memory (single Edit button).
+    await addMemory("FLOW 866: Aunt May loves gardening");
+    await expect(panel.getByText(/v1 ·/)).toBeVisible();
+    await panel.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(panel.getByLabel("Memory content")).toHaveValue("FLOW 866: Aunt May loves gardening");
+    await panel.getByLabel("Memory content").fill("FLOW 866: Aunt May loves roses");
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(panel.getByText("FLOW 866: Aunt May loves roses")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("FLOW 866: Aunt May loves gardening", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText(/v2 ·/)).toBeVisible();
+    console.log("round 866: edit A v1 -> v2");
+    // Add B; search narrows to B, then to A by its new text; clearing restores both.
+    await addMemory("FLOW 866: Dad is allergic to peanuts");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanuts");
+    await expect(panel.getByText("FLOW 866: Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("FLOW 866: Aunt May loves roses")).toHaveCount(0);
+    await search.fill("roses");
+    await expect(panel.getByText("FLOW 866: Aunt May loves roses")).toBeVisible();
+    await expect(panel.getByText("FLOW 866: Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("FLOW 866: Aunt May loves roses")).toBeVisible();
+    await expect(panel.getByText("FLOW 866: Dad is allergic to peanuts")).toBeVisible();
+    console.log("round 866: search narrows and clearing restores");
+    // Revoke B, scoped to B's own card: nearest ancestor div with the
+    // Card's rounded-xl class (the filter() scoping hung the probe:
+    // the Revoke click never resolved until the 180s test timeout).
+    const rowB = panel.getByText("FLOW 866: Dad is allergic to peanuts", { exact: true }).locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    console.log(`round 866: revoke row count=${await rowB.count()} revoke buttons=${await rowB.getByRole("button", { name: "Revoke" }).count()}`);
+    await rowB.getByRole("button", { name: "Revoke" }).click({ timeout: 10000 });
+    await expect(panel.getByText("FLOW 866: Dad is allergic to peanuts", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("FLOW 866: Aunt May loves roses")).toBeVisible();
+    console.log("round 866: revoked B, A survives");
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 866: page scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("clicking a mention notification jumps to the message at 390px (round 867)", async ({ browser }: { browser: Browser }) => {
+  // Round 867: FUNCTIONAL-FLOW PROBE #3 — the @-mention -> notification
+  // -> click-to-jump chain at 390px. Owner @-mentions the member, then
+  // buries the mention under filler messages so it starts offscreen;
+  // the member's bell shows the mention, clicking it must jump the
+  // list to the mention (the notifications:547 follow-effect area).
+  // Panel geometry was swept at 375/412px (rounds 840/853); this probe
+  // chains the whole flow and proves the jump lands.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r867-notif-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Notif Chain 867 Owner", `r867-notif-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Notif Chain 867 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Notif Chain 867 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Notif Chain 867 Room")).toBeVisible();
+    // Owner @-mentions the member (Send button, not Enter: Enter with an
+    // open @-picker would select the picker option instead of sending),
+    // then buries the mention under filler messages.
+    await owner.getByPlaceholder(/Share a thought/).fill("@Notif Chain 867 Member FLOW 867: please read this mention");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 867: please read this mention" }).first()).toBeVisible();
+    for (let i = 1; i <= 15; i++) await sendMessage(owner, `FLOW 867 filler ${i}`);
+    // Wait until the member's list is current before judging position.
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 867 filler 15" }).first()).toBeVisible({ timeout: 30000 });
+    const inView = async (pg: Page, text: string) => pg.evaluate((t) => {
+      const article = Array.from(document.querySelectorAll("article[data-message-id]")).find((a) => a.textContent?.includes(t)) as HTMLElement | undefined;
+      if (!article) return "missing";
+      const container = article.closest(".scroll") as HTMLElement | null;
+      if (!container) return "no-container";
+      const r = article.getBoundingClientRect();
+      const c = container.getBoundingClientRect();
+      return r.top >= c.top - 1 && r.bottom <= c.bottom + 1 ? "visible" : "offscreen";
+    }, text);
+    expect(await inView(member, "FLOW 867: please read this mention"), "mention starts offscreen").toBe("offscreen");
+    console.log("round 867: mention starts offscreen for member");
+    // Member opens the bell, finds the mention, clicks it.
+    const bell = member.getByRole("button", { name: "Notifications" });
+    await expect(bell).toBeVisible();
+    await bell.click();
+    const panel = member.locator(".floating-panel").first();
+    await expect(panel).toBeVisible();
+    const item = panel.locator("button").filter({ hasText: "mentioned you" }).first();
+    await expect(item).toBeVisible({ timeout: 30000 });
+    console.log("round 867: mention item arrived in panel");
+    await item.click();
+    await expect.poll(() => inView(member, "FLOW 867: please read this mention"), { timeout: 15000 }).toBe("visible");
+    console.log("round 867: click jumped to the mention");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 867: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("a poll created by the owner collects votes from both members at 390px (round 868)", async ({ browser }: { browser: Browser }) => {
+  // Round 868: FUNCTIONAL-FLOW PROBE #4 — the poll chain at 390px:
+  // owner creates a vote in the drawer Vote tab, the member sees it
+  // arrive via the 2s poll and votes Saturday, the owner votes Sunday,
+  // and both counts plus the total-voters badge update on both sides.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r868-poll-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Poll Chain 868 Owner", `r868-poll-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Poll Chain 868 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Poll Chain 868 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Poll Chain 868 Room")).toBeVisible();
+    // Owner creates the poll (drawer starts open at desktop width).
+    await owner.locator(".context").getByRole("button", { name: "Vote" }).click();
+    await owner.getByPlaceholder("What should we choose?").fill("FLOW 868: Saturday or Sunday?");
+    await owner.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await owner.getByRole("button", { name: "Start a vote" }).click();
+    const ownerQuestion = owner.locator(".context").getByText("FLOW 868: Saturday or Sunday?", { exact: true });
+    await expect(ownerQuestion).toBeVisible({ timeout: 30000 });
+    console.log("round 868: poll created on owner side");
+    // Member opens the drawer, finds the poll, votes Saturday.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context").getByRole("button", { name: "Vote" }).click();
+    const memberQuestion = member.locator(".context").getByText("FLOW 868: Saturday or Sunday?", { exact: true });
+    await expect(memberQuestion).toBeVisible({ timeout: 30000 });
+    console.log("round 868: poll arrived on member side");
+    const memberCard = memberQuestion.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await memberCard.getByRole("button", { name: /Saturday/ }).click();
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("●");
+    await memberCard.getByRole("button", { name: "Save my choice" }).click();
+    await expect.poll(() => memberCard.getByText("1 voted").count(), { timeout: 15000 }).toBe(1);
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("1");
+    console.log("round 868: member voted Saturday, badge 1 voted");
+    // Owner votes Sunday; both sides must show 2 voted.
+    const ownerCard = ownerQuestion.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await ownerCard.getByRole("button", { name: /Sunday/ }).click();
+    await expect(ownerCard.getByRole("button", { name: /Sunday/ })).toContainText("●");
+    await ownerCard.getByRole("button", { name: "Save my choice" }).click();
+    await expect.poll(() => ownerCard.getByText("2 voted").count(), { timeout: 15000 }).toBe(1);
+    await expect(ownerCard.getByRole("button", { name: /Sunday/ })).toContainText("1");
+    console.log("round 868: owner voted Sunday, badge 2 voted");
+    await expect.poll(() => memberCard.getByText("2 voted").count(), { timeout: 30000 }).toBe(1);
+    await expect(memberCard.getByRole("button", { name: /Sunday/ })).toContainText("1");
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("1");
+    console.log("round 868: member side caught up, Saturday 1 / Sunday 1");
+    // Geometry: the poll card fits inside the 390px viewport.
+    const cardBox = await memberCard.boundingBox();
+    expect(cardBox, "poll card must have a box").not.toBeNull();
+    console.log(`round 868: card x=${Math.round(cardBox!.x)} right=${Math.round(cardBox!.x + cardBox!.width)}`);
+    expect(cardBox!.x, "poll card must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(cardBox!.x + cardBox!.width, "poll card must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 868: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("a plan created by the owner reaches Everyone agreed after both confirm at 390px (round 869)", async ({ browser }: { browser: Browser }) => {
+  // Round 869: FUNCTIONAL-FLOW PROBE #5 — the Plans decision chain at
+  // 390px: owner creates a plan in the drawer Plans tab (default
+  // all-humans rule), the member sees it arrive via the 2s poll and
+  // agrees (1/2 confirmed), the owner agrees, and both sides show
+  // 2/2 confirmed + "Everyone agreed".
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r869-plan-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Plan Chain 869 Owner", `r869-plan-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Plan Chain 869 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Plan Chain 869 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Plan Chain 869 Room")).toBeVisible();
+    // Owner creates the plan (drawer starts open at desktop width).
+    await owner.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await owner.getByPlaceholder("What are we planning?").fill("FLOW 869: Hike on Saturday");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Meet at 9am at the trailhead");
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    const ownerTitle = owner.locator(".context").getByText("FLOW 869: Hike on Saturday", { exact: true });
+    await expect(ownerTitle).toBeVisible({ timeout: 30000 });
+    const ownerCard = ownerTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await expect(ownerCard.getByText("0/2 confirmed")).toBeVisible();
+    await expect(ownerCard.getByText("Still discussing")).toBeVisible();
+    console.log("round 869: plan created on owner side, 0/2 confirmed");
+    // Member opens the drawer, finds the plan, agrees.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context").getByRole("button", { name: "Plans" }).click();
+    const memberTitle = member.locator(".context").getByText("FLOW 869: Hike on Saturday", { exact: true });
+    await expect(memberTitle).toBeVisible({ timeout: 30000 });
+    console.log("round 869: plan arrived on member side");
+    const memberCard = memberTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await memberCard.getByRole("button", { name: "I agree" }).click();
+    await expect.poll(() => memberCard.getByText("1/2 confirmed").count(), { timeout: 15000 }).toBe(1);
+    console.log("round 869: member agreed, 1/2 confirmed");
+    // Owner agrees; both sides must show 2/2 confirmed + Everyone agreed.
+    await ownerCard.getByRole("button", { name: "I agree" }).click();
+    await expect.poll(() => ownerCard.getByText("2/2 confirmed").count(), { timeout: 15000 }).toBe(1);
+    await expect(ownerCard.getByText("Everyone agreed")).toBeVisible();
+    console.log("round 869: owner agreed, 2/2 confirmed, Everyone agreed");
+    await expect.poll(() => memberCard.getByText("2/2 confirmed").count(), { timeout: 30000 }).toBe(1);
+    await expect(memberCard.getByText("Everyone agreed")).toBeVisible();
+    console.log("round 869: member side caught up, 2/2 confirmed, Everyone agreed");
+    // Geometry: the plan card fits inside the 390px viewport.
+    const cardBox = await memberCard.boundingBox();
+    expect(cardBox, "plan card must have a box").not.toBeNull();
+    console.log(`round 869: card x=${Math.round(cardBox!.x)} right=${Math.round(cardBox!.x + cardBox!.width)}`);
+    expect(cardBox!.x, "plan card must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(cardBox!.x + cardBox!.width, "plan card must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 869: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an event created by the owner shows up for the member and survives an edit at 390px (round 870)", async ({ browser }: { browser: Browser }) => {
+  // Round 870: FUNCTIONAL-FLOW PROBE #6 — the Events chain at 390px:
+  // owner creates an event in the drawer Events tab, the member sees
+  // it arrive via the 2s poll (title + location + reminder line), the
+  // owner edits the title, and the member side shows the new title.
+  // The start time is built ~25h ahead at the top of the hour so the
+  // minute-precision datetime-local input never straddles a boundary;
+  // the exact rendered time string is not asserted (browser TZ).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r870-event-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Event Chain 870 Owner", `r870-event-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Event Chain 870 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Event Chain 870 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Event Chain 870 Room")).toBeVisible();
+    // Owner creates the event (drawer starts open at desktop width).
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await owner.locator(".context").getByRole("button", { name: "Events" }).click();
+    await owner.getByPlaceholder("Event name").fill("FLOW 870: Hike at Big Basin");
+    await owner.locator(".context").locator("input[name=\"starts_at\"]").fill(startStr);
+    await owner.getByPlaceholder("Location (optional)").fill("Big Basin");
+    await owner.getByRole("button", { name: "Add reminder" }).click();
+    const ownerTitle = owner.locator(".context").getByText("FLOW 870: Hike at Big Basin", { exact: true });
+    await expect(ownerTitle).toBeVisible({ timeout: 30000 });
+    const ownerCard = ownerTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await expect(ownerCard.getByText(/· Big Basin/)).toBeVisible();
+    await expect(ownerCard.getByText("Reminder 1 hour before")).toBeVisible();
+    console.log("round 870: event created on owner side");
+    // Member opens the drawer, finds the event.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context").getByRole("button", { name: "Events" }).click();
+    const memberTitle = member.locator(".context").getByText("FLOW 870: Hike at Big Basin", { exact: true });
+    await expect(memberTitle).toBeVisible({ timeout: 30000 });
+    const memberCard = memberTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await expect(memberCard.getByText(/· Big Basin/)).toBeVisible();
+    await expect(memberCard.getByText("Reminder 1 hour before")).toBeVisible();
+    console.log("round 870: event arrived on member side");
+    // Owner edits the title; the member side must show the new title.
+    // (Scope the edit form to the drawer, not to ownerCard: clicking
+    // Edit replaces the title the card locator is anchored on, so the
+    // anchored locator can no longer resolve after the click.)
+    await ownerCard.getByRole("button", { name: "Edit event" }).click();
+    await owner.locator(".context").getByLabel("Event name").fill("FLOW 870: Hike at Big Basin (moved)");
+    await owner.locator(".context").getByRole("button", { name: "Save" }).click();
+    await expect(owner.locator(".context").getByText("FLOW 870: Hike at Big Basin (moved)", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 870: owner edited the title");
+    await expect.poll(() => member.locator(".context").getByText("FLOW 870: Hike at Big Basin (moved)", { exact: true }).count(), { timeout: 30000 }).toBe(1);
+    await expect(member.locator(".context").getByText(/· Big Basin/)).toBeVisible();
+    console.log("round 870: member side caught up with the new title");
+    // Geometry: the event card fits inside the 390px viewport.
+    // (Re-locate the card from the new title: the edit replaced the old
+    // title element the first card locator was anchored on.)
+    const memberCardAfter = member.locator(".context").getByText("FLOW 870: Hike at Big Basin (moved)", { exact: true }).locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    const cardBox = await memberCardAfter.boundingBox();
+    expect(cardBox, "event card must have a box").not.toBeNull();
+    console.log(`round 870: card x=${Math.round(cardBox!.x)} right=${Math.round(cardBox!.x + cardBox!.width)}`);
+    expect(cardBox!.x, "event card must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(cardBox!.x + cardBox!.width, "event card must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 870: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("a private message reaches the member and the reply comes back at 390px (round 871)", async ({ browser }: { browser: Browser }) => {
+  // Round 871: FUNCTIONAL-FLOW PROBE #7 — the DM chain at 390px:
+  // owner opens the DM dialog from the People tab and sends a private
+  // message, the member opens the same thread from their side and sees
+  // it, replies, and the reply shows up in the owner's still-open
+  // dialog. (The "Message" button renders only for other members, so
+  // it is unique on each side.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r871-dm-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "DM Chain 871 Owner", `r871-dm-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Chain 871 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Chain 871 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Chain 871 Room")).toBeVisible();
+    // Owner sends the first private message (drawer starts open at
+    // desktop width, People is the default tab).
+    const ownerDialog = await openDM(owner);
+    await ownerDialog.getByPlaceholder("Write a private message").fill("FLOW 871: hi from the owner, private");
+    await ownerDialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerDialog.getByText("FLOW 871: hi from the owner, private")).toHaveCount(1, { timeout: 30000 });
+    console.log("round 871: owner sent the private message");
+    // Member opens the drawer, the People tab, and the DM thread.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context").getByRole("button", { name: "People" }).click();
+    await member.locator(".context").getByRole("button", { name: "Message" }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog).toBeVisible();
+    await expect(memberDialog.getByRole("button", { name: "Add attachment" })).toBeEnabled();
+    await expect(memberDialog.getByText("FLOW 871: hi from the owner, private")).toHaveCount(1, { timeout: 30000 });
+    console.log("round 871: member saw the private message in the thread");
+    // Member replies; the owner's still-open dialog must show it.
+    await memberDialog.getByPlaceholder("Write a private message").fill("FLOW 871: hi back, also private");
+    await memberDialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(memberDialog.getByText("FLOW 871: hi back, also private")).toHaveCount(1, { timeout: 30000 });
+    console.log("round 871: member replied");
+    await expect(ownerDialog.getByText("FLOW 871: hi back, also private")).toHaveCount(1, { timeout: 30000 });
+    console.log("round 871: owner saw the reply in the open dialog");
+    // Geometry: the member dialog fits inside the 390px viewport.
+    const dialogBox = await memberDialog.boundingBox();
+    expect(dialogBox, "DM dialog must have a box").not.toBeNull();
+    console.log(`round 871: dialog x=${Math.round(dialogBox!.x)} right=${Math.round(dialogBox!.x + dialogBox!.width)} top=${Math.round(dialogBox!.y)} bottom=${Math.round(dialogBox!.y + dialogBox!.height)}`);
+    expect(dialogBox!.x, "DM dialog must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width, "DM dialog must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 871: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("leaving then deleting a room removes it on both sides at 390px (round 872)", async ({ browser }: { browser: Browser }) => {
+  // Round 872: FUNCTIONAL-FLOW PROBE #8 — the leave/delete chain at
+  // 390px: member joins, sends a message, leaves via the room menu
+  // (native confirm, accepted), lands back on the room list with the
+  // room gone from the sidebar; the owner no longer sees the member in
+  // People, then deletes the room and lands back on the room list with
+  // the room gone. Native dialogs must be accepted before the clicks.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r872-leave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Leave Chain 872 Owner", `r872-leave-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Leave Chain 872 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Leave Delete 872 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Leave Delete 872 Room")).toBeVisible();
+    await sendMessage(member, "FLOW 872: I am here before leaving");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 872: I am here before leaving" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 872: member joined and sent a message");
+    // Member leaves via the room menu (native confirm).
+    member.on("dialog", (d) => d.accept());
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.getByRole("button", { name: "Leave room" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("aside").getByText("Leave Delete 872 Room")).toHaveCount(0);
+    console.log("round 872: member left, room gone from member sidebar");
+    // Owner no longer sees the member in People.
+    await expect.poll(() => owner.locator(".context").getByText("Leave Chain 872 Member").count(), { timeout: 30000 }).toBe(0);
+    console.log("round 872: member gone from owner People list");
+    // Owner deletes the room via the room menu (native confirm).
+    owner.on("dialog", (d) => d.accept());
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Delete room" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("aside").getByText("Leave Delete 872 Room")).toHaveCount(0);
+    console.log("round 872: owner deleted the room, gone from owner sidebar");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 872: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an image uploaded by the owner opens in the lightbox for the member at 390px (round 873)", async ({ browser }: { browser: Browser }) => {
+  // Round 873: FUNCTIONAL-FLOW PROBE #9 — the attachment chain at
+  // 390px: owner uploads an image with a message, the member sees the
+  // message arrive via the 2s poll, previews the inline image, opens
+  // the lightbox from it, and closes it from the × button.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r873-attach-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Attach Chain 873 Owner", `r873-attach-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Attach Chain 873 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Attach Chain 873 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Attach Chain 873 Room")).toBeVisible();
+    // Owner uploads an image with a message.
+    const dataUrl = await owner.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 800; c.height = 600;
+      const ctx2 = c.getContext("2d")!;
+      ctx2.fillStyle = "#2e7d32"; ctx2.fillRect(0, 0, 800, 600);
+      ctx2.fillStyle = "#ffffff"; ctx2.font = "60px sans-serif"; ctx2.fillText("FLOW 873", 260, 310);
+      return c.toDataURL("image/png");
+    });
+    await owner.locator('input[type="file"]').setInputFiles({ name: "flow873.png", buffer: Buffer.from(dataUrl.split(",")[1], "base64"), mimeType: "image/png" });
+    await expect(owner.getByText("flow873.png")).toBeVisible();
+    await owner.getByPlaceholder(/Share a thought/).fill("FLOW 873: our shared photo");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 873: our shared photo" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 873: owner sent the image message");
+    // Member sees the message, previews the inline image.
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FLOW 873: our shared photo" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 873: image message arrived on member side");
+    const toggle = memberArticle.getByRole("button", { name: /Preview image|Hide image/ });
+    await expect(toggle).toBeVisible({ timeout: 15000 });
+    if ((await toggle.textContent())?.includes("Preview image")) {
+      await toggle.click();
+    }
+    const inline = memberArticle.locator("img");
+    await expect(inline).toBeVisible({ timeout: 15000 });
+    console.log("round 873: inline image visible on member side");
+    // Member opens the lightbox and closes it.
+    await inline.click();
+    const dialog = member.getByRole("dialog", { name: "Image preview" });
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    const dialogBox = await dialog.boundingBox();
+    expect(dialogBox, "lightbox dialog must have a box").not.toBeNull();
+    const big = dialog.locator("img");
+    const bigBox = await big.boundingBox();
+    expect(bigBox, "lightbox image must have a box").not.toBeNull();
+    console.log(`round 873: dialog x=${Math.round(dialogBox!.x)} right=${Math.round(dialogBox!.x + dialogBox!.width)} image x=${Math.round(bigBox!.x)} right=${Math.round(bigBox!.x + bigBox!.width)}`);
+    expect(dialogBox!.x, "lightbox dialog must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width, "lightbox dialog must end inside the viewport").toBeLessThanOrEqual(390);
+    expect(bigBox!.x, "lightbox image must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(bigBox!.x + bigBox!.width, "lightbox image must end inside the viewport").toBeLessThanOrEqual(390);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+    console.log("round 873: lightbox opened and closed on member side");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 873: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an edited message shows (edited) and a deleted message vanishes on both sides at 390px (round 874)", async ({ browser }: { browser: Browser }) => {
+  // Round 874: FUNCTIONAL-FLOW PROBE #10 — the edit/delete sync chain
+  // at 390px: owner sends a message, edits it via the message menu,
+  // and both sides see the new text with an "(edited)" marker; owner
+  // sends a second message, deletes it via the menu (native confirm),
+  // and it vanishes on both sides.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r874-edit-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Edit Chain 874 Owner", `r874-edit-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Edit Chain 874 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Edit Chain 874 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Edit Chain 874 Room")).toBeVisible();
+    // Owner sends the first message; the member sees it.
+    await sendMessage(owner, "FLOW 874: original text");
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FLOW 874: original text" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 874: first message arrived on member side");
+    // Owner edits it via the message menu.
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 874: original text" }).first();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue("FLOW 874: original text");
+    await composer.fill("FLOW 874: edited text");
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 874: edited text" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("(edited)").first()).toBeVisible({ timeout: 15000 });
+    console.log("round 874: owner edited, new text + (edited) on owner side");
+    // Member sees the edited text and the marker.
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 874: edited text" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText("(edited)").first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 874: original text" }).first()).toHaveCount(0);
+    console.log("round 874: member sees edited text + (edited), original gone");
+    // Owner sends a second message, then deletes it (native confirm).
+    await sendMessage(owner, "FLOW 874: to be deleted");
+    const doomedOwner = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 874: to be deleted" }).first();
+    await expect(doomedOwner).toBeVisible({ timeout: 30000 });
+    const doomedMember = member.locator("article[data-message-id]").filter({ hasText: "FLOW 874: to be deleted" }).first();
+    await expect(doomedMember).toBeVisible({ timeout: 30000 });
+    console.log("round 874: second message arrived on both sides");
+    owner.on("dialog", (d) => d.accept());
+    await doomedOwner.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 874: to be deleted" }).first()).toHaveCount(0, { timeout: 15000 });
+    console.log("round 874: owner deleted the second message");
+    await expect.poll(() => member.locator("article[data-message-id]").filter({ hasText: "FLOW 874: to be deleted" }).count(), { timeout: 30000 }).toBe(0);
+    console.log("round 874: deleted message vanished on member side too");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 874: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("reactions sync across both members and toggle off at 390px (round 875)", async ({ browser }: { browser: Browser }) => {
+  // Round 875: FUNCTIONAL-FLOW PROBE #11 — the reaction sync chain at
+  // 390px: member sends a message, owner reacts 👍 and both sides see
+  // "👍 1", member reacts ❤️ and both sides see "❤️ 1", owner toggles
+  // 👍 off and it vanishes on both sides while "❤️ 1" stays.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r875-react-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "React Chain 875 Owner", `r875-react-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("React Chain 875 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "React Chain 875 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("React Chain 875 Room")).toBeVisible();
+    // Member sends the message; the owner sees it.
+    await sendMessage(member, "FLOW 875: react to this message");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 875: react to this message" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 875: member message arrived on owner side");
+    // Owner reacts 👍; both sides see "👍 1".
+    await ownerArticle.getByRole("button", { name: "React 👍" }).click();
+    await expect(ownerArticle.getByText("👍 1")).toBeVisible({ timeout: 15000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FLOW 875: react to this message" }).first();
+    await expect(memberArticle.getByText("👍 1")).toBeVisible({ timeout: 30000 });
+    console.log("round 875: owner 👍, both sides see 👍 1");
+    // Member reacts ❤️; both sides see "❤️ 1" (and "👍 1" stays).
+    await memberArticle.getByRole("button", { name: "React ❤️" }).click();
+    await expect(memberArticle.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
+    await expect(ownerArticle.getByText("❤️ 1")).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByText("👍 1")).toBeVisible();
+    console.log("round 875: member ❤️, both sides see ❤️ 1, 👍 1 stays");
+    // Owner toggles 👍 off; it vanishes on both sides, "❤️ 1" stays.
+    await ownerArticle.getByRole("button", { name: "React 👍" }).click();
+    await expect(ownerArticle.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await expect(ownerArticle.getByText("❤️ 1")).toBeVisible();
+    await expect.poll(() => memberArticle.getByText("👍 1").count(), { timeout: 30000 }).toBe(0);
+    await expect(memberArticle.getByText("❤️ 1")).toBeVisible();
+    console.log("round 875: owner toggled 👍 off, gone on both sides, ❤️ 1 stays");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 875: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("a reply carries its quote to the other side at 390px (round 876)", async ({ browser }: { browser: Browser }) => {
+  // Round 876: FUNCTIONAL-FLOW PROBE #12 — the reply-quote sync chain
+  // at 390px: owner sends a question, member replies to it via the
+  // message Reply button (the "Replying to …" strip appears), and the
+  // reply card carries a ↪ quote block with the original text — on the
+  // member side and, via the 2s poll, on the owner side too.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r876-reply-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Reply Chain 876 Owner", `r876-reply-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Reply Chain 876 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Reply Chain 876 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Reply Chain 876 Room")).toBeVisible();
+    // Owner sends the question; the member sees it.
+    await sendMessage(owner, "FLOW 876: the question is, where do we meet?");
+    const memberOriginal = member.locator("article[data-message-id]").filter({ hasText: "FLOW 876: the question is, where do we meet?" }).first();
+    await expect(memberOriginal).toBeVisible({ timeout: 30000 });
+    console.log("round 876: question arrived on member side");
+    // Member replies to it via the message Reply button.
+    await memberOriginal.hover();
+    await memberOriginal.getByRole("button", { name: "Reply" }).click();
+    const strip = member.locator("div.rounded-xl", { hasText: "Replying to" });
+    await expect(strip).toBeVisible({ timeout: 15000 });
+    await sendMessage(member, "FLOW 876: let's meet at the trailhead");
+    const memberReply = member.locator("article[data-message-id]").filter({ hasText: "FLOW 876: let's meet at the trailhead" }).first();
+    await expect(memberReply).toBeVisible({ timeout: 30000 });
+    const memberQuote = memberReply.locator("div.border-l-2");
+    await expect(memberQuote).toBeVisible();
+    await expect(memberQuote).toContainText("FLOW 876: the question is, where do we meet?");
+    console.log("round 876: member reply carries the quote block");
+    // Owner sees the reply with the quote block.
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 876: let's meet at the trailhead" }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    const ownerQuote = ownerReply.locator("div.border-l-2");
+    await expect(ownerQuote).toBeVisible({ timeout: 15000 });
+    await expect(ownerQuote).toContainText("FLOW 876: the question is, where do we meet?");
+    console.log("round 876: owner sees the reply with the quote block");
+    // Geometry: the quote block fits inside the 390px viewport.
+    const quoteBox = await memberQuote.boundingBox();
+    expect(quoteBox, "quote block must have a box").not.toBeNull();
+    console.log(`round 876: quote x=${Math.round(quoteBox!.x)} right=${Math.round(quoteBox!.x + quoteBox!.width)}`);
+    expect(quoteBox!.x, "quote block must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(quoteBox!.x + quoteBox!.width, "quote block must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 876: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("pinning shows the marker on both sides and unpinning clears it at 390px (round 877)", async ({ browser }: { browser: Browser }) => {
+  // Round 877: FUNCTIONAL-FLOW PROBE #13 — the pin sync chain at
+  // 390px: member sends a message, the owner (only the owner gets the
+  // Pin item) pins it via the message menu and the 📌 Pinned marker
+  // appears on both sides, then unpins it and the marker clears on
+  // both sides.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r877-pin-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Pin Chain 877 Owner", `r877-pin-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Pin Chain 877 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Pin Chain 877 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Pin Chain 877 Room")).toBeVisible();
+    // Member sends the message; the owner sees it.
+    await sendMessage(member, "FLOW 877: please pin this");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 877: please pin this" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 877: member message arrived on owner side");
+    // Owner pins it via the message menu.
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await ownerArticle.getByRole("button", { name: "Pin message" }).click();
+    await expect(ownerArticle.locator('span[aria-label="Pinned"]')).toBeVisible({ timeout: 15000 });
+    console.log("round 877: owner pinned, marker on owner side");
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FLOW 877: please pin this" }).first();
+    await expect(memberArticle.locator('span[aria-label="Pinned"]')).toBeVisible({ timeout: 30000 });
+    console.log("round 877: marker on member side too");
+    // Owner unpins it; the marker clears on both sides.
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await ownerArticle.getByRole("button", { name: "Unpin message" }).click();
+    await expect(ownerArticle.locator('span[aria-label="Pinned"]')).toHaveCount(0, { timeout: 15000 });
+    console.log("round 877: owner unpinned, marker gone on owner side");
+    await expect.poll(() => memberArticle.locator('span[aria-label="Pinned"]').count(), { timeout: 30000 }).toBe(0);
+    console.log("round 877: marker gone on member side too");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 877: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("saving a message then jumping to it from Highlights works at 390px (round 878)", async ({ browser }: { browser: Browser }) => {
+  // Round 878: FUNCTIONAL-FLOW PROBE #14 — the save-to-Highlights
+  // chain at 390px: owner sends a message, buries it under filler so
+  // it starts offscreen, member saves it via the message menu, opens
+  // the Highlights panel, finds it under "Saved by me", clicks it,
+  // and the list jumps back to the message.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r878-save-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Save Chain 878 Owner", `r878-save-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Save Chain 878 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Save Chain 878 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Save Chain 878 Room")).toBeVisible();
+    // Owner sends the target message, then buries it under filler.
+    await sendMessage(owner, "FLOW 878: save this message");
+    for (let i = 1; i <= 12; i++) await sendMessage(owner, `FLOW 878 filler ${i}`);
+    const memberTarget = member.locator("article[data-message-id]").filter({ hasText: "FLOW 878: save this message" }).first();
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 878 filler 12" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 878: target buried under filler on member side");
+    // Member saves it via the message menu.
+    await memberTarget.hover();
+    await memberTarget.getByRole("button", { name: "More actions" }).click();
+    await memberTarget.getByRole("button", { name: "Save message" }).click();
+    console.log("round 878: member saved the message");
+    // The target must start offscreen before the jump.
+    const inView = async (pg: Page, text: string) => pg.evaluate((t) => {
+      const article = Array.from(document.querySelectorAll("article[data-message-id]")).find((a) => a.textContent?.includes(t)) as HTMLElement | undefined;
+      if (!article) return "missing";
+      const container = article.closest(".scroll") as HTMLElement | null;
+      if (!container) return "no-container";
+      const r = article.getBoundingClientRect();
+      const c = container.getBoundingClientRect();
+      return r.top >= c.top - 1 && r.bottom <= c.bottom + 1 ? "visible" : "offscreen";
+    }, text);
+    // The target must start offscreen before the jump. (Clicking the
+    // message menu scrolled the target into view, so scroll back to
+    // the bottom first.)
+    await member.locator(".scroll").first().evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await member.waitForTimeout(500);
+    expect(await inView(member, "FLOW 878: save this message"), "saved message starts offscreen").toBe("offscreen");
+    console.log("round 878: saved message starts offscreen");
+    // Member opens Highlights, finds it under "Saved by me", clicks it.
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = member.locator(".floating-panel").first();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("Saved by me")).toBeVisible({ timeout: 30000 });
+    const savedItem = panel.locator("button").filter({ hasText: "FLOW 878: save this message" }).first();
+    await expect(savedItem).toBeVisible({ timeout: 30000 });
+    console.log("round 878: saved message listed under Saved by me");
+    await savedItem.click();
+    await expect.poll(() => inView(member, "FLOW 878: save this message"), { timeout: 15000 }).toBe("visible");
+    console.log("round 878: click jumped to the saved message");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 878: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("two messages sent while the server is down are queued and delivered on recovery at 390px (round 879)", async ({ browser }: { browser: Browser }) => {
+  // Round 879: FUNCTIONAL-FLOW PROBE #15 — the offline-queue recovery
+  // chain at 390px: owner sends one message normally, then the server
+  // "goes down" (all /groups/*/messages requests aborted, POSTs and
+  // GETs — aborting only the POST lets a poll land within milliseconds
+  // of the failed send and clear the banner before the assertion ever
+  // sees it, round-576 lesson); owner sends two more messages, which
+  // queue in localStorage (queue length 2, "Saved on this device"
+  // banner up); on recovery the queue flushes, both messages land,
+  // the banner clears, and the member sees both on a 390px viewport.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r879-queue-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Queue Chain 879 Owner", `r879-queue-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Queue Chain 879 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Queue Chain 879 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Queue Chain 879 Room")).toBeVisible();
+    // Baseline: one message sent normally, member sees it.
+    await sendMessage(owner, "FLOW 879: baseline message");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 879: baseline message" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 879: baseline message visible on member side");
+    // Server "goes down": abort every request to the messages endpoint.
+    await owner.route("**/groups/*/messages", async (route) => {
+      await route.abort();
+    });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await composer.fill("FLOW 879: queued one");
+    await composer.press("Enter");
+    await composer.fill("FLOW 879: queued two");
+    await composer.press("Enter");
+    // The queue writes land asynchronously (each POST must reject first),
+    // so poll for the count instead of reading once right after Enter — a
+    // plain read can win the race and see 0 (CI #286, round5:1349).
+    await expect.poll(() => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 10000 }).toBe(2);
+    await expect(owner.getByText("Saved on this device")).toBeVisible();
+    console.log("round 879: two messages queued, banner up");
+    // Recovery: unroute, the next successful refresh flushes the queue.
+    await owner.unroute("**/groups/*/messages");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 879: queued one" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 879: queued two" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("Saved on this device")).toHaveCount(0);
+    const remaining = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length);
+    expect(remaining).toBe(0);
+    console.log("round 879: queue flushed on owner side, banner cleared");
+    // Member receives both via the 2s poll.
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 879: queued one" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 879: queued two" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 879: both queued messages visible on member side");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 879: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("the full room lifecycle works at 390px: create, invite, message, leave, delete (round 880)", async ({ browser }: { browser: Browser }) => {
+  // Round 880: FUNCTIONAL-FLOW PROBE #16 — the room lifecycle chain
+  // at 390px: owner creates a room, invites the member, both exchange
+  // messages; the member leaves via the ••• menu (native confirm) and
+  // the room vanishes from their sidebar; the owner then deletes the
+  // room via the ••• menu (native confirm) and it vanishes from the
+  // owner's sidebar and header too. Leave/delete button names are
+  // scoped to the open .room-more-menu ("Leave room" also substrings
+  // the sidebar room button).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r880-life-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Lifecycle 880 Owner", `r880-life-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Lifecycle 880 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Lifecycle 880 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Lifecycle 880 Room")).toBeVisible();
+    console.log("round 880: member joined the room");
+    // Both directions exchange a message.
+    await sendMessage(owner, "FLOW 880: hello from owner");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 880: hello from owner" }).first()).toBeVisible({ timeout: 30000 });
+    await sendMessage(member, "FLOW 880: hello from member");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 880: hello from member" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 880: two-way messages delivered");
+    // Member leaves: native confirm accepted, room gone from sidebar.
+    member.on("dialog", (dialog) => dialog.accept());
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.locator(".room-more-menu").getByRole("button", { name: "Leave room" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: "Lifecycle 880 Room" })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("header").getByText("Lifecycle 880 Room")).toHaveCount(0);
+    console.log("round 880: member left, room gone from member sidebar");
+    // Owner still has the room; then deletes it the same way.
+    await expect(owner.locator("header").getByText("Lifecycle 880 Room")).toBeVisible();
+    owner.on("dialog", (dialog) => dialog.accept());
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.locator(".room-more-menu").getByRole("button", { name: "Delete room" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("aside").getByRole("button", { name: "Lifecycle 880 Room" })).toHaveCount(0);
+    await expect(owner.locator("header").getByText("Lifecycle 880 Room")).toHaveCount(0);
+    console.log("round 880: owner deleted the room");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 880: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an event created by the owner shows with its reminder in the member's Events panel at 390px (round 881)", async ({ browser }: { browser: Browser }) => {
+  // Round 881: FUNCTIONAL-FLOW PROBE #17 — the event/reminder chain
+  // at 390px: owner creates an event (name + start + location +
+  // 15-min reminder) in the Events panel; the card shows the reminder
+  // lead time; the member opens the drawer (closed below 1208px) via
+  // "Room info", switches to the Events tab, and sees the same event
+  // with the same reminder text.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r881-event-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const localInputValue = (minutesFromNow: number) => {
+    const d = new Date(Date.now() + minutesFromNow * 60_000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  try {
+    await register(owner, "Event Chain 881 Owner", `r881-event-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Event Chain 881 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Event Chain 881 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Event Chain 881 Room")).toBeVisible();
+    // Owner creates the event with a 15-min reminder.
+    await owner.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(owner.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Event name").fill("FLOW 881: team sync");
+    await owner.getByPlaceholder("Location (optional)").fill("Room 881");
+    await owner.locator('input[name="starts_at"]').fill(localInputValue(120));
+    await owner.locator('select[name="reminder_minutes"]').selectOption({ label: "Reminder 15 min before" });
+    await owner.getByRole("button", { name: "Add reminder" }).click();
+    await expect(owner.getByText("FLOW 881: team sync")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText(/🔔 Reminder 15 min before/)).toBeVisible({ timeout: 15000 });
+    console.log("round 881: owner created the event, card shows the reminder");
+    // Member opens the drawer, switches to Events, sees the same event.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(member.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("FLOW 881: team sync")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText(/🔔 Reminder 15 min before/)).toBeVisible({ timeout: 30000 });
+    console.log("round 881: member sees the event and reminder in the Events panel");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 881: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("searching a keyword then clicking the result jumps to the owner's message at 390px (round 882)", async ({ browser }: { browser: Browser }) => {
+  // Round 882: FUNCTIONAL-FLOW PROBE #18 — the search jump chain at
+  // 390px: owner sends a target message, buries it under filler so it
+  // starts offscreen; the member opens the mobile search row (the
+  // desktop input is hidden at this width), searches the keyword, the
+  // list narrows to the one match, clicks the result, and the list
+  // jumps back to the message with the search cleared and the row
+  // closed. Single-user coverage of the row exists (rounds 56/121/
+  // 387-391); this is the cross-user chain version.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r882-search-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Search Chain 882 Owner", `r882-search-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Search Chain 882 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Search Chain 882 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Search Chain 882 Room")).toBeVisible();
+    // Owner sends the target message, then buries it under filler.
+    await sendMessage(owner, "FLOW 882: search me alpha meeting notes");
+    for (let i = 1; i <= 12; i++) await sendMessage(owner, `FLOW 882 filler ${i}`);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 882 filler 12" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 882: target buried under filler on member side");
+    // The target must start offscreen before the jump.
+    const inView = async (pg: Page, text: string) => pg.evaluate((t) => {
+      const article = Array.from(document.querySelectorAll("article[data-message-id]")).find((a) => a.textContent?.includes(t)) as HTMLElement | undefined;
+      if (!article) return "missing";
+      const container = article.closest(".scroll") as HTMLElement | null;
+      if (!container) return "no-container";
+      const r = article.getBoundingClientRect();
+      const c = container.getBoundingClientRect();
+      return r.top >= c.top - 1 && r.bottom <= c.bottom + 1 ? "visible" : "offscreen";
+    }, text);
+    await member.locator(".scroll").first().evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await member.waitForTimeout(500);
+    expect(await inView(member, "FLOW 882: search me alpha meeting notes"), "target starts offscreen").toBe("offscreen");
+    console.log("round 882: target starts offscreen");
+    // Member opens the mobile search row and searches the keyword.
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const row = member.locator(".mobile-search-row");
+    await expect(row).toBeVisible();
+    const searchBox = row.locator("input");
+    await searchBox.fill("search me");
+    const result = member.locator("article[data-message-id]").filter({ hasText: "FLOW 882: search me alpha" });
+    await expect(result).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]")).toHaveCount(1);
+    console.log("round 882: search narrowed to the one match");
+    // Click the result: the jump clears the search, closes the row,
+    // and scrolls the target into view in the full list.
+    await result.getByText("FLOW 882: search me alpha meeting notes").click();
+    await expect(row).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]")).toHaveCount(13, { timeout: 15000 });
+    await expect.poll(() => inView(member, "FLOW 882: search me alpha meeting notes"), { timeout: 15000 }).toBe("visible");
+    console.log("round 882: click jumped to the searched message");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 882: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("forwarding a message shows the forwarded copy with its marker on both sides at 390px (round 883)", async ({ browser }: { browser: Browser }) => {
+  // Round 883: FUNCTIONAL-FLOW PROBE #19 — the forward chain at
+  // 390px: owner sends a message; the member forwards it (same-room
+  // forward via the native prompt, PR #16 scope choice — empty
+  // prompt answer keeps it in this room); the forwarded copy with
+  // its "Forwarded from" marker appears on the member side and
+  // syncs to the owner side. Single-user coverage of the forward
+  // result exists (rounds 807/820); this is the cross-user chain
+  // version.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r883-forward-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Forward Chain 883 Owner", `r883-forward-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Forward Chain 883 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Forward Chain 883 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Forward Chain 883 Room")).toBeVisible();
+    await sendMessage(owner, "FLOW 883: please forward this note");
+    const memberOriginal = member.locator("article[data-message-id]").filter({ hasText: "FLOW 883: please forward this note" }).first();
+    await expect(memberOriginal).toBeVisible({ timeout: 30000 });
+    console.log("round 883: member received the original message");
+    // Member forwards it; the native prompt is armed before the click.
+    member.on("dialog", (dialog) => dialog.accept(""));
+    await memberOriginal.hover();
+    await memberOriginal.getByRole("button", { name: "More actions" }).click();
+    await member.getByRole("button", { name: "Forward message" }).click();
+    const memberCopy = member.locator("article[data-message-id]").filter({ hasText: "FLOW 883: please forward this note" }).nth(1);
+    await expect(memberCopy).toBeVisible({ timeout: 15000 });
+    await expect(memberCopy.getByText(/Forwarded from/)).toBeVisible();
+    console.log("round 883: forwarded copy with marker on member side");
+    // The copy syncs to the owner side with the same marker.
+    const ownerCopy = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 883: please forward this note" }).nth(1);
+    await expect(ownerCopy).toBeVisible({ timeout: 30000 });
+    await expect(ownerCopy.getByText(/Forwarded from/)).toBeVisible();
+    console.log("round 883: forwarded copy with marker on owner side");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 883: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("saving then unsaving a message removes it from Saved by me at 390px (round 884)", async ({ browser }: { browser: Browser }) => {
+  // Round 884: FUNCTIONAL-FLOW PROBE #20 — the unsave chain at
+  // 390px: owner sends a message; the member saves it via the
+  // message menu and sees it under "Saved by me" in Highlights;
+  // the member then unsaves it from the same menu (the item
+  // toggles Save -> Unsave, page.tsx:2560) and reopening
+  // Highlights shows the "No saved messages yet" empty state.
+  // Round 878 covered save + jump; this is the save -> unsave
+  // round trip.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r884-unsave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Unsave Chain 884 Owner", `r884-unsave-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Unsave Chain 884 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Unsave Chain 884 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Unsave Chain 884 Room")).toBeVisible();
+    await sendMessage(owner, "FLOW 884: save then unsave this note");
+    const target = member.locator("article[data-message-id]").filter({ hasText: "FLOW 884: save then unsave this note" }).first();
+    await expect(target).toBeVisible({ timeout: 30000 });
+    // Member saves it via the message menu.
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Save message" }).click();
+    console.log("round 884: member saved the message");
+    // It shows up under "Saved by me" in Highlights.
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = member.locator(".floating-panel").first();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("Saved by me")).toBeVisible({ timeout: 30000 });
+    await expect(panel.locator("button").filter({ hasText: "FLOW 884: save then unsave this note" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 884: saved message listed under Saved by me");
+    // Close the panel, then unsave from the same message menu.
+    await panel.getByRole("button", { name: "×" }).first().click();
+    await expect(panel).toHaveCount(0);
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Unsave message" }).click();
+    console.log("round 884: member unsaved the message");
+    // Reopening Highlights shows the empty state, not the message.
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("No saved messages yet")).toBeVisible({ timeout: 30000 });
+    await expect(panel.locator("button").filter({ hasText: "FLOW 884: save then unsave this note" })).toHaveCount(0);
+    console.log("round 884: Saved by me is empty after unsave");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 884: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an edited message is searchable by its new text and not its old text at 390px (round 885)", async ({ browser }: { browser: Browser }) => {
+  // Round 885: FUNCTIONAL-FLOW PROBE #21 — the edit -> search chain
+  // at 390px: owner sends a message; the member finds it through
+  // the mobile search row; the owner edits it; the member sees the
+  // new text with the "(edited)" marker, and the search now matches
+  // the new wording but no longer the old one. Round 874 covered
+  // edit sync; round 882 covered search jump; this is the
+  // cross-feature chain between them.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r885-editsearch-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Edit Search 885 Owner", `r885-editsearch-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Edit Search 885 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Edit Search 885 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Edit Search 885 Room")).toBeVisible();
+    await sendMessage(owner, "FLOW 885: original wording here");
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FLOW 885: original wording here" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 885: message arrived on member side");
+    // Member searches the original wording and finds the one match.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const row = member.locator(".mobile-search-row");
+    await expect(row).toBeVisible();
+    const searchBox = row.locator("input");
+    await searchBox.fill("original wording");
+    await expect(member.locator("article[data-message-id]")).toHaveCount(1, { timeout: 15000 });
+    console.log("round 885: search found the original wording");
+    // Owner edits the message.
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FLOW 885: original wording here" }).first();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue("FLOW 885: original wording here");
+    await composer.fill("FLOW 885: revised wording here");
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 885: revised wording here" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 885: owner edited the message");
+    // Member sees the new text and the marker; the old wording is gone.
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "FLOW 885: revised wording here" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText("(edited)").first()).toBeVisible({ timeout: 15000 });
+    console.log("round 885: member sees revised text + (edited)");
+    // Search now matches the new wording, not the old one.
+    await searchBox.fill("revised wording");
+    await expect(member.locator("article[data-message-id]")).toHaveCount(1, { timeout: 15000 });
+    console.log("round 885: search found the revised wording");
+    await searchBox.fill("original wording");
+    await expect(member.locator("article[data-message-id]")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 885: search no longer matches the old wording");
+    await row.getByRole("button", { name: "Close search" }).click();
+    await expect(row).toHaveCount(0);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 885: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("a member can change their poll vote and the counts move on both sides at 390px (round 886)", async ({ browser }: { browser: Browser }) => {
+  // Round 886: FUNCTIONAL-FLOW PROBE #22 — the vote-change chain at 390px:
+  // owner creates a vote, the member votes Saturday (1 voted, Saturday 1),
+  // then changes to Sunday and saves again. The counts must move
+  // (Saturday 0 / Sunday 1) while the total-voters badge stays at 1 —
+  // a change is a move, not a second vote — and the owner side must sync
+  // to the same counts via the 2s poll.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r886-vote-change-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    await register(owner, "Vote Change 886 Owner", `r886-vote-change-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Vote Change 886 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Vote Change 886 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Vote Change 886 Room")).toBeVisible();
+    // Owner creates the poll (drawer starts open at desktop width).
+    await owner.locator(".context").getByRole("button", { name: "Vote" }).click();
+    await owner.getByPlaceholder("What should we choose?").fill("FLOW 886: Saturday or Sunday?");
+    await owner.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await owner.getByRole("button", { name: "Start a vote" }).click();
+    const ownerQuestion = owner.locator(".context").getByText("FLOW 886: Saturday or Sunday?", { exact: true });
+    await expect(ownerQuestion).toBeVisible({ timeout: 30000 });
+    console.log("round 886: poll created on owner side");
+    // Member opens the drawer, finds the poll, votes Saturday.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context").getByRole("button", { name: "Vote" }).click();
+    const memberQuestion = member.locator(".context").getByText("FLOW 886: Saturday or Sunday?", { exact: true });
+    await expect(memberQuestion).toBeVisible({ timeout: 30000 });
+    console.log("round 886: poll arrived on member side");
+    const memberCard = memberQuestion.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await memberCard.getByRole("button", { name: /Saturday/ }).click();
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("●");
+    await memberCard.getByRole("button", { name: "Save my choice" }).click();
+    await expect.poll(() => memberCard.getByText("1 voted").count(), { timeout: 15000 }).toBe(1);
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("1");
+    console.log("round 886: member voted Saturday, badge 1 voted");
+    // Member changes to Sunday and saves again: counts move, badge stays 1.
+    await memberCard.getByRole("button", { name: /Sunday/ }).click();
+    await expect(memberCard.getByRole("button", { name: /Sunday/ })).toContainText("●");
+    await memberCard.getByRole("button", { name: "Save my choice" }).click();
+    await expect.poll(() => memberCard.getByText("1 voted").count(), { timeout: 15000 }).toBe(1);
+    await expect(memberCard.getByRole("button", { name: /Sunday/ })).toContainText("1");
+    await expect(memberCard.getByRole("button", { name: /Saturday/ })).toContainText("0");
+    console.log("round 886: member changed to Sunday, Saturday 0 / Sunday 1, badge still 1 voted");
+    // Owner side must sync to the moved counts via the 2s poll.
+    const ownerCard = ownerQuestion.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await expect.poll(() => ownerCard.getByText("1 voted").count(), { timeout: 30000 }).toBe(1);
+    await expect(ownerCard.getByRole("button", { name: /Sunday/ })).toContainText("1");
+    await expect(ownerCard.getByRole("button", { name: /Saturday/ })).toContainText("0");
+    console.log("round 886: owner side caught up, Saturday 0 / Sunday 1, badge 1 voted");
+    // Geometry: the poll card fits inside the 390px viewport.
+    const cardBox = await memberCard.boundingBox();
+    expect(cardBox, "poll card must have a box").not.toBeNull();
+    console.log(`round 886: card x=${Math.round(cardBox!.x)} right=${Math.round(cardBox!.x + cardBox!.width)}`);
+    expect(cardBox!.x, "poll card must start inside the viewport").toBeGreaterThanOrEqual(0);
+    expect(cardBox!.x + cardBox!.width, "poll card must end inside the viewport").toBeLessThanOrEqual(390);
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 886: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("editing then deleting an event syncs to the member's Events panel at 390px (round 887)", async ({ browser }: { browser: Browser }) => {
+  // Round 887: FUNCTIONAL-FLOW PROBE #23 — the event edit/delete sync
+  // chain at 390px: owner creates an event with a 15-min reminder, the
+  // member sees it in the Events panel; the owner renames it via the
+  // card's Edit button and saves, the member sees the new title (and
+  // not the old one) via the 2s poll; the owner deletes it with the
+  // card's × button, and the event disappears on both sides.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r887-event-edit-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const localInputValue = (minutesFromNow: number) => {
+    const d = new Date(Date.now() + minutesFromNow * 60_000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  try {
+    await register(owner, "Event Edit 887 Owner", `r887-event-edit-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Event Edit 887 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Event Edit 887 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Event Edit 887 Room")).toBeVisible();
+    // Owner creates the event with a 15-min reminder.
+    await owner.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(owner.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Event name").fill("FLOW 887: team sync");
+    await owner.getByPlaceholder("Location (optional)").fill("Room 887");
+    await owner.locator('input[name="starts_at"]').fill(localInputValue(120));
+    await owner.locator('select[name="reminder_minutes"]').selectOption({ label: "Reminder 15 min before" });
+    await owner.getByRole("button", { name: "Add reminder" }).click();
+    await expect(owner.getByText("FLOW 887: team sync")).toBeVisible({ timeout: 15000 });
+    console.log("round 887: owner created the event");
+    // Member opens the drawer, switches to Events, sees the event.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(member.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("FLOW 887: team sync")).toBeVisible({ timeout: 30000 });
+    console.log("round 887: member sees the event in the Events panel");
+    // Owner renames the event via the card's Edit button.
+    const ownerTitle = owner.locator(".context").getByText("FLOW 887: team sync", { exact: true });
+    const ownerCard = ownerTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await ownerCard.getByRole("button", { name: "Edit event" }).click();
+    // NOTE (test-side): the Edit click swaps the card to the edit form,
+    // removing the <b> title from the DOM — so ownerCard, anchored on
+    // that title, no longer resolves after the click. Re-locate the
+    // edit form via its unique Save button instead.
+    const editForm = owner.locator(".context").getByRole("button", { name: "Save", exact: true }).locator("xpath=ancestor::form[1]");
+    await editForm.getByRole("textbox", { name: "Event name" }).fill("FLOW 887: team sync REVISED");
+    await editForm.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.locator(".context").getByText("FLOW 887: team sync REVISED", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => owner.locator(".context").getByText("FLOW 887: team sync", { exact: true }).count(), { timeout: 15000 }).toBe(0);
+    console.log("round 887: owner renamed the event, old title gone on owner side");
+    // Member side must sync to the new title via the 2s poll.
+    await expect.poll(() => member.locator(".context").getByText("FLOW 887: team sync REVISED", { exact: true }).count(), { timeout: 30000 }).toBe(1);
+    await expect.poll(() => member.locator(".context").getByText("FLOW 887: team sync", { exact: true }).count(), { timeout: 30000 }).toBe(0);
+    console.log("round 887: member sees the revised title, old title gone");
+    // Owner deletes the event with the card's × button.
+    const revisedTitle = owner.locator(".context").getByText("FLOW 887: team sync REVISED", { exact: true });
+    const revisedCard = revisedTitle.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await revisedCard.getByRole("button", { name: "×", exact: true }).click();
+    await expect.poll(() => owner.locator(".context").getByText("FLOW 887: team sync REVISED", { exact: true }).count(), { timeout: 15000 }).toBe(0);
+    console.log("round 887: owner deleted the event");
+    await expect.poll(() => member.locator(".context").getByText("FLOW 887: team sync REVISED", { exact: true }).count(), { timeout: 30000 }).toBe(0);
+    console.log("round 887: event gone on member side too");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 887: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("renaming a room syncs the new name to the member's header and sidebar at 390px (round 888)", async ({ browser }: { browser: Browser }) => {
+  // Round 888: functional-flow probe #24 — room rename sync chain.
+  // Owner renames via the ⋯ menu; the member (already inside the room)
+  // must see the new name in the header via the 2s poll, and in the
+  // sidebar after going back to the room list. Modelled on the
+  // room-rename.spec.ts two-user invite flow + the round-158 390px
+  // mobile-safe register.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ ...devices["iPhone 14"] });
+  const memberCtx = await browser.newContext({ ...devices["iPhone 14"] });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Rename Sync Owner");
+    await owner.getByPlaceholder("Email").fill(`r888-rename-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await owner.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await owner.getByPlaceholder("Room name").fill("Rename Sync 888 Room");
+    await owner.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(owner.locator("header").getByText("Rename Sync 888 Room")).toBeVisible();
+
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Rename Sync Member");
+    await member.getByPlaceholder("Email").fill(`r888-rename-member-${unique}@example.com`);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r888-rename-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Rename Sync 888 Room")).toBeVisible({ timeout: 30000 });
+
+    // Owner renames via the ⋯ menu (scrollable header actions row).
+    const moreBtn = owner.getByRole("button", { name: "More room actions" });
+    await moreBtn.scrollIntoViewIfNeeded();
+    await moreBtn.click();
+    await owner.getByRole("button", { name: "Rename room" }).click();
+    const input = owner.getByPlaceholder("Room name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Rename Sync 888 Room");
+    await input.fill("Renamed Sync 888 Room");
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.locator("header").getByText("Renamed Sync 888 Room")).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator("header").getByText("Rename Sync 888 Room")).toHaveCount(0);
+
+    // Member sees the new name in the header via the 2s poll.
+    await expect(member.locator("header").getByText("Renamed Sync 888 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("header").getByText("Rename Sync 888 Room")).toHaveCount(0);
+
+    // Member's sidebar entry updates after going back to the room list.
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(member.locator("aside").getByText("Renamed Sync 888 Room")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("aside").getByText("Rename Sync 888 Room")).toHaveCount(0);
+
+    const ownerOverflow = await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ownerOverflow, "owner horizontal overflow after rename sync").toBeLessThanOrEqual(0);
+    const memberOverflow = await member.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(memberOverflow, "member horizontal overflow after rename sync").toBeLessThanOrEqual(0);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM exchange syncs both ways at 390px (round 889)", async ({ browser }: { browser: Browser }) => {
+  // Round 889: functional-flow probe #25 — DM two-way chain.
+  // Owner opens the DM dialog from the drawer People list, sends a
+  // message; the member opens the same thread from their side, sees
+  // it, replies; the owner sees the reply in the still-open dialog.
+  // Modelled on the dm-voice-speed round-132 390px pattern (setup,
+  // then open the drawer via "Room info" — it starts closed at phone
+  // widths) + the round-888 mobile-safe register.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r889-dm-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ ...devices["iPhone 14"] });
+  const memberCtx = await browser.newContext({ ...devices["iPhone 14"] });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Chain Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("DM Chain Owner");
+    await owner.getByPlaceholder("Email").fill(`r889-dm-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await owner.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await owner.getByPlaceholder("Room name").fill("DM Chain 889 Room");
+    await owner.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(owner.locator("header").getByText("DM Chain 889 Room")).toBeVisible();
+
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Chain 889 Room")).toBeVisible({ timeout: 30000 });
+
+    // Owner opens the DM dialog from the drawer People list.
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const ownerDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    const ownerInput = ownerDialog.getByPlaceholder("Write a private message");
+    await ownerInput.fill("dm hello 889");
+    await ownerInput.press("Enter");
+    await expect(ownerDialog.getByText("dm hello 889")).toBeVisible({ timeout: 15000 });
+
+    // Member opens the same thread and sees the owner's message.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toBeVisible({ timeout: 15000 });
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const memberDialog = member.locator(".fixed.inset-0.z-50");
+    await expect(memberDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByText("dm hello 889")).toBeVisible({ timeout: 15000 });
+
+    // Member replies; the owner sees it in the still-open dialog.
+    const memberInput = memberDialog.getByPlaceholder("Write a private message");
+    await memberInput.fill("dm reply 889");
+    await memberInput.press("Enter");
+    await expect(memberDialog.getByText("dm reply 889")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByText("dm reply 889")).toBeVisible({ timeout: 30000 });
+
+    const ownerOverflow = await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ownerOverflow, "owner horizontal overflow with DM dialog open").toBeLessThanOrEqual(0);
+    const memberOverflow = await member.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(memberOverflow, "member horizontal overflow with DM dialog open").toBeLessThanOrEqual(0);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("notification preferences gate mention inbox items and persist across reload at 390px (round 890)", async ({ browser }: { browser: Browser }) => {
+  // Round 890: FUNCTIONAL-FLOW PROBE #26 — the notification-preference
+  // chain at 390px. The Events panel holds per-room notification
+  // settings (new-message / mention toggles + quiet hours). The member
+  // turns mention notifications off: the setting saves and survives a
+  // reload, and an @-mention from the owner then creates NO inbox item.
+  // Turning mentions back on restores the item on the next mention.
+  // (Server fact: create_message_notifications only inserts a row for
+  // mentions/replies, and skips mentions when notify_mentions is off;
+  // notify_messages only gates the browser pop-up, never the inbox.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r890-notif-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const openEvents = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(pg.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await register(owner, "Notif Prefs 890 Owner", `r890-notif-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Notif Prefs 890 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Notif Prefs 890 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Notif Prefs 890 Room")).toBeVisible();
+    // Member opens Events, turns both toggles off, enables quiet hours.
+    await openEvents(member);
+    const mentionBox = member.getByLabel("Mention notifications");
+    const messageBox = member.getByLabel("New message notifications");
+    const quietBox = member.getByLabel("Enable quiet hours");
+    await mentionBox.scrollIntoViewIfNeeded();
+    await mentionBox.uncheck();
+    await expect(mentionBox).not.toBeChecked();
+    await expect(member.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    await messageBox.uncheck();
+    await expect(messageBox).not.toBeChecked();
+    await expect(member.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    await quietBox.check();
+    await expect(quietBox).toBeChecked();
+    const quietStart = member.getByLabel("Quiet hours start");
+    await expect(quietStart).toBeVisible({ timeout: 15000 });
+    await expect(quietStart).toHaveValue("22:00");
+    await quietStart.fill("23:30");
+    await expect(member.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    console.log("round 890: prefs saved (mentions off, messages off, quiet hours 23:30)");
+    // Reload: all three prefs must survive.
+    await member.reload();
+    await expect(member.locator("header").getByText("Notif Prefs 890 Room")).toBeVisible({ timeout: 30000 });
+    await openEvents(member);
+    await expect(member.getByLabel("Mention notifications")).not.toBeChecked({ timeout: 15000 });
+    await expect(member.getByLabel("New message notifications")).not.toBeChecked();
+    await expect(member.getByLabel("Enable quiet hours")).toBeChecked();
+    await expect(member.getByLabel("Quiet hours start")).toHaveValue("23:30");
+    await expect(member.getByLabel("Quiet hours end")).toHaveValue("07:00");
+    console.log("round 890: prefs persisted across reload");
+    // Owner @-mentions the member while mentions are off: no inbox item.
+    await owner.getByPlaceholder(/Share a thought/).fill("@Notif Prefs 890 Member FLOW 890 off: please read this mention");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 890 off" }).first()).toBeVisible();
+    await member.reload();
+    await expect(member.locator("header").getByText("Notif Prefs 890 Room")).toBeVisible({ timeout: 30000 });
+    const bell = member.getByRole("button", { name: "Notifications" });
+    await expect(bell).toBeVisible();
+    await bell.click();
+    const panel = member.locator(".floating-panel").first();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("No notifications")).toBeVisible({ timeout: 30000 });
+    await expect(panel.locator("button").filter({ hasText: "mentioned you" })).toHaveCount(0);
+    console.log("round 890: mention while off left the inbox empty");
+    await member.keyboard.press("Escape");
+    // Member turns mentions back on; the next mention must arrive.
+    await openEvents(member);
+    const mentionBox2 = member.getByLabel("Mention notifications");
+    await mentionBox2.scrollIntoViewIfNeeded();
+    await mentionBox2.check();
+    await expect(member.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("@Notif Prefs 890 Member FLOW 890 on: please read this mention");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "FLOW 890 on" }).first()).toBeVisible();
+    await member.reload();
+    await expect(member.locator("header").getByText("Notif Prefs 890 Room")).toBeVisible({ timeout: 30000 });
+    const bell2 = member.getByRole("button", { name: "Notifications" });
+    await expect(bell2).toContainText("1", { timeout: 30000 });
+    await bell2.click();
+    const panel2 = member.locator(".floating-panel").first();
+    await expect(panel2).toBeVisible();
+    const item = panel2.locator("button").filter({ hasText: "mentioned you" }).first();
+    await expect(item).toBeVisible({ timeout: 30000 });
+    await expect(item).toContainText("FLOW 890 on");
+    console.log("round 890: mention while on arrived in the panel");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 890: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("room member role change and removal sync to the removed member at 390px (round 891)", async ({ browser }: { browser: Browser }) => {
+  // Round 891: FUNCTIONAL-FLOW PROBE #27 — the room member-management
+  // chain at 390px. The owner opens the Room info drawer → People tab,
+  // changes a member's role to Caregiver (the role label updates after
+  // the PATCH + refresh), then removes the member with the two-click
+  // confirm (Remove → Confirm remove?). The removed member reloads and
+  // no longer sees the room at all.
+  // (Server facts: PATCH /groups/{gid}/members/{id}/role is owner-only
+  // and refuses the owner role; DELETE /groups/{gid}/members/{id} lets
+  // the owner remove any non-owner member, never the owner; the removed
+  // member is disconnected from the room socket.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r891-member-mgmt-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const openPeople = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("Member Mgmt 891 Member")).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    // Mobile-safe register (889 precedent): the register() helper waits
+    // for the "Make plans together" hero, which is hidden at phone
+    // widths; wait for the aside "New room" button instead.
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Member Mgmt 891 Owner");
+    await owner.getByPlaceholder("Email").fill(`r891-member-mgmt-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Member Mgmt 891 Member");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Member Mgmt 891 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Member Mgmt 891 Room")).toBeVisible();
+    // Owner opens People, sees the member listed as Member.
+    await openPeople(owner);
+    const memberRow = owner.locator("div.mb-2", { hasText: "Member Mgmt 891 Member" });
+    await expect(memberRow.locator("small.ml-2")).toHaveText("Member");
+    // Owner promotes the member to Caregiver; the label updates.
+    await memberRow.locator("select").selectOption("caregiver");
+    await expect(memberRow.locator("small.ml-2")).toHaveText("Caregiver", { timeout: 15000 });
+    console.log("round 891: role changed to Caregiver");
+    // Owner removes the member: first click arms the confirm.
+    await memberRow.getByRole("button", { name: "Remove" }).click();
+    await expect(memberRow.getByRole("button", { name: "Confirm remove?" })).toBeVisible();
+    await memberRow.getByRole("button", { name: "Confirm remove?" }).click();
+    await expect(owner.locator("div.mb-2", { hasText: "Member Mgmt 891 Member" })).toHaveCount(0, { timeout: 15000 });
+    console.log("round 891: member removed from the list");
+    // Removed member reloads: the room is gone entirely.
+    await member.reload();
+    await expect(member.getByText("Member Mgmt 891 Room")).toHaveCount(0, { timeout: 30000 });
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 891: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 891: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("room ownership transfer swaps owner controls to the new owner at 390px (round 892)", async ({ browser }: { browser: Browser }) => {
+  // Round 892: FUNCTIONAL-FLOW PROBE #28 — the room ownership-transfer
+  // chain at 390px. The owner opens the Room info drawer → People tab
+  // and transfers ownership to the member with the two-click confirm
+  // (Transfer → Confirm transfer?). After the refresh the member's row
+  // reads Owner and the old owner's row reads Member; the owner-only
+  // controls (role select, Remove, Transfer) disappear from the old
+  // owner's view and appear for the new owner, who can now manage the
+  // old owner's row. The swap survives a reload.
+  // (Server facts: POST /groups/{gid}/transfer is owner-only and moves
+  // both tracks — the new owner gets role "owner" + created_by, the old
+  // owner drops to "member"; isOwner in the UI is me.id === owner_id.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r892-transfer-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const openPeople = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("Transfer 892 Member")).toBeVisible({ timeout: 15000 });
+  };
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Transfer 892 Owner", `r892-transfer-owner-${unique}@example.com`);
+    await registerMobile(member, "Transfer 892 Member", memberEmail);
+    await createRoom(owner, "Transfer 892 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Transfer 892 Room")).toBeVisible();
+    // Owner opens People: member listed as Member, self as Owner.
+    await openPeople(owner);
+    const memberRow = owner.locator("div.mb-2", { hasText: "Transfer 892 Member" });
+    const ownerRow = owner.locator("div.mb-2", { hasText: "Transfer 892 Owner" });
+    await expect(memberRow.locator("small.ml-2")).toHaveText("Member");
+    await expect(ownerRow.locator("small.ml-2")).toHaveText("Owner");
+    // Owner transfers: first click arms the confirm.
+    await memberRow.getByRole("button", { name: "Transfer" }).click();
+    await expect(memberRow.getByRole("button", { name: "Confirm transfer?" })).toBeVisible();
+    await memberRow.getByRole("button", { name: "Confirm transfer?" }).click();
+    await expect(memberRow.locator("small.ml-2")).toHaveText("Owner", { timeout: 15000 });
+    await expect(ownerRow.locator("small.ml-2")).toHaveText("Member");
+    console.log("round 892: ownership transferred, labels swapped");
+    // Owner-only controls are gone from the old owner's view.
+    await expect(memberRow.locator("select")).toHaveCount(0);
+    await expect(memberRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
+    await expect(memberRow.getByRole("button", { name: "Transfer" })).toHaveCount(0);
+    console.log("round 892: owner controls gone from old owner view");
+    // The new owner can now manage the old owner's row.
+    await openPeople(member);
+    const oldOwnerRow = member.locator("div.mb-2", { hasText: "Transfer 892 Owner" });
+    await expect(oldOwnerRow.locator("small.ml-2")).toHaveText("Member");
+    await expect(oldOwnerRow.locator("select")).toBeVisible();
+    await expect(oldOwnerRow.getByRole("button", { name: "Remove" })).toBeVisible();
+    await expect(oldOwnerRow.getByRole("button", { name: "Transfer" })).toBeVisible();
+    console.log("round 892: new owner sees manage controls on old owner row");
+    // The swap survives a reload on the old owner's side.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Transfer 892 Room")).toBeVisible({ timeout: 30000 });
+    await openPeople(owner);
+    await expect(owner.locator("div.mb-2", { hasText: "Transfer 892 Member" }).locator("small.ml-2")).toHaveText("Owner");
+    await expect(owner.locator("div.mb-2", { hasText: "Transfer 892 Owner" }).locator("small.ml-2")).toHaveText("Member");
+    console.log("round 892: transfer persisted across reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 892: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 892: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a message share link opens publicly and stops working after revoke at 390px (round 893)", async ({ browser }: { browser: Browser }) => {
+  // Round 893: FUNCTIONAL-FLOW PROBE #29 — the message share-link chain
+  // at 390px. The owner sends a message, creates a share link from its
+  // ⋯ menu (72h expiry), and a logged-out reader opening the link sees
+  // the message on the public shared page. The link then shows up as
+  // Active in the room menu → Share links dialog; the owner revokes it
+  // there, the dialog flips it to Revoked, and the public page goes to
+  // the expired/unavailable state.
+  // (Server facts: POST /groups/{gid}/messages/{mid}/share mints a
+  // token URL /shared/messages/{token}; GET /shared/messages/{token}
+  // is anonymous and 404s once the link is revoked or expired; the
+  // dialog lists snippet + expiry + status per link.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const anonCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const anon = await anonCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Share Link 893 Owner", `r893-share-owner-${unique}@example.com`);
+    await createRoom(owner, "Share Link 893 Room");
+    // Owner sends the message to share.
+    await owner.getByPlaceholder(/Share a thought/).fill("SHARE 893 hello world");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "SHARE 893 hello world" }).first();
+    await expect(article).toBeVisible();
+    // Create the share link from the message ⋯ menu.
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Share message link" }).click();
+    const urlText = await article.locator("p.break-all").textContent({ timeout: 15000 });
+    expect(urlText).toBeTruthy();
+    expect(urlText).toContain("/shared/messages/");
+    const shareUrl = urlText!.trim();
+    console.log("round 893: share link created");
+    // A logged-out reader opens the link and sees the message.
+    await anon.goto(shareUrl);
+    await expect(anon.getByText("SHARE 893 hello world")).toBeVisible({ timeout: 30000 });
+    await expect(anon.getByText("From a room member")).toBeVisible();
+    await expect(anon.getByText(/Link expires/)).toBeVisible();
+    console.log("round 893: public page shows the shared message");
+    // The link lists as Active in the Share links dialog.
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Share links" }).click();
+    const dialog = owner.locator("div.fixed.inset-0.z-50").filter({ hasText: "Share links" }).first();
+    await expect(dialog).toBeVisible();
+    const item = dialog.locator("li", { hasText: "SHARE 893 hello world" });
+    await expect(item).toBeVisible({ timeout: 15000 });
+    await expect(item).toContainText("Active");
+    console.log("round 893: link listed as Active");
+    // Revoke it: the dialog flips it to Revoked.
+    await item.getByRole("button", { name: "Revoke this link" }).click();
+    await expect(item).toContainText("Revoked", { timeout: 15000 });
+    await expect(dialog.getByRole("button", { name: "Revoke this link" })).toHaveCount(0);
+    console.log("round 893: link revoked in the dialog");
+    // The public page now reports the link as expired/unavailable.
+    await anon.reload();
+    await expect(anon.getByText("This share link has expired or is unavailable.")).toBeVisible({ timeout: 30000 });
+    console.log("round 893: public page gone after revoke");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 893: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const anonScrollWidth = await anon.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 893: anon scrollWidth=${anonScrollWidth}`);
+    expect(anonScrollWidth, "anon page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await anonCtx.close();
+  }
+});
+
+test("room data retention setting persists across reload and stays owner-only at 390px (round 894)", async ({ browser }: { browser: Browser }) => {
+  // Round 894: FUNCTIONAL-FLOW PROBE #30 — the data-retention setting
+  // chain at 390px. In the Room info drawer → People tab, the owner
+  // sees the owner-only "Data retention" section and switches the
+  // retention window from Keep forever to 30 days; the choice survives
+  // a reload (the context carries retention_days), and switching back
+  // to Keep forever also persists. A plain member opening the same
+  // People tab never sees the section at all.
+  // (Server facts: PATCH /groups/{gid}/retention is owner-only and
+  // stores retention_days, null meaning keep forever; the context
+  // endpoint returns retention_days, which drives the controlled
+  // select after a reload.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r894-retention-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const openPeople = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("Retention 894 Member")).toBeVisible({ timeout: 15000 });
+  };
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Retention 894 Owner", `r894-retention-owner-${unique}@example.com`);
+    await registerMobile(member, "Retention 894 Member", memberEmail);
+    await createRoom(owner, "Retention 894 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Retention 894 Room")).toBeVisible();
+    // Owner opens People: retention starts at Keep forever.
+    await openPeople(owner);
+    const retentionSelect = owner.getByLabel(/Automatically delete messages older than/);
+    await expect(retentionSelect).toHaveValue("");
+    // Owner switches to 30 days.
+    await retentionSelect.selectOption("30");
+    await expect(retentionSelect).toHaveValue("30", { timeout: 15000 });
+    console.log("round 894: retention set to 30 days");
+    // Reload: the choice persists.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Retention 894 Room")).toBeVisible({ timeout: 30000 });
+    await openPeople(owner);
+    await expect(owner.getByLabel(/Automatically delete messages older than/)).toHaveValue("30", { timeout: 15000 });
+    console.log("round 894: retention 30 days persisted across reload");
+    // A plain member never sees the owner-only section.
+    await openPeople(member);
+    await expect(member.locator(".context").getByText("Data retention")).toHaveCount(0);
+    await expect(member.locator(".context select.field")).toHaveCount(0);
+    console.log("round 894: retention section hidden from member");
+    // Owner switches back to Keep forever; that persists too.
+    await owner.getByLabel(/Automatically delete messages older than/).selectOption("");
+    await expect(owner.getByLabel(/Automatically delete messages older than/)).toHaveValue("", { timeout: 15000 });
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Retention 894 Room")).toBeVisible({ timeout: 30000 });
+    await openPeople(owner);
+    await expect(owner.getByLabel(/Automatically delete messages older than/)).toHaveValue("", { timeout: 15000 });
+    console.log("round 894: retention back to Keep forever, persisted");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 894: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 894: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("letting members add helpers toggles the member Add helper button at 390px (round 895)", async ({ browser }: { browser: Browser }) => {
+  // Round 895: FUNCTIONAL-FLOW PROBE #31 — the "let members add their
+  // own helpers" permission chain at 390px. The toggle lives in the
+  // owner-only "AI helper permissions" section of the Room info drawer
+  // → People tab and defaults to off: the member sees no Add helper
+  // button. The owner turns it on and the member's Add helper button
+  // appears after a reload; the toggle stays on across the owner's own
+  // reload. Turning it back off removes the member's button again,
+  // and the member never sees the permission section itself.
+  // (Server facts: PATCH /groups/{gid}/agent-permissions is
+  // owner-only; the context carries members_can_add_agents, default
+  // False; the Add helper button renders for members only when the
+  // flag is on, and the add-agent endpoint 403s otherwise.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r895-helper-perm-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const openPeople = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("Helper Perm 895 Member")).toBeVisible({ timeout: 15000 });
+  };
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Helper Perm 895 Owner", `r895-helper-perm-owner-${unique}@example.com`);
+    await registerMobile(member, "Helper Perm 895 Member", memberEmail);
+    await createRoom(owner, "Helper Perm 895 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Helper Perm 895 Room")).toBeVisible();
+    // Default off: the member has no Add helper button.
+    await expect(member.locator("button.agent-add")).toHaveCount(0);
+    console.log("round 895: member has no Add helper button by default");
+    // Owner turns the permission on.
+    await openPeople(owner);
+    const permBox = owner.getByLabel("Let members add their own helpers");
+    await expect(permBox).not.toBeChecked();
+    await permBox.check();
+    await expect(permBox).toBeChecked({ timeout: 15000 });
+    console.log("round 895: permission turned on");
+    // Member reloads: the Add helper button appears.
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper Perm 895 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("button.agent-add")).toBeVisible({ timeout: 15000 });
+    console.log("round 895: member Add helper button appeared");
+    // The toggle stays on across the owner's own reload.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Helper Perm 895 Room")).toBeVisible({ timeout: 30000 });
+    await openPeople(owner);
+    await expect(owner.getByLabel("Let members add their own helpers")).toBeChecked({ timeout: 15000 });
+    console.log("round 895: permission on persisted across reload");
+    // The member never sees the owner-only permission section.
+    await openPeople(member);
+    await expect(member.locator(".context").getByText("AI helper permissions")).toHaveCount(0);
+    console.log("round 895: permission section hidden from member");
+    // Owner turns it back off: the member's button goes away again.
+    await owner.getByLabel("Let members add their own helpers").uncheck();
+    await expect(owner.getByLabel("Let members add their own helpers")).not.toBeChecked({ timeout: 15000 });
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper Perm 895 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("button.agent-add")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 895: member Add helper button gone after turning off");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 895: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 895: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("pending invitations list the invite and clear it once used or revoked at 390px (round 896)", async ({ browser }: { browser: Browser }) => {
+  // Round 896: FUNCTIONAL-FLOW PROBE #32 — the pending-invitations
+  // chain at 390px. The owner invites a member by email: the dialog
+  // shows the invite link box and a "Pending invitations" row with the
+  // member's email and expiry. Once the member joins through the link,
+  // reopening the dialog shows no pending section at all — the invite
+  // was used. A second invite to an address that never joins can be
+  // removed with its row's Revoke button, and the row disappears.
+  // (Server facts: POST /groups/invites/accept stamps used_at on the
+  // invite; GET /groups/{gid}/invites lists all invites and the dialog
+  // only shows unused ones; DELETE /groups/{gid}/invites/{id} revokes.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r896-pending-member-${unique}@example.com`;
+  const member2Email = `r896-pending-revoke-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openInvite = async () => {
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+  };
+  const invite = async (email: string) => {
+    await owner.getByPlaceholder("Their email").fill(email);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    return inviteUrl!;
+  };
+  try {
+    await registerMobile(owner, "Pending Invite 896 Owner", `r896-pending-owner-${unique}@example.com`);
+    await registerMobile(member, "Pending Invite 896 Member", memberEmail);
+    await createRoom(owner, "Pending Invite 896 Room");
+    // Owner invites the member: link box + pending row appear.
+    await openInvite();
+    const inviteUrl = await invite(memberEmail);
+    await expect(owner.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
+    const row = owner.locator("div.mt-2", { hasText: memberEmail });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await expect(row).toContainText("Expires");
+    console.log("round 896: pending row listed for the invite");
+    await owner.getByRole("button", { name: "×" }).click();
+    // Member joins through the link.
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Pending Invite 896 Room")).toBeVisible();
+    // Reopening the dialog: no pending section — the invite was used.
+    await openInvite();
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 896: pending section gone after the member joined");
+    // A second invite to an address that never joins can be revoked.
+    await invite(member2Email);
+    await expect(owner.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
+    const row2 = owner.locator("div.mt-2", { hasText: member2Email });
+    await expect(row2).toBeVisible({ timeout: 15000 });
+    await row2.getByRole("button", { name: "Revoke" }).click();
+    await expect(owner.locator("div.mt-2", { hasText: member2Email })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    console.log("round 896: second invite revoked, row gone");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 896: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const memberScrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 896: member scrollWidth=${memberScrollWidth}`);
+    expect(memberScrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("inviting an existing member shows the already-member notice and mints nothing at 390px (round 897)", async ({ browser }: { browser: Browser }) => {
+  // Round 897: FUNCTIONAL-FLOW PROBE #33 — the invite-existing-member
+  // chain at 390px. The owner invites a member by email and the member
+  // joins. Inviting the same address again does not mint a second
+  // invite: the dialog shows "{email} is already a member of this
+  // room." in red, no invite link box appears, and no "Pending
+  // invitations" section appears.
+  // (Server facts: the invite endpoint returns already_member and
+  // mints nothing when the address belongs to an active member of the
+  // room; only then does the dialog show the notice instead of a link.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r897-already-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openInvite = async () => {
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await registerMobile(owner, "Already Member 897 Owner", `r897-already-owner-${unique}@example.com`);
+    await registerMobile(member, "Already Member 897 Member", memberEmail);
+    await createRoom(owner, "Already Member 897 Room");
+    // First invite: normal path, member joins.
+    await openInvite();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Already Member 897 Room")).toBeVisible();
+    // Second invite of the same address: already-member notice.
+    await openInvite();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(owner.getByText(`${memberEmail} is already a member of this room.`)).toBeVisible({ timeout: 15000 });
+    console.log("round 897: already-member notice shown");
+    // Nothing was minted: no link box, no pending section.
+    await expect(owner.locator("text=/\\?invite=/")).toHaveCount(0);
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    console.log("round 897: no link box and no pending invite minted");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 897: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const memberScrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 897: member scrollWidth=${memberScrollWidth}`);
+    expect(memberScrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a member who left can be re-invited and rejoins at 390px (round 898)", async ({ browser }: { browser: Browser }) => {
+  // Round 898: FUNCTIONAL-FLOW PROBE #34 — the leave → re-invite →
+  // rejoin chain at 390px. The member joins, then leaves via the room
+  // menu (native confirm): the room vanishes from the member's sidebar
+  // and the member vanishes from the owner's People list. The owner
+  // re-invites the same address — this time no already-member notice
+  // appears, a fresh link box does — and the member rejoins through the
+  // new link, back in the People list as Member.
+  // (Server facts: accepting an invite re-activates an existing
+  // membership row instead of creating a duplicate; only an ACTIVE
+  // member triggers the already-member short-circuit.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r898-reinvite-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openInvite = async () => {
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+  };
+  const openPeopleFor = async (pg: Page, waitName: string) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText(waitName)).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await registerMobile(owner, "Reinvite 898 Owner", `r898-reinvite-owner-${unique}@example.com`);
+    await registerMobile(member, "Reinvite 898 Member", memberEmail);
+    await createRoom(owner, "Reinvite 898 Room");
+    // First invite + join.
+    await openInvite();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Reinvite 898 Room")).toBeVisible();
+    console.log("round 898: member joined");
+    // Member leaves via the room menu (native confirm, accepted).
+    member.on("dialog", (d) => d.accept());
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.getByRole("button", { name: "Leave room" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("aside").getByText("Reinvite 898 Room")).toHaveCount(0);
+    console.log("round 898: member left, room gone from member sidebar");
+    // Owner no longer sees the member in People.
+    await openPeopleFor(owner, "Reinvite 898 Owner");
+    await expect(owner.locator(".context").getByText("Reinvite 898 Member")).toHaveCount(0, { timeout: 30000 });
+    console.log("round 898: member gone from owner People list");
+    // Owner re-invites the same address: fresh link, no already-member notice.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Reinvite 898 Room")).toBeVisible({ timeout: 30000 });
+    await openInvite();
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl2 = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl2).toBeTruthy();
+    expect(inviteUrl2).not.toBe(inviteUrl);
+    await expect(owner.getByText(`${memberEmail} is already a member of this room.`)).toHaveCount(0);
+    console.log("round 898: re-invite minted a fresh link, no already-member notice");
+    await owner.getByRole("button", { name: "×" }).click();
+    // Member rejoins through the new link, back as Member.
+    await member.goto(inviteUrl2!);
+    await expect(member.locator("header").getByText("Reinvite 898 Room")).toBeVisible();
+    await openPeopleFor(owner, "Reinvite 898 Member");
+    const memberRow = owner.locator("div.mb-2", { hasText: "Reinvite 898 Member" });
+    await expect(memberRow.locator("small.ml-2")).toHaveText("Member");
+    console.log("round 898: member rejoined, back in People list as Member");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 898: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 898: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("deleting a room removes it from both the owner and the member at 390px (round 899)", async ({ browser }: { browser: Browser }) => {
+  // Round 899: FUNCTIONAL-FLOW PROBE #35 — the delete-room sync chain at
+  // 390px. The owner creates a room, invites a member, the member joins
+  // and sends a message; the owner deletes the room via the header menu
+  // ("Delete room", native confirm): the owner returns to the room list
+  // and the room is gone from the member's sidebar after reload.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r899-delete-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Delete 899 Owner", `r899-delete-owner-${unique}@example.com`);
+    await registerMobile(member, "Delete 899 Member", memberEmail);
+    await createRoom(owner, "Delete 899 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Delete 899 Room")).toBeVisible();
+    console.log("round 899: member joined");
+    await sendMessage(member, "DELETE 899 TARGET: a message in the room that is about to be deleted");
+    console.log("round 899: member sent a message");
+    // Owner deletes the room (native confirm, accepted).
+    owner.on("dialog", (d) => d.accept());
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    const deleteButton = owner.getByRole("button", { name: /Delete room/ });
+    await expect(deleteButton).toBeVisible();
+    await deleteButton.click();
+    const newRoom = owner.locator("aside").getByRole("button", { name: /New room/ });
+    await expect(newRoom).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Delete 899 Room")).toHaveCount(0);
+    console.log("round 899: owner back at room list, room gone");
+    // Member reloads: the room is gone from the sidebar too.
+    await member.reload();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("aside").getByText("Delete 899 Room")).toHaveCount(0);
+    await expect(member.locator("header").getByText("Delete 899 Room")).toHaveCount(0);
+    console.log("round 899: member reloaded, room gone from sidebar");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 899: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 899: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("changing the display name syncs the new name to the member's People panel at 390px (round 900)", async ({ browser }: { browser: Browser }) => {
+  // Round 900: FUNCTIONAL-FLOW PROBE #36 — the display-name change sync
+  // chain at 390px. The owner creates a room, invites a member, the
+  // member joins; the owner changes their display name from the sidebar
+  // (at phone widths the sidebar collapses inside a room, so the name
+  // button is only reachable from the room list via "Back to rooms",
+  // round 86); after re-entering, the member reloads and sees the new
+  // name in Room info → People, with the old name gone.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r900-display-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPeopleFor = async (pg: Page, waitName: string) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText(waitName)).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await registerMobile(owner, "Display 900 Old", `r900-display-owner-${unique}@example.com`);
+    await registerMobile(member, "Display 900 Member", memberEmail);
+    await createRoom(owner, "Display 900 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Display 900 Room")).toBeVisible();
+    console.log("round 900: member joined");
+    // Member sees the old name in People first.
+    await openPeopleFor(member, "Display 900 Old");
+    console.log("round 900: member sees old name in People");
+    // Owner renames from the room list (sidebar is 0x0 inside a room).
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    const input = owner.getByLabel("Display name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue("Display 900 Old");
+    await input.fill("Display 900 New");
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "◎ Display 900 New" })).toBeVisible({ timeout: 15000 });
+    console.log("round 900: owner renamed in sidebar");
+    // Owner re-enters the room; owner-side People shows the new name.
+    await owner.locator("aside").getByText("Display 900 Room").click();
+    await expect(owner.locator("header").getByText("Display 900 Room")).toBeVisible({ timeout: 15000 });
+    await openPeopleFor(owner, "Display 900 New");
+    await expect(owner.locator(".context").getByText("Display 900 Old")).toHaveCount(0);
+    console.log("round 900: owner People shows new name");
+    // Member reloads: People shows the new name, old name gone.
+    await member.reload();
+    await expect(member.locator("header").getByText("Display 900 Room")).toBeVisible({ timeout: 30000 });
+    await openPeopleFor(member, "Display 900 New");
+    await expect(member.locator(".context").getByText("Display 900 Old")).toHaveCount(0);
+    console.log("round 900: member People shows new name, old name gone");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 900: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 900: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("replying to a message syncs the quote block to the other side at 390px (round 901)", async ({ browser }: { browser: Browser }) => {
+  // Round 901: FUNCTIONAL-FLOW PROBE #37 — the reply-quote sync chain
+  // at 390px. The owner sends a message; the member replies to it
+  // (hover the card → Reply → "Replying to …" strip → send): the
+  // reply card carries a "↪ {original}" quote block (round 859). The
+  // owner reloads and sees the same reply card with the same quote
+  // block. (Clicking a quote to jump back is a known missing feature —
+  // the quote block is a plain div, page.tsx:2596 — and is NOT probed
+  // here.)
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r901-reply-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Reply 901 Owner", `r901-reply-owner-${unique}@example.com`);
+    await registerMobile(member, "Reply 901 Member", memberEmail);
+    await createRoom(owner, "Reply 901 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Reply 901 Room")).toBeVisible();
+    console.log("round 901: member joined");
+    // Owner sends the message to be quoted.
+    await sendMessage(owner, "REPLY 901 TARGET: the original message that will be quoted when the member replies to it");
+    console.log("round 901: owner sent target message");
+    // Member replies to it.
+    await member.reload();
+    const original = member.locator("article[data-message-id]").filter({ hasText: "REPLY 901 TARGET" }).first();
+    await expect(original).toBeVisible({ timeout: 30000 });
+    await original.hover();
+    await original.getByRole("button", { name: "Reply" }).click();
+    const strip = member.locator("div.rounded-xl", { hasText: "Replying to Reply 901 Owner" });
+    await expect(strip).toBeVisible();
+    console.log("round 901: reply strip shown on member side");
+    await sendMessage(member, "REPLY 901 ANSWER: the member's reply to the quoted message");
+    const reply = member.locator("article[data-message-id]").filter({ hasText: "REPLY 901 ANSWER" }).first();
+    await expect(reply).toBeVisible({ timeout: 15000 });
+    const quote = reply.locator("div.border-l-2");
+    await expect(quote).toBeVisible();
+    await expect(quote).toContainText("REPLY 901 TARGET");
+    console.log("round 901: member reply card carries the quote block");
+    // Owner reloads: same reply card with the same quote block.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Reply 901 Room")).toBeVisible({ timeout: 30000 });
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: "REPLY 901 ANSWER" }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    const ownerQuote = ownerReply.locator("div.border-l-2");
+    await expect(ownerQuote).toBeVisible();
+    await expect(ownerQuote).toContainText("REPLY 901 TARGET");
+    console.log("round 901: owner sees the reply card with the quote block");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 901: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 901: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("creating an event syncs it to the member's Events panel at 390px (round 902)", async ({ browser }: { browser: Browser }) => {
+  // Round 902: FUNCTIONAL-FLOW PROBE #38 — the event-creation sync
+  // chain at 390px. Round 887 covered edit/delete sync; this round
+  // covers creation itself: the owner creates an event in the Events
+  // panel; the member opens the Events panel (via the Room info drawer
+  // on mobile) and sees the new event title + location, and still sees
+  // it after a reload.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r902-event-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Event 902 Owner", `r902-event-owner-${unique}@example.com`);
+    await registerMobile(member, "Event 902 Member", memberEmail);
+    await createRoom(owner, "Event 902 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Event 902 Room")).toBeVisible();
+    console.log("round 902: member joined");
+    // Owner creates the event (at 390px the context panel lives
+    // behind the Room info drawer — open it first).
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(owner.getByPlaceholder("Event name")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Event name").fill("FLOW 902: launch sync");
+    await owner.locator('input[name="starts_at"]').fill("2030-01-03T18:00");
+    await owner.getByPlaceholder("Location (optional)").fill("Rooftop 902");
+    await owner.getByRole("button", { name: "Add reminder" }).click();
+    await expect(owner.locator(".context").getByText("FLOW 902: launch sync")).toBeVisible({ timeout: 15000 });
+    console.log("round 902: owner created the event");
+    // Member opens the Events panel via the Room info drawer.
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(member.locator(".context").getByText("FLOW 902: launch sync")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator(".context").getByText("Rooftop 902")).toBeVisible();
+    console.log("round 902: member sees the event in the Events panel");
+    // Still there after a reload.
+    await member.reload();
+    await expect(member.locator("header").getByText("Event 902 Room")).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    await expect(member.locator(".context").getByText("FLOW 902: launch sync")).toBeVisible({ timeout: 30000 });
+    console.log("round 902: member still sees the event after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 902: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 902: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("deleting a message syncs the removal to the member at 390px (round 903)", async ({ browser }: { browser: Browser }) => {
+  // Round 903: FUNCTIONAL-FLOW PROBE #39 — the message-delete sync
+  // chain at 390px. Single-side delete is covered (round 95 at 390px,
+  // round 27 desktop); this round covers the two-side sync: the owner
+  // sends two messages, the member sees both, the owner deletes one
+  // (hover → More actions → Delete → native confirm, accept), and
+  // after a reload the member no longer sees the deleted message while
+  // the other one stays (reload = server truth, not just the live
+  // update dropping the row — round 95 lesson).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r903-delete-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Delete 903 Owner", `r903-delete-owner-${unique}@example.com`);
+    await registerMobile(member, "Delete 903 Member", memberEmail);
+    await createRoom(owner, "Delete 903 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Delete 903 Room")).toBeVisible();
+    console.log("round 903: member joined");
+    // Owner sends two messages; member sees both.
+    await sendMessage(owner, "KEEP 903: this message stays after the other one is deleted");
+    await sendMessage(owner, "DELETE 903 TARGET: this message will be deleted by the owner");
+    await member.reload();
+    await expect(member.locator("header").getByText("Delete 903 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 903" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "DELETE 903 TARGET" })).toBeVisible();
+    console.log("round 903: member sees both messages");
+    // Owner deletes the target (native confirm, accept).
+    owner.once("dialog", async (dialog) => { await dialog.accept(); });
+    const target = owner.locator("article[data-message-id]", { hasText: "DELETE 903 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await target.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]", { hasText: "DELETE 903 TARGET" })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 903" })).toBeVisible();
+    console.log("round 903: owner deleted the target message");
+    // Member reloads: deleted message gone, kept message stays.
+    await member.reload();
+    await expect(member.locator("header").getByText("Delete 903 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "DELETE 903 TARGET" })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 903" })).toBeVisible();
+    console.log("round 903: member no longer sees the deleted message after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 903: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 903: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("editing a message syncs the new text to the member at 390px (round 904)", async ({ browser }: { browser: Browser }) => {
+  // Round 904: FUNCTIONAL-FLOW PROBE #40 — the message-edit sync
+  // chain at 390px. Single-side edit is covered (round 858 at 412px,
+  // round 845 desktop); this round covers the two-side sync: the owner
+  // sends a message, the member sees it, the owner edits it via
+  // More actions → Edit ("Editing message" banner, composer holds the
+  // original text, Save), and after a reload the member sees the new
+  // text with the "(edited)" marker while the old text is gone.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r904-edit-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Edit 904 Owner", `r904-edit-owner-${unique}@example.com`);
+    await registerMobile(member, "Edit 904 Member", memberEmail);
+    await createRoom(owner, "Edit 904 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Edit 904 Room")).toBeVisible();
+    console.log("round 904: member joined");
+    // Owner sends the message; member sees the original.
+    await sendMessage(owner, "EDIT 904 ORIGINAL: the text before the owner edits it");
+    await member.reload();
+    await expect(member.locator("header").getByText("Edit 904 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "EDIT 904 ORIGINAL" })).toBeVisible({ timeout: 30000 });
+    console.log("round 904: member sees the original message");
+    // Owner edits it.
+    const article = owner.locator("article[data-message-id]", { hasText: "EDIT 904 ORIGINAL" }).first();
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue("EDIT 904 ORIGINAL: the text before the owner edits it");
+    await composer.fill("EDIT 904 REVISED: the text after the owner edits it");
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "EDIT 904 REVISED" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("(edited)").first()).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Editing message")).toHaveCount(0);
+    console.log("round 904: owner edited the message");
+    // Member reloads: new text + "(edited)" marker, old text gone.
+    await member.reload();
+    await expect(member.locator("header").getByText("Edit 904 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "EDIT 904 REVISED" })).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText("(edited)").first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "EDIT 904 ORIGINAL" })).toHaveCount(0);
+    console.log("round 904: member sees the revised message with (edited) after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 904: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 904: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("sending an image message syncs the photo to the member at 390px (round 905)", async ({ browser }: { browser: Browser }) => {
+  // Round 905: FUNCTIONAL-FLOW PROBE #41 — the room image-message
+  // sync chain at 390px. Single-side image upload and the lightbox
+  // are covered (round 9, round 54); this round covers the two-side
+  // sync: the owner uploads a PNG in the room with a caption and
+  // sends it; after a reload the member sees the captioned message
+  // article carrying the image.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r905-image-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Image 905 Owner", `r905-image-owner-${unique}@example.com`);
+    await registerMobile(member, "Image 905 Member", memberEmail);
+    await createRoom(owner, "Image 905 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Image 905 Room")).toBeVisible();
+    console.log("round 905: member joined");
+    // Owner uploads the image with a caption and sends it.
+    await owner.locator('input[type="file"]').setInputFiles({ name: "room-905.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(owner.getByText("📎 room-905.png", { exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("IMG 905: the room photo caption");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "IMG 905" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    // Room images render collapsed behind a "Preview image" toggle;
+    // the <img> only appears after expanding it (image-lightbox
+    // round 9 helper).
+    await ownerArticle.getByRole("button", { name: /Preview image|Hide image/ }).click();
+    await expect(ownerArticle.locator("img")).toBeVisible({ timeout: 15000 });
+    console.log("round 905: owner sent the image message");
+    // Member reloads: same captioned article carrying the image.
+    await member.reload();
+    await expect(member.locator("header").getByText("Image 905 Room")).toBeVisible({ timeout: 30000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "IMG 905" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await memberArticle.getByRole("button", { name: /Preview image|Hide image/ }).click();
+    await expect(memberArticle.locator("img")).toBeVisible({ timeout: 15000 });
+    console.log("round 905: member sees the image message after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 905: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 905: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("pinning a message syncs it to the member's Highlights panel at 390px (round 906)", async ({ browser }: { browser: Browser }) => {
+  // Round 906: FUNCTIONAL-FLOW PROBE #42 — the pin-to-Highlights sync
+  // chain at 390px. Single-side pin + Highlights is covered (round
+  // 171 at 390px); this round covers the two-side sync: the owner
+  // sends a message and pins it (More actions → Pin message); after a
+  // reload the member opens the Highlights panel and sees the pinned
+  // message there, while an unpinned message stays out of the panel.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r906-pin-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Pin 906 Owner", `r906-pin-owner-${unique}@example.com`);
+    await registerMobile(member, "Pin 906 Member", memberEmail);
+    await createRoom(owner, "Pin 906 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Pin 906 Room")).toBeVisible();
+    console.log("round 906: member joined");
+    // Owner sends two messages and pins only one.
+    await sendMessage(owner, "PIN 906 TARGET: the message that will be pinned");
+    await sendMessage(owner, "PLAIN 906: the message that stays unpinned");
+    const pinnedArticle = owner.locator("article[data-message-id]").filter({ hasText: "PIN 906 TARGET" }).first();
+    await pinnedArticle.hover();
+    await pinnedArticle.getByRole("button", { name: "More actions" }).click();
+    await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
+    console.log("round 906: owner pinned the target message");
+    // Member reloads and opens Highlights: pinned inside, plain out.
+    await member.reload();
+    await expect(member.locator("header").getByText("Pin 906 Room")).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    const highlights = member.locator(".floating-panel");
+    await expect(highlights.getByText("PIN 906 TARGET", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(highlights.getByText("PLAIN 906", { exact: false })).toHaveCount(0);
+    console.log("round 906: member sees the pinned message in Highlights, unpinned absent");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 906: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 906: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("recording a room voice note syncs it to the member at 390px (round 907)", async ({ browser }: { browser: Browser }) => {
+  // Round 907: FUNCTIONAL-FLOW PROBE #43 — the room voice-note sync
+  // chain at 390px. Single-side record/send/playback in a room is
+  // covered (round 31 at 1280px, round 154 at 390px); this round
+  // covers the two-side sync: the owner records a voice note with the
+  // fake mic (composer must be empty — at 390px the mic shares its
+  // slot with Send, round 154), stops it, and the sent "🎙️ Voice
+  // message" article appears; after a reload the member sees the same
+  // voice article with a Play voice note button, and the owner still
+  // sees it after reloading too.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r907-voice-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Voice 907 Owner", `r907-voice-owner-${unique}@example.com`);
+    await registerMobile(member, "Voice 907 Member", memberEmail);
+    await createRoom(owner, "Voice 907 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Voice 907 Room")).toBeVisible();
+    console.log("round 907: member joined");
+    // Owner records a voice note (composer empty so the mic shows).
+    const mic = owner.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible({ timeout: 15000 });
+    await mic.click();
+    await expect(owner.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    await mic.click();
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    const ownerVoice = owner.locator("article[data-message-id]", { hasText: "🎙️ Voice message" });
+    await expect(ownerVoice).toBeVisible({ timeout: 30000 });
+    await expect(ownerVoice.getByRole("button", { name: /Play voice note/ })).toBeVisible();
+    console.log("round 907: owner recorded and sent a voice note");
+    // Member reloads and sees the same voice article + Play button.
+    await member.reload();
+    await expect(member.locator("header").getByText("Voice 907 Room")).toBeVisible({ timeout: 30000 });
+    const memberVoice = member.locator("article[data-message-id]", { hasText: "🎙️ Voice message" });
+    await expect(memberVoice).toBeVisible({ timeout: 30000 });
+    await expect(memberVoice.getByRole("button", { name: /Play voice note/ })).toBeVisible();
+    console.log("round 907: member sees the voice note with a Play button");
+    // Owner reloads: the voice note persists.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Voice 907 Room")).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "🎙️ Voice message" })).toBeVisible({ timeout: 30000 });
+    console.log("round 907: owner still sees the voice note after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 907: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 907: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("sending a file attachment syncs it to the member at 390px (round 908)", async ({ browser }: { browser: Browser }) => {
+  // Round 908: FUNCTIONAL-FLOW PROBE #44 — the room file-attachment
+  // sync chain at 390px. Single-side image upload is covered (round
+  // 9, round 54) and the image-message sync is covered (round 905);
+  // this round covers the two-side sync for a NON-image attachment:
+  // the owner uploads a .txt file in the room with a caption and
+  // sends it; after a reload the member sees the captioned message
+  // article carrying the "📎 notes-908.txt · 1 KB" download button
+  // (page.tsx:2619 renders non-image attachments as a download
+  // button; the room composer 📎 button is page.tsx:2118). Upload
+  // reuses the round 905 pattern: in-memory buffer + setInputFiles,
+  // then wait for the 📎 chip before sending.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r908-file-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "File 908 Owner", `r908-file-owner-${unique}@example.com`);
+    await registerMobile(member, "File 908 Member", memberEmail);
+    await createRoom(owner, "File 908 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("File 908 Room")).toBeVisible();
+    console.log("round 908: member joined");
+    // Owner uploads the .txt file with a caption and sends it.
+    await owner.locator('input[type="file"]').setInputFiles({ name: "notes-908.txt", buffer: Buffer.from("908 attachment body\n"), mimeType: "text/plain" });
+    await expect(owner.getByText("📎 notes-908.txt", { exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("FILE 908: the room attachment caption");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "FILE 908" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByRole("button", { name: /notes-908\.txt · 1 KB/ })).toBeVisible({ timeout: 15000 });
+    console.log("round 908: owner sent the file attachment");
+    // Member reloads: same captioned article carrying the download button.
+    await member.reload();
+    await expect(member.locator("header").getByText("File 908 Room")).toBeVisible({ timeout: 30000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "FILE 908" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByRole("button", { name: /notes-908\.txt · 1 KB/ })).toBeVisible({ timeout: 15000 });
+    console.log("round 908: member sees the file attachment after reload");
+    // Owner reloads: the attachment persists.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("File 908 Room")).toBeVisible({ timeout: 30000 });
+    const ownerArticleAfter = owner.locator("article[data-message-id]").filter({ hasText: "FILE 908" }).first();
+    await expect(ownerArticleAfter).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticleAfter.getByRole("button", { name: /notes-908\.txt · 1 KB/ })).toBeVisible({ timeout: 15000 });
+    console.log("round 908: owner still sees the attachment after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 908: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 908: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("saving messages keeps each side's saves isolated in Highlights at 390px (round 909)", async ({ browser }: { browser: Browser }) => {
+  // Round 909: FUNCTIONAL-FLOW PROBE #45 — the save-to-Highlights
+  // two-side isolation chain at 390px. Single-side save is covered
+  // (round 171 at 390px) and the "Saved by me" panel fit is covered
+  // (round 818 at 390px); this round covers the isolation: the owner
+  // saves message A and the member saves message B, and after a
+  // reload each side's Highlights "Saved by me" section shows only
+  // its own save. Save UI is the article menu (More actions -> "Save
+  // message", page.tsx:2560); the panel is .floating-panel with the
+  // "Saved by me" HighlightList (page.tsx:1886-1889, 2396). The save
+  // POST flips m.saved, so reopening the menu and seeing "Unsave
+  // message" is the sync point that the save landed before the panel
+  // is opened.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r909-save-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const saveArticle = async (pg: Page, marker: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Save message" }).click();
+    // Sync point: the save POST flips m.saved, so the menu now
+    // offers "Unsave message" instead.
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Unsave message" })).toBeVisible({ timeout: 15000 });
+    await pg.keyboard.press("Escape");
+  };
+  try {
+    await registerMobile(owner, "Save 909 Owner", `r909-save-owner-${unique}@example.com`);
+    await registerMobile(member, "Save 909 Member", memberEmail);
+    await createRoom(owner, "Save 909 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Save 909 Room")).toBeVisible();
+    console.log("round 909: member joined");
+    // Each side sends one message, then saves its own.
+    await sendMessage(owner, "SAVE 909 A: the message the owner saves");
+    await sendMessage(member, "SAVE 909 B: the message the member saves");
+    await saveArticle(owner, "SAVE 909 A");
+    console.log("round 909: owner saved message A");
+    await saveArticle(member, "SAVE 909 B");
+    console.log("round 909: member saved message B");
+    // Owner reloads: "Saved by me" shows A only, never B.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Save 909 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    const ownerSaved = owner.locator(".floating-panel").locator("section").filter({ hasText: "Saved by me" });
+    await expect(ownerSaved.getByText("SAVE 909 A", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(ownerSaved.getByText("SAVE 909 B", { exact: false })).toHaveCount(0);
+    console.log("round 909: owner Highlights shows A only");
+    // Member reloads: "Saved by me" shows B only, never A.
+    await member.reload();
+    await expect(member.locator("header").getByText("Save 909 Room")).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    const memberSaved = member.locator(".floating-panel").locator("section").filter({ hasText: "Saved by me" });
+    await expect(memberSaved.getByText("SAVE 909 B", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(memberSaved.getByText("SAVE 909 A", { exact: false })).toHaveCount(0);
+    console.log("round 909: member Highlights shows B only");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 909: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 909: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("unsaving a message removes it from Highlights and keeps the message at 390px (round 910)", async ({ browser }: { browser: Browser }) => {
+  // Round 910: FUNCTIONAL-FLOW PROBE #46 — the unsave sync chain at
+  // 390px, the pair to round 909 (save isolation). The owner saves a
+  // message, sees it in "Saved by me", then unsaves it; after a
+  // reload the section is back to "No saved messages yet" and the
+  // message itself is still in the room. Save/unsave UI is the
+  // article menu (More actions -> "Save message" / "Unsave message",
+  // page.tsx:2560); the menu label flipping is the sync point that
+  // the POST landed before the panel is opened.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r910-unsave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const toggleSave = async (pg: Page, marker: string, from: string, to: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: from }).click();
+    // Sync point: the POST flips m.saved, so the menu now offers
+    // the opposite action.
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: to })).toBeVisible({ timeout: 15000 });
+    await pg.keyboard.press("Escape");
+  };
+  try {
+    await registerMobile(owner, "Unsave 910 Owner", `r910-unsave-owner-${unique}@example.com`);
+    await registerMobile(member, "Unsave 910 Member", memberEmail);
+    await createRoom(owner, "Unsave 910 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Unsave 910 Room")).toBeVisible();
+    console.log("round 910: member joined");
+    // Owner sends the message and saves it; it shows in "Saved by me".
+    await sendMessage(owner, "SAVE 910: the message that gets unsaved");
+    await toggleSave(owner, "SAVE 910", "Save message", "Unsave message");
+    console.log("round 910: owner saved the message");
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    const ownerSaved = owner.locator(".floating-panel").locator("section").filter({ hasText: "Saved by me" });
+    await expect(ownerSaved.getByText("SAVE 910", { exact: false })).toBeVisible({ timeout: 30000 });
+    await owner.keyboard.press("Escape");
+    console.log("round 910: owner sees the saved message in Highlights");
+    // Owner unsaves it; after a reload the section is empty again.
+    await toggleSave(owner, "SAVE 910", "Unsave message", "Save message");
+    console.log("round 910: owner unsaved the message");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Unsave 910 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    const ownerSavedAfter = owner.locator(".floating-panel").locator("section").filter({ hasText: "Saved by me" });
+    await expect(ownerSavedAfter.getByText("SAVE 910", { exact: false })).toHaveCount(0);
+    await expect(ownerSavedAfter.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await owner.keyboard.press("Escape");
+    console.log("round 910: owner Highlights is empty after unsave");
+    // The message itself is still in the room for both sides.
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "SAVE 910" }).first()).toBeVisible({ timeout: 30000 });
+    await member.reload();
+    await expect(member.locator("header").getByText("Unsave 910 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "SAVE 910" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 910: message still in the room for both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 910: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 910: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("pinned and saved messages stay in their own Highlights sections at 390px (round 911)", async ({ browser }: { browser: Browser }) => {
+  // Round 911: FUNCTIONAL-FLOW PROBE #47 — the Highlights section
+  // isolation chain at 390px, closing the Highlights trilogy (906
+  // pin sync, 909 save isolation, 910 unsave). The owner pins
+  // message A and saves message B; after a reload the Highlights
+  // panel's Pinned section shows A only and its "Saved by me"
+  // section shows B only — neither leaks into the other section.
+  // Pin/save UI is the article menu (More actions -> "Pin message"
+  // / "Save message", page.tsx:2560-2563); the panel is
+  // .floating-panel with the Pinned and "Saved by me" HighlightLists
+  // (page.tsx:1886-1889, 2396). The menu label flipping ("Pin
+  // message" -> "Unpin message", "Save message" -> "Unsave message")
+  // is the sync point that each POST landed before the panel opens.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r911-sections-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const menuAction = async (pg: Page, marker: string, from: string, to: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: from }).click();
+    // Sync point: the POST flips the message state, so the menu now
+    // offers the opposite action.
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: to })).toBeVisible({ timeout: 15000 });
+    await pg.keyboard.press("Escape");
+  };
+  try {
+    await registerMobile(owner, "Sections 911 Owner", `r911-sections-owner-${unique}@example.com`);
+    await registerMobile(member, "Sections 911 Member", memberEmail);
+    await createRoom(owner, "Sections 911 Room");
+    // Invite + join.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Sections 911 Room")).toBeVisible();
+    console.log("round 911: member joined");
+    // Owner sends two messages, pins A and saves B.
+    await sendMessage(owner, "PIN 911 A: the message that gets pinned");
+    await sendMessage(owner, "SAVE 911 B: the message that gets saved");
+    await menuAction(owner, "PIN 911 A", "Pin message", "Unpin message");
+    console.log("round 911: owner pinned message A");
+    await menuAction(owner, "SAVE 911 B", "Save message", "Unsave message");
+    console.log("round 911: owner saved message B");
+    // Owner reloads: Pinned shows A only, "Saved by me" shows B only.
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Sections 911 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = owner.locator(".floating-panel");
+    const pinned = panel.locator("section").filter({ hasText: "Pinned" });
+    const saved = panel.locator("section").filter({ hasText: "Saved by me" });
+    await expect(pinned.getByText("PIN 911 A", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(pinned.getByText("SAVE 911 B", { exact: false })).toHaveCount(0);
+    await expect(saved.getByText("SAVE 911 B", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(saved.getByText("PIN 911 A", { exact: false })).toHaveCount(0);
+    console.log("round 911: owner Highlights sections are isolated (Pinned=A, Saved=B)");
+    // Member reloads: pins are shared (A in Pinned), saves are not (B absent).
+    await member.reload();
+    await expect(member.locator("header").getByText("Sections 911 Room")).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "Highlights", exact: true }).click();
+    const memberPanel = member.locator(".floating-panel");
+    const memberPinned = memberPanel.locator("section").filter({ hasText: "Pinned" });
+    const memberSaved = memberPanel.locator("section").filter({ hasText: "Saved by me" });
+    await expect(memberPinned.getByText("PIN 911 A", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(memberSaved.getByText("SAVE 911 B", { exact: false })).toHaveCount(0);
+    await expect(memberSaved.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    console.log("round 911: member sees pinned A, saved B stays owner-only");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 911: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 911: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
