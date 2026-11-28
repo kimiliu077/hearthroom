@@ -3302,7 +3302,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
                   const f = new FormData(e.currentTarget);
                   try {
                     const body: Obj = { content: f.get("content"), validity: f.get("validity") || "current" };
-                    const exp = String(f.get("expiry") || "keep");
+                    const exp = String(f.get("expiry") ?? "keep");
                     if (exp !== "keep") body.expires_at = exp === "" ? null : new Date(Date.now() + Number(exp) * 86400_000).toISOString();
                     const updated = await call(`/memories/${m.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
                     updateCtx((current: Obj) => ({
