@@ -545,6 +545,25 @@ export default function Home() {
     const interval = window.setInterval(() => void loadNotifications(), 15_000);
     return () => window.clearInterval(interval);
   }, [token]);
+  // While the Highlights panel is open, keep its pinned/saved lists
+  // fresh: another side's pin/unpin otherwise never reaches an open
+  // panel — loadHighlights runs only when the panel opens and after
+  // your own save, and the 2s refresh never fetches /pinned or /saved
+  // (round 1027).
+  useEffect(() => {
+    if (!showHighlights || !gid || !token) return;
+    const interval = window.setInterval(() => void loadHighlights().catch(fail), 2_000);
+    return () => window.clearInterval(interval);
+  }, [showHighlights, gid, token]);
+  // While a digest card is open, keep its numbers fresh: another
+  // side's message or action otherwise never reaches an open card —
+  // requestDigest runs only when a menu item is clicked, and the 2s
+  // refresh never fetches /digest (round 1030).
+  useEffect(() => {
+    if (!digest || !gid || !token) return;
+    const interval = window.setInterval(() => void requestDigest(digest.period === "week" ? "week" : "day"), 2_000);
+    return () => window.clearInterval(interval);
+  }, [digest, gid, token]);
   // Entry read-state: fetched once per room, before anything marks the
   // room read. The "where you left" jump consumes it exactly once; later
   // polls must not move the boundary mid-read.
