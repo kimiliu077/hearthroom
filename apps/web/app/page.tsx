@@ -214,7 +214,7 @@ export default function Home() {
   const [renameRoomOpen, setRenameRoomOpen] = useState(false);
   const [renameRoomName, setRenameRoomName] = useState("");
   const [renameRoomError, setRenameRoomError] = useState("");
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; mid: string | null } | null>(null);
   const [displayNameEditing, setDisplayNameEditing] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState("");
   useEffect(() => {
@@ -223,6 +223,15 @@ export default function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox]);
+  // If the room message behind an open lightbox is deleted (or leaves
+  // the list) while the lightbox sits open, close it instead of still
+  // showing the deleted picture (round 1046). DM lightboxes carry no
+  // message id and are never auto-closed: DMs have no delete UI.
+  useEffect(() => {
+    if (!lightbox?.mid) return;
+    const mid = lightbox.mid;
+    if (!messages.some((m) => m.id === mid)) setLightbox(null);
+  }, [messages, lightbox]);
   useEffect(() => {
     if (!renameRoomOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setRenameRoomOpen(false); };
@@ -1962,7 +1971,7 @@ export default function Home() {
                   }}
                   onDownload={downloadAttachment}
                   onOpenAttachment={loadAttachment}
-                  onZoom={setLightbox}
+                  onZoom={(url: string) => setLightbox({ src: url, mid: m.id })}
                   onBodyClick={search ? () => exitSearchAndJump(m.id) : undefined}
                   onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
                   onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); }}
@@ -2219,8 +2228,14 @@ export default function Home() {
           fail={fail}
         />
       )}{" "}
+      {/* The DM header must track live ctx.members: directTarget is the
+          member object snapshotted when the dialog opens, so a rename
+          while the dialog stays open would otherwise leave the header
+          on the old name (round 1043). The 2s ctx refresh re-renders
+          this with the fresh member; fall back to the snapshot if the
+          member has left the room. */}
       {directTarget && (
-        <DirectDialog token={token} me={me} target={directTarget} close={() => setDirectTarget(null)} fail={fail} onZoom={setLightbox} />
+        <DirectDialog token={token} me={me} target={(ctx.members || []).find((m: Obj) => m.id === directTarget.id) ?? directTarget} close={() => setDirectTarget(null)} fail={fail} onZoom={(url: string) => setLightbox({ src: url, mid: null })} />
       )}
       {createRoomOpen && (
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
@@ -2257,7 +2272,7 @@ export default function Home() {
       {lightbox && (
         <div role="dialog" aria-label={language === "zh" ? "图片预览" : "Image preview"} className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLightbox(null)}>
           <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] px-3 py-1 text-lg">×</button>
-          <img src={lightbox} alt="" className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain" />
+          <img src={lightbox.src} alt="" className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain" />
         </div>
       )}
     </main>
@@ -3860,7 +3875,16 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
     const loc = language === "zh" ? "zh-CN" : "en-US";
     return `${dt.toLocaleDateString(loc)} ${dt.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })}`;
   };
-  useEffect(() => { void loadInvites(); }, [gid,token]);
+  // A used invite must clear from an already-open dialog, not just on
+  // reopen (round 1045): the list used to load only on mount, so a
+  // member joining through the link left a stale Pending row behind.
+  // Poll every 2s like the room view's ctx refresh (page.tsx:719);
+  // the interval is cleared when the dialog unmounts.
+  useEffect(() => {
+    void loadInvites();
+    const t = window.setInterval(() => void loadInvites(), 2_000);
+    return () => window.clearInterval(t);
+  }, [gid,token]);
   return (
     <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
       <form

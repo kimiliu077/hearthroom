@@ -294,3 +294,175 @@ test("searching memories narrows the list and clearing restores it on Pixel 6 (r
     await ctx.close();
   }
 });
+
+test("searching memories narrows the list and clearing restores it on Galaxy S24 (round 338)", async ({ browser }) => {
+  // Round 338: the round-137 flow re-checked on the Galaxy S24 device
+  // profile (360x780, touch + mobile UA + DSF 3, narrowest real device).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Galaxy S24"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory S24 Searcher");
+    await page.getByPlaceholder("Email").fill(`r338-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory S24 Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("searching memories narrows the list and clearing restores it on iPhone SE (round 339)", async ({ browser }) => {
+  // Round 339: the round-137 flow re-checked on the iPhone SE device
+  // profile (375x667, touch + mobile UA + DSF 2).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone SE"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory SE Searcher");
+    await page.getByPlaceholder("Email").fill(`r339-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory SE Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("searching memories narrows the list and clearing restores it on Pixel 6a (round 340)", async ({ browser }) => {
+  // Round 340: the round-137 flow re-checked on the Pixel 6a device
+  // profile (412x892, touch + mobile UA + DSF 2.63).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["Pixel 6a"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 6a Searcher");
+    await page.getByPlaceholder("Email").fill(`r340-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 6a Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("searching memories narrows the list and clearing restores it on iPhone 14 (round 341)", async ({ browser }) => {
+  // Round 341: the round-137 flow re-checked on the iPhone 14 device
+  // profile (390x844, touch + mobile UA + DSF 3).
+  test.setTimeout(180_000);
+  const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory 14 Searcher");
+    await page.getByPlaceholder("Email").fill(`r341-search-${Date.now()}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory 14 Search Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await openMemory(page);
+    // With a single memory there is nothing to search: no search box.
+    await addMemory(page, "Aunt May loves gardening");
+    await expect(panel.getByLabel("Search memories")).toHaveCount(0);
+    await addMemory(page, "Dad is allergic to peanuts");
+    await addMemory(page, "The spare key is under the blue pot");
+    const search = panel.getByLabel("Search memories");
+    await expect(search).toBeVisible();
+    await search.fill("peanut");
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("Aunt May loves gardening")).toHaveCount(0);
+    await expect(panel.getByText("The spare key is under the blue pot")).toHaveCount(0);
+    await search.fill("zzz-no-such-memory");
+    await expect(panel.getByText("No memories match.")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toHaveCount(0);
+    await search.fill("");
+    await expect(panel.getByText("Aunt May loves gardening")).toBeVisible();
+    await expect(panel.getByText("Dad is allergic to peanuts")).toBeVisible();
+    await expect(panel.getByText("The spare key is under the blue pot")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});

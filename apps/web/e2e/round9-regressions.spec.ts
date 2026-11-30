@@ -25556,3 +25556,1492 @@ test("deleting a message drops it live from the member's already-open search res
     await memberCtx.close();
   }
 });
+test("a reaction on a matching message appears live in the member's already-open search results at 390px while a reaction on a filtered-out message stays hidden (round 1036)", async ({ browser }: { browser: Browser }) => {
+  // Round 1036: FUNCTIONAL-FLOW PROBE #172 — the reaction-in-open-
+  // search chain at 390px. Round 960 only probed a reaction syncing
+  // live in the plain message list (chip appears / toggles off with
+  // no reload), and rounds 1033/1034/1035 only watched the already-
+  // open search box while the other side SENDS (a fresh matching
+  // message enters, a non-matching one stays out), EDITS (a message
+  // flips into or out of the match) or DELETES (a matching row drops
+  // out, the last match flips the view to the empty state) — nobody
+  // has watched the already-open search filter while the other side
+  // REACTS to a message. Legs in the source: search is server-side,
+  // GET /groups/{gid}/messages?q=... (main.py messages endpoint,
+  // AND over whitespace terms, ilike substring), the 2s refresh
+  // re-fetches with the current search term (page.tsx refresh uses
+  // refreshParams.current.search, the interval effect depends on
+  // [gid, token, search]), and the messages payload embeds reactions
+  // per message (main.py message_out), so reacting to a matching row
+  // should paint its count chip into the open filtered view live,
+  // reacting to an already filtered-out row must change nothing
+  // visible, and toggling the reaction off must drop the chip live
+  // — all without a reload on either side until the persistence leg.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1036-searchreact-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const appleOne = "APPLE 1036: the first red fruit note";
+  const appleTwo = "APPLE 1036 SECOND: a second apple note";
+  const banana = "BANANA 1036: the yellow fruit note";
+  const plain = "PLAIN 1036: the message that stays put";
+  try {
+    await registerMobile(owner, "Search React 1036 Owner", `r1036-searchreact-owner-${unique}@example.com`);
+    await registerMobile(member, "Search React 1036 Member", memberEmail);
+    await createRoom(owner, "Search React 1036 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Search React 1036 Room")).toBeVisible();
+    console.log("round 1036: member joined");
+    await sendMessage(owner, appleOne);
+    await sendMessage(owner, appleTwo);
+    await sendMessage(owner, banana);
+    await sendMessage(owner, plain);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1036: owner sent the two apples, banana and plain baselines, member sees all");
+    // Member opens the mobile search row and filters to APPLE 1036:
+    // both apple rows show, banana and plain drop out, no chip yet.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const searchRow = member.locator(".mobile-search-row");
+    await expect(searchRow).toBeVisible();
+    const searchInput = searchRow.locator("input");
+    await searchInput.fill("APPLE 1036");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText(plain, { exact: true })).toHaveCount(0);
+    await expect(member.getByText("👍 1", { exact: true })).toHaveCount(0);
+    await expect(member.getByText("❤️ 1", { exact: true })).toHaveCount(0);
+    console.log("round 1036: member search open on APPLE 1036, both apples show, banana and plain filtered out, no chips");
+    // Owner reacts thumbs-up to the first matching apple: the chip
+    // must appear on that row inside the open filtered view live,
+    // the second apple stays chipless, no empty state.
+    const ownerAppleOne = owner.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    await expect(ownerAppleOne).toBeVisible({ timeout: 30000 });
+    await ownerAppleOne.getByRole("button", { name: "React 👍" }).click();
+    await expect(ownerAppleOne.getByText("👍 1", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1036: owner reacted thumbs-up to the first matching apple note");
+    const memberAppleOne = member.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    await expect(memberAppleOne.getByText("👍 1", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first().getByText("👍 1", { exact: true })).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1036: thumbs-up chip appeared live on the matching apple inside the open filtered view");
+    // Owner reacts heart to the banana, which was already filtered
+    // out: after two full 2s poll cycles the filtered view must be
+    // unchanged — the apple chip stays, no heart chip shows anywhere,
+    // banana still absent.
+    const ownerBanana = owner.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(ownerBanana).toBeVisible({ timeout: 30000 });
+    await ownerBanana.getByRole("button", { name: "React ❤️" }).click();
+    await expect(ownerBanana.getByText("❤️ 1", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1036: owner reacted heart to the already filtered-out banana note");
+    await member.waitForTimeout(6000);
+    await expect(memberAppleOne.getByText("👍 1", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("❤️ 1", { exact: true })).toHaveCount(0);
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1036: reacting to the filtered-out banana changed nothing in the open filtered view");
+    // Owner toggles the thumbs-up off the matching apple: the chip
+    // must disappear live from the open filtered view, both apple
+    // rows stay, no empty state.
+    await ownerAppleOne.getByRole("button", { name: "React 👍" }).click();
+    await expect(ownerAppleOne.getByText("👍 1", { exact: true })).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1036: owner toggled thumbs-up off the matching apple note");
+    await expect(memberAppleOne.getByText("👍 1", { exact: true })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1036: thumbs-up chip disappeared live from the open filtered view, both apples stay");
+    // Member clears the search: the full list comes back — the apple
+    // has no chip, the banana now shows its heart chip (proof the
+    // reaction landed while hidden by the filter), plain chipless —
+    // then closes the search row.
+    await searchInput.fill("");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first().getByText("👍 1", { exact: true })).toHaveCount(0);
+    const memberBanana = member.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(memberBanana.getByText("❤️ 1", { exact: true })).toBeVisible({ timeout: 15000 });
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0);
+    console.log("round 1036: search cleared, full list back, banana shows its heart chip, apple chipless, search row closed");
+    // Persistence: member reloads — banana still shows the heart
+    // chip, the apple still has no chip, search state resets.
+    await member.reload();
+    await expect(member.locator("header").getByText("Search React 1036 Room")).toBeVisible({ timeout: 30000 });
+    const memberBananaAfter = member.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(memberBananaAfter).toBeVisible({ timeout: 30000 });
+    await expect(memberBananaAfter.getByText("❤️ 1", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first().getByText("👍 1", { exact: true })).toHaveCount(0);
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    console.log("round 1036: after reload banana still shows the heart chip, apple still chipless, search row reset");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1036: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1036: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a forwarded matching message enters the member's already-open search results live at 390px while a forwarded non-matching message stays out (round 1037)", async ({ browser }: { browser: Browser }) => {
+  // Round 1037: FUNCTIONAL-FLOW PROBE #173 — the forward-in-open-
+  // search chain at 390px. Round 993 only probed a forwarded copy
+  // arriving live in the plain message list, and rounds 1033/1034/
+  // 1035/1036 only watched the already-open search box while the
+  // other side SENDS (fresh matching in, non-matching out), EDITS
+  // (flips into/out of the match), DELETES (matching row drops out,
+  // last match flips to the empty state) or REACTS (chip appears /
+  // disappears on a matching row) — nobody has watched the
+  // already-open search filter while the other side FORWARDS a
+  // message. Legs in the source: forward creates a NEW message whose
+  // content is "{note}↪ {original}" (main.py forward endpoint), so
+  // forwarding a matching row mints a second matching row and
+  // forwarding a non-matching row mints a second non-matching row;
+  // search is server-side GET /groups/{gid}/messages?q=... (AND over
+  // whitespace terms, ilike substring) and the 2s refresh re-fetches
+  // with the current search term, so the forwarded copy should enter
+  // (or stay out of) the open filtered view live — all without a
+  // reload on either side until the persistence leg. The native
+  // prompt for the forward note must be armed before the Forward
+  // click (993 pattern, once per forward so the two notes do not
+  // double-accept).
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1037-searchfwd-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const appleOne = "APPLE 1037: the first red fruit note";
+  const appleTwo = "APPLE 1037 SECOND: a second apple note";
+  const banana = "BANANA 1037: the yellow fruit note";
+  const plain = "PLAIN 1037: the message that stays put";
+  try {
+    await registerMobile(owner, "Search Forward 1037 Owner", `r1037-searchfwd-owner-${unique}@example.com`);
+    await registerMobile(member, "Search Forward 1037 Member", memberEmail);
+    await createRoom(owner, "Search Forward 1037 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Search Forward 1037 Room")).toBeVisible();
+    console.log("round 1037: member joined");
+    await sendMessage(owner, appleOne);
+    await sendMessage(owner, appleTwo);
+    await sendMessage(owner, banana);
+    await sendMessage(owner, plain);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1037: owner sent the two apples, banana and plain baselines, member sees all");
+    // Member opens the mobile search row and filters to APPLE 1037:
+    // both apple rows show, banana and plain drop out.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const searchRow = member.locator(".mobile-search-row");
+    await expect(searchRow).toBeVisible();
+    const searchInput = searchRow.locator("input");
+    await searchInput.fill("APPLE 1037");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText(plain, { exact: true })).toHaveCount(0);
+    console.log("round 1037: member search open on APPLE 1037, both apples show, banana and plain filtered out");
+    // Owner forwards the first matching apple with a note: the copy
+    // ("FWD 1037 NOTE↪ APPLE 1037: ...") is itself a matching row,
+    // so it must enter the open filtered view live with its note and
+    // its Forwarded-from marker — the filtered view then holds TWO
+    // rows containing the apple text, the second apple once.
+    const ownerAppleOne = owner.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    await expect(ownerAppleOne).toBeVisible({ timeout: 30000 });
+    owner.once("dialog", (dialog) => dialog.accept("FWD 1037 NOTE"));
+    await ownerAppleOne.hover();
+    await ownerAppleOne.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Forward message" }).click();
+    const ownerForwarded = owner.locator("article[data-message-id]").filter({ hasText: appleOne }).nth(1);
+    await expect(ownerForwarded).toBeVisible({ timeout: 30000 });
+    await expect(ownerForwarded.getByText("FWD 1037 NOTE")).toBeVisible({ timeout: 15000 });
+    await expect(ownerForwarded.getByText(/Forwarded from|转发自/)).toBeVisible({ timeout: 15000 });
+    console.log("round 1037: owner forwarded the matching apple with a note");
+    const memberAppleRows = member.locator("article[data-message-id]").filter({ hasText: appleOne });
+    await expect(memberAppleRows).toHaveCount(2, { timeout: 30000 });
+    const memberForwarded = memberAppleRows.nth(1);
+    await expect(memberForwarded.getByText("FWD 1037 NOTE")).toBeVisible({ timeout: 15000 });
+    await expect(memberForwarded.getByText(/Forwarded from|转发自/)).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1037: forwarded matching apple entered the open filtered view live with note and marker");
+    // Owner forwards the banana, already filtered out, with its own
+    // note: the copy ("FWD 1037 BANANA↪ BANANA 1037: ...") matches
+    // nothing, so after two full 2s poll cycles the filtered view
+    // must be unchanged — still two apple rows plus the second apple,
+    // no banana text, no banana note anywhere.
+    const ownerBanana = owner.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(ownerBanana).toBeVisible({ timeout: 30000 });
+    owner.once("dialog", (dialog) => dialog.accept("FWD 1037 BANANA"));
+    await ownerBanana.hover();
+    await ownerBanana.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Forward message" }).click();
+    const ownerBananaForwarded = owner.locator("article[data-message-id]").filter({ hasText: banana }).nth(1);
+    await expect(ownerBananaForwarded).toBeVisible({ timeout: 30000 });
+    await expect(ownerBananaForwarded.getByText("FWD 1037 BANANA")).toBeVisible({ timeout: 15000 });
+    console.log("round 1037: owner forwarded the already filtered-out banana with a note");
+    await member.waitForTimeout(6000);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne })).toHaveCount(2, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText("FWD 1037 BANANA")).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1037: forwarding the filtered-out banana changed nothing in the open filtered view");
+    // Member clears the search: the full list comes back — the two
+    // originals, the plain note, plus both forwarded copies with
+    // their notes and markers — then closes the search row.
+    await searchInput.fill("");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana })).toHaveCount(2, { timeout: 15000 });
+    const memberBananaForwarded = member.locator("article[data-message-id]").filter({ hasText: banana }).nth(1);
+    await expect(memberBananaForwarded.getByText("FWD 1037 BANANA")).toBeVisible({ timeout: 15000 });
+    await expect(memberBananaForwarded.getByText(/Forwarded from|转发自/)).toBeVisible({ timeout: 15000 });
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0);
+    console.log("round 1037: search cleared, full list back with both forwarded copies, notes and markers, search row closed");
+    // Persistence: member reloads — both forwarded copies persist
+    // with their notes and markers, search state resets.
+    await member.reload();
+    await expect(member.locator("header").getByText("Search Forward 1037 Room")).toBeVisible({ timeout: 30000 });
+    const memberAppleAfter = member.locator("article[data-message-id]").filter({ hasText: appleOne });
+    await expect(memberAppleAfter).toHaveCount(2, { timeout: 30000 });
+    await expect(memberAppleAfter.nth(1).getByText("FWD 1037 NOTE")).toBeVisible({ timeout: 15000 });
+    await expect(memberAppleAfter.nth(1).getByText(/Forwarded from|转发自/)).toBeVisible({ timeout: 15000 });
+    const memberBananaAfter = member.locator("article[data-message-id]").filter({ hasText: banana });
+    await expect(memberBananaAfter).toHaveCount(2, { timeout: 15000 });
+    await expect(memberBananaAfter.nth(1).getByText("FWD 1037 BANANA")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    console.log("round 1037: after reload both forwarded copies persist with notes and markers, search row reset");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1037: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1037: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a reply to a matching message enters the member's already-open search results live at 390px while a reply to a non-matching message stays out (round 1038)", async ({ browser }: { browser: Browser }) => {
+  // Round 1038: FUNCTIONAL-FLOW PROBE #174 — the reply-in-open-
+  // search chain at 390px. Rounds 810/815/833 only probed a reply
+  // rendering single-page with its quote block, round 1026 only
+  // probed an edit flipping the quote block, and the plain reply
+  // live-sync chain only watched the ordinary message list — nobody
+  // has watched the already-open search filter while the other side
+  // REPLIES. Rounds 1033/1034/1035/1036/1037 only watched the
+  // already-open search box while the other side SENDS, EDITS,
+  // DELETES, REACTS or FORWARDS. Legs in the source: replying bakes
+  // "> Replying to {name}: {original.slice(0, 160)}\\n\\n{body}" into
+  // the stored content (page.tsx send path), so a reply to a matching
+  // row still carries the matched text in its quote even when the
+  // reply body itself contains no matching term, while a reply to a
+  // filtered-out row carries only the filtered-out text; search is
+  // server-side GET /groups/{gid}/messages?q=... (AND over
+  // whitespace terms, ilike substring) and the 2s refresh re-fetches
+  // with the current search term, so the matching reply should enter
+  // (and the non-matching reply should stay out of) the open filtered
+  // view live — all without a reload on either side until the
+  // persistence leg. Both reply bodies deliberately contain "1038"
+  // but not "APPLE", so a single-term match can never pull them in:
+  // only the baked quote can.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1038-searchreply-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const appleOne = "APPLE 1038: the first red fruit note";
+  const appleTwo = "APPLE 1038 SECOND: a second apple note";
+  const banana = "BANANA 1038: the yellow fruit note";
+  const plain = "PLAIN 1038: the message that stays put";
+  const replyYes = "REPLY 1038 NOTE: yes I agree with this one";
+  const replyNo = "REPLY 1038 NO: nothing to add here";
+  try {
+    await registerMobile(owner, "Search Reply 1038 Owner", `r1038-searchreply-owner-${unique}@example.com`);
+    await registerMobile(member, "Search Reply 1038 Member", memberEmail);
+    await createRoom(owner, "Search Reply 1038 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Search Reply 1038 Room")).toBeVisible();
+    console.log("round 1038: member joined");
+    await sendMessage(owner, appleOne);
+    await sendMessage(owner, appleTwo);
+    await sendMessage(owner, banana);
+    await sendMessage(owner, plain);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1038: owner sent the two apples, banana and plain baselines, member sees all");
+    // Member opens the mobile search row and filters to APPLE 1038:
+    // both apple rows show, banana and plain drop out.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const searchRow = member.locator(".mobile-search-row");
+    await expect(searchRow).toBeVisible();
+    const searchInput = searchRow.locator("input");
+    await searchInput.fill("APPLE 1038");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText(plain, { exact: true })).toHaveCount(0);
+    console.log("round 1038: member search open on APPLE 1038, both apples show, banana and plain filtered out");
+    // Owner replies to the first matching apple with a body that
+    // contains no matching term: the baked quote still carries the
+    // apple text, so the reply must enter the open filtered view live
+    // as a second row containing the apple text, with its quote block
+    // and its body — the second apple stays at one row, no empty state.
+    const ownerAppleOne = owner.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    await expect(ownerAppleOne).toBeVisible({ timeout: 30000 });
+    await ownerAppleOne.hover();
+    await ownerAppleOne.getByRole("button", { name: "Reply" }).click();
+    await expect(owner.locator("div.rounded-xl", { hasText: "Replying to Search Reply 1038 Owner" })).toBeVisible({ timeout: 15000 });
+    await sendMessage(owner, replyYes);
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: replyYes }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    await expect(ownerReply.locator("div.border-l-2")).toContainText(appleOne, { timeout: 15000 });
+    console.log("round 1038: owner replied to the matching apple with a non-matching body");
+    const memberAppleRows = member.locator("article[data-message-id]").filter({ hasText: appleOne });
+    await expect(memberAppleRows).toHaveCount(2, { timeout: 30000 });
+    const memberReply = memberAppleRows.nth(1);
+    await expect(memberReply.getByText(replyYes)).toBeVisible({ timeout: 15000 });
+    await expect(memberReply.locator("div.border-l-2")).toContainText(appleOne, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1038: reply to the matching apple entered the open filtered view live with quote block and body");
+    // Owner replies to the banana, already filtered out, with another
+    // non-matching body: the baked quote carries only banana text, so
+    // after two full 2s poll cycles the filtered view must be
+    // unchanged — still two apple rows plus the second apple, no
+    // banana text, no reply body anywhere.
+    const ownerBanana = owner.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(ownerBanana).toBeVisible({ timeout: 30000 });
+    await ownerBanana.hover();
+    await ownerBanana.getByRole("button", { name: "Reply" }).click();
+    await expect(owner.locator("div.rounded-xl", { hasText: "Replying to Search Reply 1038 Owner" })).toBeVisible({ timeout: 15000 });
+    await sendMessage(owner, replyNo);
+    const ownerBananaReply = owner.locator("article[data-message-id]").filter({ hasText: replyNo }).first();
+    await expect(ownerBananaReply).toBeVisible({ timeout: 30000 });
+    await expect(ownerBananaReply.locator("div.border-l-2")).toContainText(banana, { timeout: 15000 });
+    console.log("round 1038: owner replied to the already filtered-out banana with a non-matching body");
+    await member.waitForTimeout(6000);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne })).toHaveCount(2, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana })).toHaveCount(0);
+    await expect(member.getByText(replyNo, { exact: true })).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1038: replying to the filtered-out banana changed nothing in the open filtered view");
+    // Member clears the search: the full list comes back — the two
+    // originals, the plain note, plus both replies with their bodies
+    // and quote blocks — then closes the search row.
+    await searchInput.fill("");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana })).toHaveCount(2, { timeout: 15000 });
+    const memberBananaReply = member.locator("article[data-message-id]").filter({ hasText: replyNo }).first();
+    await expect(memberBananaReply).toBeVisible({ timeout: 15000 });
+    await expect(memberBananaReply.locator("div.border-l-2")).toContainText(banana, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: replyYes }).first()).toBeVisible({ timeout: 15000 });
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0);
+    console.log("round 1038: search cleared, full list back with both replies, bodies and quote blocks, search row closed");
+    // Persistence: member reloads — both replies persist with their
+    // bodies and quote blocks, search state resets.
+    await member.reload();
+    await expect(member.locator("header").getByText("Search Reply 1038 Room")).toBeVisible({ timeout: 30000 });
+    const memberAppleAfter = member.locator("article[data-message-id]").filter({ hasText: appleOne });
+    await expect(memberAppleAfter).toHaveCount(2, { timeout: 30000 });
+    await expect(memberAppleAfter.nth(1).getByText(replyYes)).toBeVisible({ timeout: 15000 });
+    await expect(memberAppleAfter.nth(1).locator("div.border-l-2")).toContainText(appleOne, { timeout: 15000 });
+    const memberBananaAfter = member.locator("article[data-message-id]").filter({ hasText: banana });
+    await expect(memberBananaAfter).toHaveCount(2, { timeout: 15000 });
+    await expect(memberBananaAfter.nth(1).getByText(replyNo)).toBeVisible({ timeout: 15000 });
+    await expect(memberBananaAfter.nth(1).locator("div.border-l-2")).toContainText(banana, { timeout: 15000 });
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    console.log("round 1038: after reload both replies persist with bodies and quote blocks, search row reset");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1038: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1038: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("pinning and unpinning a message flips its pin marker live in the member's already-open search results at 390px (round 1039)", async ({ browser }: { browser: Browser }) => {
+  // Round 1039: FUNCTIONAL-FLOW PROBE #175 — the pin-marker-in-open-
+  // search chain at 390px. Round 974 only probed the pin marker
+  // flipping live in the ordinary message list, round 1027 only
+  // probed pin/unpin entering and leaving the already-open
+  // Highlights panel, and rounds 906/929 only probed pin sync via
+  // reload — nobody has watched the already-open search filter
+  // while the other side PINS or UNPINS. Rounds 1033/1034/1035/
+  // 1036/1037/1038 only watched the already-open search box while
+  // the other side SENDS, EDITS, DELETES, REACTS, FORWARDS or
+  // REPLIES. Legs in the source: a message row renders the pin
+  // marker from m.is_pinned (span aria-label Pinned, page.tsx:2560);
+  // search is server-side GET /groups/{gid}/messages?q=... (AND over
+  // whitespace terms, ilike substring) and the 2s refresh re-fetches
+  // with the current search term, so pinning a matching row should
+  // show its marker live in the open filtered view, pinning a
+  // filtered-out row should change nothing there, and unpinning
+  // should drop the marker live — all without a reload on either
+  // side until the persistence leg.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1039-searchpin-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const appleOne = "APPLE 1039: the first red fruit note";
+  const appleTwo = "APPLE 1039 SECOND: a second apple note";
+  const banana = "BANANA 1039: the yellow fruit note";
+  const plain = "PLAIN 1039: the message that stays put";
+  const pinMarker = 'span[aria-label="Pinned"]';
+  const pinMessage = async (pg: Page, text: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: text }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Pin message" }).click();
+    await expect(article.locator(pinMarker)).toBeVisible({ timeout: 30000 });
+  };
+  const unpinMessage = async (pg: Page, text: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: text }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Unpin message" }).click();
+    await expect(article.locator(pinMarker)).toHaveCount(0, { timeout: 30000 });
+  };
+  try {
+    await registerMobile(owner, "Search Pin 1039 Owner", `r1039-searchpin-owner-${unique}@example.com`);
+    await registerMobile(member, "Search Pin 1039 Member", memberEmail);
+    await createRoom(owner, "Search Pin 1039 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Search Pin 1039 Room")).toBeVisible();
+    console.log("round 1039: member joined");
+    await sendMessage(owner, appleOne);
+    await sendMessage(owner, appleTwo);
+    await sendMessage(owner, banana);
+    await sendMessage(owner, plain);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1039: owner sent the two apples, banana and plain baselines, member sees all");
+    // Member opens the mobile search row and filters to APPLE 1039:
+    // both apple rows show, banana and plain drop out, no pin marker
+    // anywhere in the filtered view.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const searchRow = member.locator(".mobile-search-row");
+    await expect(searchRow).toBeVisible();
+    const searchInput = searchRow.locator("input");
+    await searchInput.fill("APPLE 1039");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText(plain, { exact: true })).toHaveCount(0);
+    await expect(member.locator(`article[data-message-id] ${pinMarker}`)).toHaveCount(0);
+    console.log("round 1039: member search open on APPLE 1039, both apples show, banana and plain filtered out, no pin marker");
+    // Owner pins the first matching apple: the open filtered view
+    // must gain the marker on that row live — the second apple stays
+    // unmarked, both apple rows stay, no empty state.
+    await pinMessage(owner, appleOne);
+    console.log("round 1039: owner pinned the first matching apple");
+    const memberAppleOne = member.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    await expect(memberAppleOne.locator(pinMarker)).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first().locator(pinMarker)).toHaveCount(0);
+    await expect(member.locator(`article[data-message-id] ${pinMarker}`)).toHaveCount(1);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1039: pin marker appeared live on the matching apple in the open filtered view");
+    // Owner pins the banana, already filtered out: after two full 2s
+    // poll cycles the filtered view must be unchanged — still one
+    // marker on the first apple, no banana text, no second marker.
+    await pinMessage(owner, banana);
+    console.log("round 1039: owner pinned the already filtered-out banana");
+    await member.waitForTimeout(6000);
+    await expect(member.locator(`article[data-message-id] ${pinMarker}`)).toHaveCount(1, { timeout: 15000 });
+    await expect(memberAppleOne.locator(pinMarker)).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1039: pinning the filtered-out banana changed nothing in the open filtered view");
+    // Owner unpins the first apple: the marker must disappear live
+    // from the open filtered view, both apple rows stay.
+    await unpinMessage(owner, appleOne);
+    console.log("round 1039: owner unpinned the first apple");
+    await expect(memberAppleOne.locator(pinMarker)).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator(`article[data-message-id] ${pinMarker}`)).toHaveCount(0, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first()).toBeVisible({ timeout: 15000 });
+    console.log("round 1039: pin marker disappeared live from the open filtered view, both apples stay");
+    // Member clears the search: the full list comes back — the banana
+    // row now carries the marker, both apple rows carry none — then
+    // closes the search row.
+    await searchInput.fill("");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    const memberBanana = member.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(memberBanana.locator(pinMarker)).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first().locator(pinMarker)).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first().locator(pinMarker)).toHaveCount(0);
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0);
+    console.log("round 1039: search cleared, full list back with the banana pinned and both apples unpinned, search row closed");
+    // Persistence: member reloads — the banana stays pinned, both
+    // apples stay unpinned, search state resets.
+    await member.reload();
+    await expect(member.locator("header").getByText("Search Pin 1039 Room")).toBeVisible({ timeout: 30000 });
+    const memberBananaAfter = member.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(memberBananaAfter.locator(pinMarker)).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first().locator(pinMarker)).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first().locator(pinMarker)).toHaveCount(0);
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    console.log("round 1039: after reload the banana stays pinned and both apples stay unpinned, search row reset");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1039: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1039: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a renamed owner's sender name flips live in the member's already-open search results at 390px (round 1040)", async ({ browser }: { browser: Browser }) => {
+  // Round 1040: FUNCTIONAL-FLOW PROBE #176 — the display-name change
+  // chain inside the ALREADY-OPEN search filter at 390px. Round 994
+  // only probed the rename flipping the sender <b> on the ordinary
+  // message stream, and rounds 1033/1034/1035/1036/1037/1038/1039
+  // only watched the already-open search box while the other side
+  // SENDS, EDITS, DELETES, REACTS, FORWARDS, REPLIES or PINS —
+  // nobody has watched the already-open search filter while the
+  // other side RENAMES. Legs in the source: nameOf resolves human
+  // sender names from live ctx.members (page.tsx:1564-1566), the
+  // article header renders <b>{name}</b> (page.tsx:2537), the 2s ctx
+  // refresh (page.tsx:700) flips the name on old articles, and the
+  // 2s search refresh re-fetches with the current search term
+  // (page.tsx:646, :716 dependency [gid, token, search]) — so when
+  // the owner renames, the sender <b> on both matching apple rows
+  // in the member's open filtered view should flip live, renaming
+  // the sender of the filtered-out banana should change nothing
+  // there, and the flip must survive a reload. "Name 1040 Old" is
+  // not a substring of "Name 1040 New", so the old-name count-0
+  // checks stay sound. The renamer is the owner (the member keeps
+  // the search box open the whole time); the owner renames from the
+  // room list via the sidebar name button (round 900 pattern) and
+  // re-enters the room afterwards.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1040-searchname-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const appleOne = "APPLE 1040: the first red fruit note";
+  const appleTwo = "APPLE 1040 SECOND: a second apple note";
+  const banana = "BANANA 1040: the yellow fruit note";
+  const plain = "PLAIN 1040: the message that stays put";
+  const oldName = "Name 1040 Old";
+  const newName = "Name 1040 New";
+  const memberName = "Name 1040 Member";
+  try {
+    await registerMobile(owner, oldName, `r1040-searchname-owner-${unique}@example.com`);
+    await registerMobile(member, memberName, memberEmail);
+    await createRoom(owner, "Name 1040 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Name 1040 Room")).toBeVisible();
+    console.log("round 1040: member joined");
+    await sendMessage(owner, appleOne);
+    await sendMessage(owner, appleTwo);
+    await sendMessage(owner, banana);
+    await sendMessage(member, plain);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1040: owner sent the two apples and banana, member sent plain, member sees all");
+    // Member opens the mobile search row and filters to APPLE 1040:
+    // both apple rows show with the owner's OLD sender name, banana
+    // and plain drop out.
+    await member.getByRole("button", { name: "Search messages" }).click();
+    const searchRow = member.locator(".mobile-search-row");
+    await expect(searchRow).toBeVisible();
+    const searchInput = searchRow.locator("input");
+    await searchInput.fill("APPLE 1040");
+    const memberAppleOne = member.locator("article[data-message-id]").filter({ hasText: appleOne }).first();
+    const memberAppleTwo = member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first();
+    await expect(memberAppleOne).toBeVisible({ timeout: 30000 });
+    await expect(memberAppleTwo).toBeVisible({ timeout: 15000 });
+    await expect(member.getByText(banana, { exact: true })).toHaveCount(0);
+    await expect(member.getByText(plain, { exact: true })).toHaveCount(0);
+    await expect(memberAppleOne.locator("b").first()).toHaveText(oldName);
+    await expect(memberAppleTwo.locator("b").first()).toHaveText(oldName);
+    console.log("round 1040: member search open on APPLE 1040, both apples show with the old sender name, banana and plain filtered out");
+    // Owner renames themself from the room list (round 900 pattern)
+    // and re-enters the room; the member's search box stays open.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    const input = owner.getByLabel("Display name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue(oldName);
+    await input.fill(newName);
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "◎ Name 1040 New" })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByText("Name 1040 Room").click();
+    await expect(owner.locator("header").getByText("Name 1040 Room")).toBeVisible({ timeout: 15000 });
+    console.log("round 1040: owner renamed in sidebar and re-entered the room");
+    // Live leg: the sender <b> on both matching apple rows in the
+    // member's open filtered view must flip to the new name, the old
+    // name must be gone from the member page, both apple rows stay,
+    // no empty state.
+    await expect(memberAppleOne.locator("b").first()).toHaveText(newName, { timeout: 30000 });
+    await expect(memberAppleTwo.locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1040: sender name flipped live to the new name on both matching apples in the open filtered view");
+    // The banana is also the owner's message but already filtered
+    // out: after two full 2s poll cycles the filtered view must be
+    // unchanged — still two apple rows with the new name, no banana
+    // text, no old name, no empty state.
+    await member.waitForTimeout(6000);
+    await expect(memberAppleOne.locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(memberAppleTwo.locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana })).toHaveCount(0);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await expect(member.getByText("No matching messages")).toHaveCount(0);
+    console.log("round 1040: two poll cycles later the open filtered view is unchanged, filtered-out banana still absent");
+    // Member clears the search: the full list comes back — the
+    // banana row now carries the new sender name, the plain row
+    // still carries the member's own name, the old name is gone —
+    // then closes the search row.
+    await searchInput.fill("");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first()).toBeVisible({ timeout: 30000 });
+    const memberBanana = member.locator("article[data-message-id]").filter({ hasText: banana }).first();
+    await expect(memberBanana.locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first().locator("b").first()).toHaveText(memberName);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0);
+    console.log("round 1040: search cleared, full list back with the banana under the new name and plain under the member name, search row closed");
+    // Persistence: member reloads — both apples and the banana keep
+    // the new sender name, plain keeps the member name, the old name
+    // stays gone, search state resets.
+    await member.reload();
+    await expect(member.locator("header").getByText("Name 1040 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleOne }).first().locator("b").first()).toHaveText(newName, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: appleTwo }).first().locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: banana }).first().locator("b").first()).toHaveText(newName, { timeout: 15000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first().locator("b").first()).toHaveText(memberName);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await expect(member.locator(".mobile-search-row")).toHaveCount(0);
+    console.log("round 1040: after reload the new sender name persists on all three owner messages, search row reset");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1040: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1040: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a renamed owner's name flips live in the member's already-open reply strip at 390px (round 1041)", async ({ browser }: { browser: Browser }) => {
+  // Round 1041: FUNCTIONAL-FLOW PROBE #177 — the display-name change
+  // chain inside the ALREADY-OPEN reply strip at 390px. Round 994
+  // only probed the rename flipping the sender <b> on the ordinary
+  // message stream, round 1040 only watched the already-open search
+  // filter, and rounds 995/996/997 only watched the next-step card,
+  // the forwarded-from marker and the plans panel — nobody has watched
+  // the reply strip ("Replying to …" above the composer) while the
+  // other side RENAMES. The 1041 first-choice chain (a member rename
+  // flipping the already-open @-mention dropdown) collapsed on source
+  // inspection: the dropdown lists ctx.agents only (page.tsx:1588-1596,
+  // renders ✦ {a.name}), so a human member's display name can never
+  // appear in it — the helper-rename variant is exactly round 1022.
+  // Legs in the source: the strip renders `Replying to
+  // ${nameOf(reply!)}` (page.tsx:2021), nameOf resolves human sender
+  // names from live ctx.members (page.tsx:1582-1586), and the 2s ctx
+  // refresh (page.tsx:700) re-renders the strip — so when the owner
+  // renames with the member's reply draft open, the strip must flip
+  // live, the member's own message keeps the member name, the sent
+  // reply still carries the ↪ quote of the original, and the flip
+  // must survive a reload (re-arming the reply shows the new name).
+  // "Name 1041 Old" is not a substring of "Name 1041 New", so the
+  // old-name count-0 checks stay sound. The renamer is the owner (the
+  // member keeps the reply strip open the whole time); the owner
+  // renames from the room list via the sidebar name button (round 900
+  // pattern) and re-enters the room afterwards.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1041-replystrip-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const question = "QUESTION 1041: where do we meet this weekend?";
+  const plain = "PLAIN 1041: the message that stays put";
+  const answer = "ANSWER 1041: let's meet at the trailhead";
+  const oldName = "Name 1041 Old";
+  const newName = "Name 1041 New";
+  const memberName = "Name 1041 Member";
+  try {
+    await registerMobile(owner, oldName, `r1041-replystrip-owner-${unique}@example.com`);
+    await registerMobile(member, memberName, memberEmail);
+    await createRoom(owner, "Reply Strip 1041 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Reply Strip 1041 Room")).toBeVisible();
+    console.log("round 1041: member joined");
+    await sendMessage(owner, question);
+    await sendMessage(member, plain);
+    const memberQuestion = member.locator("article[data-message-id]").filter({ hasText: question }).first();
+    await expect(memberQuestion).toBeVisible({ timeout: 30000 });
+    console.log("round 1041: owner sent the question, member sent plain, member sees both");
+    // Member arms a reply on the owner's question: the strip above
+    // the composer reads "Replying to Name 1041 Old".
+    await memberQuestion.hover();
+    await memberQuestion.getByRole("button", { name: "Reply" }).click();
+    const strip = member.locator("div.rounded-xl", { hasText: "Replying to" });
+    await expect(strip).toBeVisible({ timeout: 15000 });
+    await expect(strip).toContainText(`Replying to ${oldName}`);
+    await expect(strip).not.toContainText(newName);
+    console.log("round 1041: member reply strip open on the question, reads Replying to the old name");
+    // Owner renames themself from the room list (round 900 pattern)
+    // and re-enters the room; the member's reply strip stays open.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    const input = owner.getByLabel("Display name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue(oldName);
+    await input.fill(newName);
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "◎ Name 1041 New" })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByText("Reply Strip 1041 Room").click();
+    await expect(owner.locator("header").getByText("Reply Strip 1041 Room")).toBeVisible({ timeout: 15000 });
+    console.log("round 1041: owner renamed in sidebar and re-entered the room");
+    // Live leg: the open strip must flip to the new name, the old
+    // name must be gone from the member page, the strip stays open.
+    await expect(strip).toContainText(`Replying to ${newName}`, { timeout: 30000 });
+    await expect(strip).not.toContainText(oldName);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    console.log("round 1041: open reply strip flipped live to the new name, old name gone");
+    // The member's own message keeps the member name as its sender,
+    // and after two full 2s poll cycles the strip still reads the new
+    // name.
+    await expect(member.locator("article[data-message-id]").filter({ hasText: plain }).first().locator("b").first()).toHaveText(memberName);
+    await member.waitForTimeout(6000);
+    await expect(strip).toContainText(`Replying to ${newName}`, { timeout: 15000 });
+    await expect(strip).not.toContainText(oldName);
+    await expect(strip).toBeVisible();
+    console.log("round 1041: two poll cycles later the strip still reads the new name, own message still under the member name");
+    // Send leg: the member sends the reply — the reply lands with
+    // the ↪ quote block of the original question, and the strip
+    // closes once the reply is sent.
+    await sendMessage(member, answer);
+    const memberReply = member.locator("article[data-message-id]").filter({ hasText: answer }).first();
+    await expect(memberReply).toBeVisible({ timeout: 30000 });
+    const memberQuote = memberReply.locator("div.border-l-2");
+    await expect(memberQuote).toBeVisible();
+    await expect(memberQuote).toContainText(question);
+    await expect(strip).toHaveCount(0);
+    console.log("round 1041: reply sent with the quote block, strip closed after send");
+    // Owner sees the reply with the quote block.
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: answer }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    const ownerQuote = ownerReply.locator("div.border-l-2");
+    await expect(ownerQuote).toBeVisible({ timeout: 15000 });
+    await expect(ownerQuote).toContainText(question);
+    console.log("round 1041: owner sees the reply with the quote block");
+    // Persistence: member reloads and re-arms a reply on the same
+    // question — the strip reads the new name; owner reloads too.
+    await member.reload();
+    await expect(member.locator("header").getByText("Reply Strip 1041 Room")).toBeVisible({ timeout: 30000 });
+    const memberQuestionAfter = member.locator("article[data-message-id]").filter({ hasText: question }).first();
+    await expect(memberQuestionAfter).toBeVisible({ timeout: 30000 });
+    await memberQuestionAfter.hover();
+    await memberQuestionAfter.getByRole("button", { name: "Reply" }).click();
+    const stripAfter = member.locator("div.rounded-xl", { hasText: "Replying to" });
+    await expect(stripAfter).toBeVisible({ timeout: 15000 });
+    await expect(stripAfter).toContainText(`Replying to ${newName}`);
+    await expect(stripAfter).not.toContainText(oldName);
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Reply Strip 1041 Room")).toBeVisible({ timeout: 30000 });
+    console.log("round 1041: after reload the re-armed strip still reads the new name on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1041: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1041: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a renamed owner's name flips live in the member's already-open People panel at 390px (round 1042)", async ({ browser }: { browser: Browser }) => {
+  // Round 1042: FUNCTIONAL-FLOW PROBE #178 — the display-name change
+  // chain inside the ALREADY-OPEN People panel at 390px. Round 994
+  // only probed the rename flipping the sender <b> on the ordinary
+  // message stream, round 1040 only watched the already-open search
+  // filter, and round 1041 only watched the already-open reply strip
+  // — and round 1019 only watched a helper card entering and leaving
+  // an already-open People panel, never a human member renaming inside
+  // it. Nobody has watched a member's display name flip in the panel
+  // while it stays open. Legs in the source: the panel renders each
+  // member as a Chip labelled with a bullet plus the display name from
+  // live ctx.members (page.tsx:3057-3059), and the 2s ctx refresh
+  // (page.tsx:700) re-renders the panel — so when the owner renames
+  // with the member's People panel open, the owner's chip must flip
+  // live, the member's own chip keeps the member name, and the flip
+  // must survive a reload (reopening the panel shows the new name).
+  // "Name 1042 Old" is not a substring of "Name 1042 New", so the
+  // old-name count-0 checks stay sound. The renamer is the owner (the
+  // member keeps the People panel open the whole time); the owner
+  // renames from the room list via the sidebar name button (round 900
+  // pattern, as in round 1041) and re-enters the room afterwards.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1042-panel-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPeoplePanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  const oldName = "Name 1042 Old";
+  const newName = "Name 1042 New";
+  const memberName = "Name 1042 Member";
+  try {
+    await registerMobile(owner, oldName, `r1042-panel-owner-${unique}@example.com`);
+    await registerMobile(member, memberName, memberEmail);
+    await createRoom(owner, "People Rename 1042 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("People Rename 1042 Room")).toBeVisible();
+    console.log("round 1042: member joined");
+    // Member opens the People panel and keeps it open (no reload after this).
+    const memberPanel = await openPeoplePanel(member);
+    await expect(memberPanel.getByText(`● ${oldName}`)).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText(`● ${memberName}`)).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText(`● ${newName}`)).toHaveCount(0);
+    console.log("round 1042: member panel open, owner chip reads the old name, own chip reads the member name");
+    // Owner renames themself from the room list (round 900 pattern)
+    // and re-enters the room; the member's People panel stays open.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    const input = owner.getByLabel("Display name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue(oldName);
+    await input.fill(newName);
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "◎ Name 1042 New" })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByText("People Rename 1042 Room").click();
+    await expect(owner.locator("header").getByText("People Rename 1042 Room")).toBeVisible({ timeout: 15000 });
+    console.log("round 1042: owner renamed in sidebar and re-entered the room");
+    // Live leg: the open panel must flip the owner's chip to the new
+    // name, the old name must be gone from the member page, the panel
+    // stays open with the member's own chip untouched.
+    await expect(memberPanel.getByText(`● ${newName}`)).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText(`● ${oldName}`)).toHaveCount(0);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await expect(memberPanel.getByText(`● ${memberName}`)).toBeVisible();
+    console.log("round 1042: open People panel flipped live to the new name, old name gone, own chip untouched");
+    // After two full 2s poll cycles the panel still reads the new
+    // name and the old name stays gone.
+    await member.waitForTimeout(6000);
+    await expect(memberPanel.getByText(`● ${newName}`)).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText(`● ${oldName}`)).toHaveCount(0);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    console.log("round 1042: two poll cycles later the panel still reads the new name");
+    // Persistence: both sides reload and reopen the panel — the
+    // owner's chip still reads the new name, the member's own chip
+    // still reads the member name, the old name stays gone.
+    await member.reload();
+    await expect(member.locator("header").getByText("People Rename 1042 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanelAfter = await openPeoplePanel(member);
+    await expect(memberPanelAfter.getByText(`● ${newName}`)).toBeVisible({ timeout: 15000 });
+    await expect(memberPanelAfter.getByText(`● ${memberName}`)).toBeVisible();
+    await expect(memberPanelAfter.getByText(`● ${oldName}`)).toHaveCount(0);
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await owner.reload();
+    await expect(owner.locator("header").getByText("People Rename 1042 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanelAfter = await openPeoplePanel(owner);
+    await expect(ownerPanelAfter.getByText(`● ${newName}`)).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanelAfter.getByText(`● ${memberName}`)).toBeVisible();
+    await expect(ownerPanelAfter.getByText(`● ${oldName}`)).toHaveCount(0);
+    console.log("round 1042: after reload both reopened panels still read the new name");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1042: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1042: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a renamed owner's name flips live in the member's already-open private chat dialog header at 390px (round 1043)", async ({ browser }: { browser: Browser }) => {
+  // Round 1043: FUNCTIONAL-FLOW PROBE #179 — the display-name change
+  // chain inside the ALREADY-OPEN private chat dialog header at 390px.
+  // Round 994 only probed the rename flipping the sender name on the
+  // ordinary message stream, round 1040 only watched the already-open
+  // search filter, round 1041 only watched the already-open reply
+  // strip, and round 1042 only watched the already-open People panel;
+  // DM direction so far only probed message/file/image/voice arriving
+  // live, and the "Private chat with" assertion only ever checked the
+  // dialog is visible. Nobody has watched a member's display name flip
+  // in the dialog header while it stays open. Legs in the source: the
+  // header renders Private chat with target.display_name (page.tsx:4082)
+  // but target is the member object snapshotted into directTarget when
+  // the dialog opens (page.tsx:272, 2191, 3060), and the dialog only
+  // polls its own messages every 2.5s (page.tsx:3955-3958) — nothing
+  // re-derives the header from live ctx.members, so this chain may NOT
+  // flip. The probe reports honestly either way: if the header stays
+  // on the old name, that is a stale-panel bug of the same family as
+  // 1027/1030, not a probe-writing error. "Name 1043 Old" is not a
+  // substring of "Name 1043 New", so the old-name count-0 checks stay
+  // sound. The renamer is the owner (the member keeps the DM dialog
+  // open the whole time); the owner renames from the room list via the
+  // sidebar name button (round 900 pattern, as in rounds 1041/1042)
+  // and re-enters the room afterwards.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const memberEmail = `r1043-dm-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  const oldName = "Name 1043 Old";
+  const newName = "Name 1043 New";
+  const memberName = "Name 1043 Member";
+  try {
+    await registerMobile(owner, oldName, `r1043-dm-owner-${unique}@example.com`);
+    await registerMobile(member, memberName, memberEmail);
+    await createRoom(owner, "DM Rename 1043 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Rename 1043 Room")).toBeVisible();
+    console.log("round 1043: member joined");
+    // Member opens the DM to the owner and keeps the dialog open (no
+    // reload after this); the header reads the old name.
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText(oldName, { timeout: 15000 });
+    await expect(memberCard.getByText("Start a private conversation.")).toBeVisible();
+    console.log("round 1043: member DM dialog open, header reads the old name");
+    // Owner renames themself from the room list (round 900 pattern)
+    // and re-enters the room; the member's DM dialog stays open.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    const input = owner.getByLabel("Display name");
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toHaveValue(oldName);
+    await input.fill(newName);
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "◎ Name 1043 New" })).toBeVisible({ timeout: 15000 });
+    await owner.locator("aside").getByText("DM Rename 1043 Room").click();
+    await expect(owner.locator("header").getByText("DM Rename 1043 Room")).toBeVisible({ timeout: 15000 });
+    console.log("round 1043: owner renamed in sidebar and re-entered the room");
+    // Live leg: the open dialog header must flip to the new name, the
+    // old name must be gone from the member page, the dialog stays open
+    // with its empty-state text untouched.
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText(newName, { timeout: 30000 });
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await expect(memberCard.getByText("Start a private conversation.")).toBeVisible();
+    console.log("round 1043: open DM dialog header flipped live to the new name, old name gone");
+    // After two full 2.5s DM poll cycles the header still reads the
+    // new name and the old name stays gone.
+    await member.waitForTimeout(6000);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText(newName, { timeout: 15000 });
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    console.log("round 1043: two poll cycles later the header still reads the new name");
+    // The dialog still works after the rename: the member sends a DM
+    // and the owner sees it live in a freshly opened dialog.
+    await memberCard.getByPlaceholder("Write a private message").fill("DM RENAME 1043 HELLO");
+    await memberCard.getByRole("button", { name: "Send" }).click();
+    await expect(memberCard.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 15000 });
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText(memberName, { timeout: 15000 });
+    await expect(ownerCard.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
+    console.log("round 1043: owner sees the DM live after the rename");
+    // Persistence: both sides reload and reopen the DM — the member's
+    // dialog header still reads the new name, the old name stays gone,
+    // and the DM text persists on both sides.
+    await member.reload();
+    await expect(member.locator("header").getByText("DM Rename 1043 Room")).toBeVisible({ timeout: 30000 });
+    const memberCardAfter = await openDM(member);
+    await expect(memberCardAfter.locator("div.mb-3 > b")).toContainText(newName, { timeout: 15000 });
+    await expect(memberCardAfter.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText(oldName)).toHaveCount(0);
+    await owner.reload();
+    await expect(owner.locator("header").getByText("DM Rename 1043 Room")).toBeVisible({ timeout: 30000 });
+    const ownerCardAfter = await openDM(owner);
+    await expect(ownerCardAfter.locator("div.mb-3 > b")).toContainText(memberName, { timeout: 15000 });
+    await expect(ownerCardAfter.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
+    console.log("round 1043: after reload both reopened DM dialogs still read the new name");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1043: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1043: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("adding and removing a helper flips the other member's open header helpers count live at 390px (round 1044)", async ({ browser }: { browser: Browser }) => {
+  // Round 1044: FUNCTIONAL-FLOW PROBE #180 — the header helpers-count
+  // LIVE chain at 390px. The room header subtitle renders
+  // "{members} people · {agents} helpers" from live ctx
+  // (page.tsx:1816) and the room view refreshes ctx every 2 seconds
+  // (page.tsx:700). Round 963 asserted the people half of that
+  // subtitle flipping live ("1 people" → "2 people" on join, back
+  // to "1 people" on leave); round 964 asserted the helper chip
+  // appearing/disappearing live — but no test anywhere has asserted
+  // the helpers COUNT text itself ("0 helpers" → "1 helpers" →
+  // "0 helpers"). Owner adds Helper1044 (ollama / qwen3:1.7b
+  // defaults, round 964 flow) → the member's already-open header
+  // subtitle must flip to "1 helpers" with "2 people" unchanged and
+  // no reload → owner removes the helper (two-click confirm in the
+  // People panel, round 964 flow) → the subtitle must flip back to
+  // "0 helpers" live → reloads on both sides confirm the removal
+  // sticks. NOTE: this replaces an earlier draft of this round that
+  // duplicated round 962 (room-rename live title flip) — the rename
+  // chain was already closed by 962, so that draft was reverted and
+  // this genuinely unprobed count leg takes its place.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1044-helper-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPeoplePanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Helper 1044 Owner", `r1044-helper-owner-${unique}@example.com`);
+    await registerMobile(member, "Helper 1044 Member", memberEmail);
+    await createRoom(owner, "Helper 1044 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Helper 1044 Room")).toBeVisible();
+    console.log("round 1044: member joined");
+    // Baseline: member's open header subtitle reads 2 people, 0 helpers.
+    await expect(member.locator("header").getByText("2 people")).toBeVisible();
+    await expect(member.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(member.getByRole("button", { name: "✦ Helper1044" })).toHaveCount(0);
+    console.log("round 1044: member baseline subtitle is 2 people, 0 helpers");
+    // Owner adds a helper (round 964 flow): dialog defaults to ollama /
+    // qwen3:1.7b, only the name is required.
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Helper1044");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "✦ Helper1044" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1044: owner added Helper1044, chip visible");
+    // LIVE leg 1: member does NOT reload — the subtitle helpers count
+    // must flip to 1 via the 2-second ctx refresh, people count stays 2.
+    await expect(member.locator("header").getByText("1 helpers")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
+    await expect(member.locator("header").getByText("2 people")).toBeVisible();
+    await expect(member.getByRole("button", { name: "✦ Helper1044" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1044: member subtitle flipped live to 1 helpers, still 2 people");
+    // Two more 2s poll cycles: the flipped count must stick.
+    await member.waitForTimeout(5000);
+    await expect(member.locator("header").getByText("1 helpers")).toBeVisible();
+    await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
+    // Owner removes the helper: two-click confirm in the People panel
+    // (round 964 flow). Scope to the helper card: the panel also has a
+    // "Remove" button on the member row, so a bare panel-wide "Remove"
+    // match is a strict-mode violation.
+    const ownerPanel = await openPeoplePanel(owner);
+    await expect(ownerPanel.getByText("✦ Helper1044")).toBeVisible({ timeout: 15000 });
+    const helperCard = ownerPanel.locator("div:has(> div > span > b:text-is('✦ Helper1044'))");
+    await expect(helperCard.getByRole("button", { name: "Remove", exact: true })).toHaveCount(1);
+    await helperCard.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(helperCard.getByRole("button", { name: "Confirm remove?", exact: true })).toBeVisible({ timeout: 15000 });
+    await helperCard.getByRole("button", { name: "Confirm remove?", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "✦ Helper1044" })).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1044: owner removed Helper1044, chip gone at once");
+    // LIVE leg 2: member does NOT reload — the subtitle helpers count
+    // must flip back to 0 via the 2-second ctx refresh, people stays 2.
+    await expect(member.locator("header").getByText("0 helpers")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("header").getByText("1 helpers")).toHaveCount(0);
+    await expect(member.locator("header").getByText("2 people")).toBeVisible();
+    await expect(member.getByRole("button", { name: "✦ Helper1044" })).toHaveCount(0, { timeout: 30000 });
+    console.log("round 1044: member subtitle flipped live back to 0 helpers, still 2 people");
+    // Persistence: reloads on both sides confirm the removal sticks.
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper 1044 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(member.locator("header").getByText("2 people")).toBeVisible();
+    await expect(member.getByRole("button", { name: "✦ Helper1044" })).toHaveCount(0);
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Helper 1044 Room")).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(owner.getByRole("button", { name: "✦ Helper1044" })).toHaveCount(0);
+    console.log("round 1044: both reloads still read 0 helpers");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1044: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1044: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a used invite clears live from the owner's already-open invite dialog at 390px (round 1045)", async ({ browser }: { browser: Browser }) => {
+  // Round 1045: FUNCTIONAL-FLOW PROBE #181 — the pending-invitations
+  // LIVE chain at 390px. Round 896 proved the invite dialog lists a
+  // pending row and that reopening it after the member joins shows no
+  // pending section — but the owner CLOSED the dialog before the member
+  // joined and REOPENED it to check, so nobody probed whether the
+  // already-open dialog updates live. The dialog loads its rows only
+  // on mount (InviteDialog useEffect [gid, token] calls loadInvites
+  // once, page.tsx:3869) and re-loads only after the owner's own
+  // Invite / Revoke clicks (page.tsx:3893, :3917) — there is no poll
+  // while it sits open. Owner invites the member and LEAVES the dialog
+  // open; the member joins through the link; the open dialog's Pending
+  // row must disappear live with no reload and no reopen → close and
+  // reopen still shows no pending section → a second invite made from
+  // the reopened dialog lists its row at once (own-action control leg)
+  // and Revoke clears it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1045-invite-member-${unique}@example.com`;
+  const member2Email = `r1045-invite-second-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Invite Live 1045 Owner", `r1045-invite-owner-${unique}@example.com`);
+    await registerMobile(member, "Invite Live 1045 Member", memberEmail);
+    await createRoom(owner, "Invite Live 1045 Room");
+    // Owner opens the invite dialog and invites the member: link box +
+    // pending row appear, and the dialog STAYS OPEN from here on.
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
+    const row = owner.locator("div.mt-2", { hasText: memberEmail });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await expect(row).toContainText("Expires");
+    console.log("round 1045: pending row listed, dialog stays open");
+    // Member joins through the link while the owner's dialog is open.
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Invite Live 1045 Room")).toBeVisible();
+    console.log("round 1045: member joined, dialog still open on owner side");
+    // LIVE leg: the open dialog's Pending section must clear live —
+    // no reload, no reopen, no owner click in between.
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0, { timeout: 30000 });
+    await expect(owner.locator("div.mt-2", { hasText: memberEmail })).toHaveCount(0);
+    console.log("round 1045: pending section cleared live in the open dialog");
+    // Two more poll cycles: the cleared state must stick, not flap.
+    await owner.waitForTimeout(5000);
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    // Persistence: close and reopen the dialog — still no pending row.
+    await owner.getByRole("button", { name: "×" }).click();
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    console.log("round 1045: reopened dialog still shows no pending section");
+    // Control leg: a second invite from the reopened dialog lists its
+    // row at once (own action re-loads), and Revoke clears it.
+    await owner.getByPlaceholder("Their email").fill(member2Email);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(owner.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
+    const row2 = owner.locator("div.mt-2", { hasText: member2Email });
+    await expect(row2).toBeVisible({ timeout: 15000 });
+    await row2.getByRole("button", { name: "Revoke" }).click();
+    await expect(owner.locator("div.mt-2", { hasText: member2Email })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    console.log("round 1045: second invite listed then revoked, row gone");
+    await owner.getByRole("button", { name: "×" }).click();
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1045: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1045: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an open image lightbox closes live when the owner deletes that image message at 390px (round 1046)", async ({ browser }: { browser: Browser }) => {
+  // Round 1046: FUNCTIONAL-FLOW PROBE #182 — the lightbox-vs-delete
+  // LIVE chain at 390px. Round 903 proved a deleted message syncs to
+  // the member (after reload) and rounds 54/804/813/836/849 plus the
+  // image-lightbox matrix proved the lightbox opens and fits — but
+  // nobody combined the two: the lightbox is room-level state holding
+  // a bare image URL (page.tsx:217, rendered top-level at :2263),
+  // set only by onZoom and cleared only by Escape / the x button /
+  // backdrop click. No effect clears it when the message list
+  // refreshes, so deleting the underlying image message while the
+  // member's lightbox is open should leave the deleted picture on
+  // screen — the same stale-panel family as 1043/1045. Owner sends
+  // one image message plus one text keeper; the member opens the
+  // lightbox on the image; the owner deletes the image message; the
+  // open lightbox must close live with no reload, no member click.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1046-lightbox-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  // A real 1200x900 PNG, so the inline preview (capped at 288px tall)
+  // is visibly smaller than the lightbox (up to 90vh).
+  const bigPng = async (pg: Page): Promise<Buffer> => {
+    const dataUrl = await pg.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 1200; c.height = 900;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#c0392b"; ctx.fillRect(0, 0, 1200, 900);
+      ctx.fillStyle = "#ffffff"; ctx.font = "80px sans-serif"; ctx.fillText("LIGHTBOX", 300, 470);
+      return c.toDataURL("image/png");
+    });
+    return Buffer.from(dataUrl.split(",")[1], "base64");
+  };
+  try {
+    await registerMobile(owner, "Lightbox Delete 1046 Owner", `r1046-lightbox-owner-${unique}@example.com`);
+    await registerMobile(member, "Lightbox Delete 1046 Member", memberEmail);
+    await createRoom(owner, "Lightbox Delete 1046 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Lightbox Delete 1046 Room")).toBeVisible();
+    console.log("round 1046: member joined");
+    // Owner sends a keeper text plus the image message.
+    await sendMessage(owner, "KEEP 1046: this text message stays after the image is deleted");
+    await owner.locator('input[type="file"]').setInputFiles({ name: "big.png", buffer: await bigPng(owner), mimeType: "image/png" });
+    await expect(owner.getByText("big.png")).toBeVisible();
+    await owner.getByPlaceholder(/Share a thought/).fill("LIGHTBOX 1046 PHOTO");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "LIGHTBOX 1046 PHOTO" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1046: owner sent keeper + image message");
+    // Member sees both, then opens the lightbox on the image.
+    await member.reload();
+    await expect(member.locator("header").getByText("Lightbox Delete 1046 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1046" })).toBeVisible({ timeout: 30000 });
+    const article = member.locator("article[data-message-id]").filter({ hasText: "LIGHTBOX 1046 PHOTO" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    const toggle = article.getByRole("button", { name: /Preview image|Hide image/ });
+    await expect(toggle).toBeVisible({ timeout: 15000 });
+    if ((await toggle.textContent())?.includes("Preview image")) {
+      await toggle.click();
+    }
+    const inline = article.locator("img");
+    await expect(inline).toBeVisible({ timeout: 15000 });
+    await inline.click();
+    const dialog = member.getByRole("dialog", { name: "Image preview" });
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    const lightboxSrc = await dialog.locator("img").getAttribute("src");
+    expect(lightboxSrc, "lightbox image src").toBeTruthy();
+    console.log("round 1046: member lightbox open on the image");
+    // Owner deletes the image message (native confirm, accept — same
+    // flow as round 903).
+    owner.once("dialog", async (d) => { await d.accept(); });
+    const target = owner.locator("article[data-message-id]", { hasText: "LIGHTBOX 1046 PHOTO" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await target.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]", { hasText: "LIGHTBOX 1046 PHOTO" })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1046" })).toBeVisible();
+    console.log("round 1046: owner deleted the image message");
+    // Control leg: the member's message list drops the deleted row
+    // live (2s refresh), keeper stays.
+    await expect(member.locator("article[data-message-id]", { hasText: "LIGHTBOX 1046 PHOTO" })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1046" })).toBeVisible();
+    // LIVE leg: the open lightbox must close live — no reload, no
+    // member click in between — instead of still showing the deleted
+    // picture.
+    await expect(dialog).toHaveCount(0, { timeout: 30000 });
+    console.log("round 1046: open lightbox closed live after delete");
+    // Two more poll cycles: the closed state must stick, not flap.
+    await member.waitForTimeout(5000);
+    await expect(member.getByRole("dialog", { name: "Image preview" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1046" })).toBeVisible();
+    // Persistence: reload — still no dialog, no deleted article.
+    await member.reload();
+    await expect(member.locator("header").getByText("Lightbox Delete 1046 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("dialog", { name: "Image preview" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]", { hasText: "LIGHTBOX 1046 PHOTO" })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1046" })).toBeVisible();
+    console.log("round 1046: reload still shows no lightbox, keeper stays");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1046: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1046: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
