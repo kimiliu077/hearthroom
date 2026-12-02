@@ -18,7 +18,7 @@ jobs:
     # Keep deployment disabled until the VPS and all production secrets exist.
     # This prevents successful CI runs from attempting SSH with empty values.
     if: vars.PRODUCTION_DEPLOY == 'true' && github.event.workflow_run.conclusion == 'success'
-    runs-on: [self-hosted, macOS, X64]
+    runs-on: [self-hosted, Linux, X64, instabox]
     environment: production
     steps:
       - name: Configure SSH
