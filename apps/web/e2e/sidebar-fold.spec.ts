@@ -19,10 +19,10 @@ test("sidebar folds and expands with the chevron", async ({ page }) => {
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "＋ New room" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New room" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Expand sidebar" }).click();
-  await expect(page.getByRole("button", { name: "＋ New room" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New room" })).toBeVisible();
 });
 
 test("right side panel folds and reopens with Room info", async ({ page }) => {

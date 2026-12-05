@@ -44,18 +44,18 @@ test("agent message feedback sticks and survives a reload (round 10 round 34)", 
   let article = await openMenu(page);
   await article.getByRole("button", { name: "Helpful", exact: true }).click();
   article = await openMenu(page);
-  await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   // Switching to Not helpful moves the ✓.
   await article.getByRole("button", { name: "Not helpful", exact: true }).click();
   article = await openMenu(page);
-  await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
   // Reload: the choice is server truth, not local state.
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
   article = await openMenu(page);
-  await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
 });
 
 test("agent message feedback sticks and survives a reload at 390px (round 97)", async ({ browser }) => {
@@ -84,11 +84,11 @@ test("agent message feedback sticks and survives a reload at 390px (round 97)", 
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -99,7 +99,7 @@ test("agent message feedback sticks and survives a reload at 390px (round 97)", 
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -129,11 +129,11 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -144,7 +144,7 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -178,11 +178,11 @@ test("agent message feedback sticks and survives a reload on Galaxy S24 (round 3
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -193,7 +193,7 @@ test("agent message feedback sticks and survives a reload on Galaxy S24 (round 3
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -226,11 +226,11 @@ test("agent message feedback sticks and survives a reload on iPhone SE (round 37
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -241,7 +241,7 @@ test("agent message feedback sticks and survives a reload on iPhone SE (round 37
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -275,11 +275,11 @@ test("agent message feedback sticks and survives a reload on Pixel 6a (round 374
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -290,7 +290,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6a (round 374
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -324,11 +324,11 @@ test("agent message feedback sticks and survives a reload on iPhone 14 (round 37
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -339,7 +339,7 @@ test("agent message feedback sticks and survives a reload on iPhone 14 (round 37
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -374,11 +374,11 @@ test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)
     let article = await openMenu(page);
     await article.getByRole("button", { name: "Helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     // Switching to Not helpful moves the ✓.
     await article.getByRole("button", { name: "Not helpful", exact: true }).click();
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
     await expect(article.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
@@ -389,7 +389,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)
       await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
-    await expect(article.getByRole("button", { name: "✓ Not helpful", exact: true })).toBeVisible();
+    await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
   } finally {
     await ctx.close();
   }

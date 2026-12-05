@@ -1,6 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 
-test("message actions show Reply, reactions and a More menu instead of a long row", async ({ page }) => {
+test("message actions show only ⋯ in the header, with Reply and 3 reactions inside the More menu", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Need an account? Register" }).click();
   await page.getByPlaceholder("Display name").fill("Menu Tester");
@@ -15,15 +15,24 @@ test("message actions show Reply, reactions and a More menu instead of a long ro
   const article = page.locator("article[data-message-id]").first();
   await expect(article).toBeVisible();
   await article.hover();
-  // The row itself stays short: Reply, the five quick reactions, and ⋯.
-  await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-  await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+  // The header itself stays short: only the ⋯ toggle; Reply and the
+  // 3 quick reactions live inside the menu.
+  // Round 1054: the header holds only the ⋯ toggle now; Reply and
+  // the 3 quick reactions live inside the ⋯ menu.
+  await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+  await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
   await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
   // Everything else lives behind the menu until it is opened.
   await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
   await expect(article.getByRole("button", { name: "Translate" })).toHaveCount(0);
 
   await article.getByRole("button", { name: "More actions" }).click();
+  await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+  await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+  await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+  await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+  await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+  await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
   await expect(article.getByRole("menu")).toBeVisible();
   await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
   // The demo room's helpers are mock-only, so Translate is not offered
@@ -36,10 +45,11 @@ test("message actions show Reply, reactions and a More menu instead of a long ro
   await expect(article.getByRole("menu")).toHaveCount(0);
 });
 
-test("message actions show a short row and the More menu fits at 390px (round 139)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits at 390px (round 139)", async ({ browser }) => {
   // Round 139: the desktop row/menu check re-checked at 390px, where
   // the message bubble is narrower and the ⋯ menu must stay inside the
-  // viewport. Real room (not demo): hover reveals the row (round 107).
+  // viewport. Real room (not demo): the ⋯ toggle is always visible
+  // (round 1054).
   test.setTimeout(180_000);
   const ctx = await browser.newContext({ ...devices["iPhone 15"] });
   const page = await ctx.newPage();
@@ -61,11 +71,19 @@ test("message actions show a short row and the More menu fits at 390px (round 13
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -82,7 +100,7 @@ test("message actions show a short row and the More menu fits at 390px (round 13
   }
 });
 
-test("message actions show a short row and the More menu fits on Galaxy S24 (round 367)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits on Galaxy S24 (round 367)", async ({ browser }) => {
   // Round 367: the round-139 message actions flow (iPhone 15)
   // re-checked on the Galaxy S24 device profile (360x780, touch
   // + mobile UA + DSF 3 — the narrowest real device). The message
@@ -109,11 +127,19 @@ test("message actions show a short row and the More menu fits on Galaxy S24 (rou
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -130,7 +156,7 @@ test("message actions show a short row and the More menu fits on Galaxy S24 (rou
   }
 });
 
-test("message actions show a short row and the More menu fits on iPhone SE (round 368)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits on iPhone SE (round 368)", async ({ browser }) => {
   // Round 368: the round-139 message actions flow (iPhone 15)
   // and round 367 (Galaxy S24) re-checked on the iPhone SE
   // device profile (375x667, touch + mobile UA + DSF 2). The
@@ -157,11 +183,19 @@ test("message actions show a short row and the More menu fits on iPhone SE (roun
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -178,7 +212,7 @@ test("message actions show a short row and the More menu fits on iPhone SE (roun
   }
 });
 
-test("message actions show a short row and the More menu fits on Pixel 6a (round 369)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits on Pixel 6a (round 369)", async ({ browser }) => {
   // Round 369: the round-139 message actions flow (iPhone 15),
   // round 367 (Galaxy S24) and round 368 (iPhone SE) re-checked
   // on the Pixel 6a device profile (412x892, touch + mobile UA +
@@ -205,11 +239,19 @@ test("message actions show a short row and the More menu fits on Pixel 6a (round
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -226,7 +268,7 @@ test("message actions show a short row and the More menu fits on Pixel 6a (round
   }
 });
 
-test("message actions show a short row and the More menu fits on iPhone 14 (round 370)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits on iPhone 14 (round 370)", async ({ browser }) => {
   // Round 370: the round-139 message actions flow (iPhone 15),
   // round 367 (Galaxy S24), round 368 (iPhone SE) and round 369
   // (Pixel 6a) re-checked on the iPhone 14 device profile
@@ -254,11 +296,19 @@ test("message actions show a short row and the More menu fits on iPhone 14 (roun
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -275,7 +325,7 @@ test("message actions show a short row and the More menu fits on iPhone 14 (roun
   }
 });
 
-test("message actions show a short row and the More menu fits on Pixel 6 (round 371)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits on Pixel 6 (round 371)", async ({ browser }) => {
   // Round 371: the round-139 message actions flow (iPhone 15),
   // round 367 (Galaxy S24), round 368 (iPhone SE), round 369
   // (Pixel 6a) and round 370 (iPhone 14) re-checked on the Pixel
@@ -303,11 +353,19 @@ test("message actions show a short row and the More menu fits on Pixel 6 (round 
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();
@@ -324,7 +382,7 @@ test("message actions show a short row and the More menu fits on Pixel 6 (round 
   }
 });
 
-test("message actions show a short row and the More menu fits at 320px (round 446)", async ({ browser }) => {
+test("message actions show only ⋯ in the header and the More menu fits at 320px (round 446)", async ({ browser }) => {
   // Round 446: the round-139 row/menu check (iPhone 15) and
   // rounds 367-371 (Galaxy S24 / iPhone SE / Pixel 6a / iPhone 14
   // / Pixel 6) re-checked at 320px (320x568 viewport — the
@@ -354,11 +412,19 @@ test("message actions show a short row and the More menu fits at 320px (round 44
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
-    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    // Round 1054: the header holds only the ⋯ toggle now; Reply and
+    // the 3 quick reactions live inside the ⋯ menu.
+    await expect(article.getByRole("button", { name: "Reply" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 👍" })).toHaveCount(0);
     await expect(article.getByRole("button", { name: "More actions" })).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toHaveCount(0);
     await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React ❤️" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 😂" })).toBeVisible();
+    await expect(article.getByRole("button", { name: "React 🎉" })).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "React 🙏" })).toHaveCount(0);
     const menu = article.getByRole("menu");
     await expect(menu).toBeVisible();
     await expect(article.getByRole("button", { name: /Remember/ })).toBeVisible();

@@ -50,16 +50,16 @@ test("the agent owner can edit name, role and model from the People panel (round
   await addMockHelper(page, "EditMe", "Original role");
   await openPeople(page);
   const panel = page.locator(".context");
-  await expect(panel.getByText("✦ EditMe")).toBeVisible();
+  await expect(panel.getByText("EditMe")).toBeVisible();
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
   await panel.getByLabel("Helper name").fill("EditedHelper");
   await panel.getByLabel("Helper role").fill("Edited role");
   await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+  await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
   await expect(panel.getByText("Edited role")).toBeVisible();
-  await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+  await expect(panel.getByText("EditMe")).toHaveCount(0);
   const agents = await page.evaluate(async () => {
     // The API base in E2E is the API server itself (8100), not the web
     // origin: a relative fetch would hit Next and return HTML.
@@ -74,8 +74,8 @@ test("the agent owner can edit name, role and model from the People panel (round
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
   await panel.getByLabel("Helper name").fill("DiscardedName");
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(panel.getByText("✦ EditedHelper")).toBeVisible();
-  await expect(panel.getByText("✦ DiscardedName")).toHaveCount(0);
+  await expect(panel.getByText("EditedHelper")).toBeVisible();
+  await expect(panel.getByText("DiscardedName")).toHaveCount(0);
 });
 
 test("a member who does not own the helper sees no Edit button (round 10 round 14)", async ({ browser }: { browser: Browser }) => {
@@ -102,7 +102,7 @@ test("a member who does not own the helper sees no Edit button (round 10 round 1
     await addMockHelper(owner, "OwnerHelper", "Owner role");
     await openPeople(member);
     const panel = member.locator(".context");
-    await expect(panel.getByText("✦ OwnerHelper")).toBeVisible();
+    await expect(panel.getByText("OwnerHelper")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   } finally {
     await ownerContext.close();
@@ -141,7 +141,7 @@ test("the agent owner can edit name, role and model from the People panel at 390
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -153,9 +153,9 @@ test("the agent owner can edit name, role and model from the People panel at 390
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -199,7 +199,7 @@ test("the agent owner can edit name, role and model from the People panel at 320
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -211,9 +211,9 @@ test("the agent owner can edit name, role and model from the People panel at 320
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -260,7 +260,7 @@ test("the agent owner can edit name, role and model from the People panel on Gal
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -272,9 +272,9 @@ test("the agent owner can edit name, role and model from the People panel on Gal
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -321,7 +321,7 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -333,9 +333,9 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -382,7 +382,7 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -394,9 +394,9 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -443,7 +443,7 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -455,9 +455,9 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();
@@ -505,7 +505,7 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
     await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("✦ EditMe")).toBeVisible();
+    await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
     const viewport = page.viewportSize()!;
@@ -517,9 +517,9 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     await panel.getByLabel("Helper role").fill("Edited role");
     await panel.getByLabel("Model", { exact: true }).fill("qwen3:8b");
     await saveBtn.click();
-    await expect(panel.getByText("✦ EditedHelper")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("EditedHelper")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Edited role")).toBeVisible();
-    await expect(panel.getByText("✦ EditMe")).toHaveCount(0);
+    await expect(panel.getByText("EditMe")).toHaveCount(0);
     const agents = await page.evaluate(async () => {
       const res = await fetch("http://127.0.0.1:8100/agents", { credentials: "include" });
       return res.json();

@@ -46,7 +46,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   // slot since the 2026-11-08 composer rework): there is nothing to
   // send, so no message can be created.
   await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-  await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+  await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
   await expect(page.getByText("Start the conversation")).toBeVisible();
 
   await composer.fill("Original edge message");
@@ -66,6 +66,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   const edited = page.getByText("Edited edge message", { exact: true });
   const editedArticle = edited.locator("xpath=ancestor::article");
   await editedArticle.hover();
+  await editedArticle.getByRole("button", { name: "More actions" }).click();
   await editedArticle.getByRole("button", { name: "Reply" }).click();
   await expect(page.getByText(/Replying to/)).toBeVisible();
   await composer.fill("A threaded follow-up");
@@ -75,7 +76,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   await page.getByPlaceholder("Search messages").fill("does-not-exist");
   await expect(page.getByText("No matching messages")).toBeVisible();
   await page.getByPlaceholder("Search messages").fill("Edited edge message");
-  await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+  await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
 
   await page.getByPlaceholder("Search messages").fill("");
   const current = page.getByText("Edited edge message", { exact: true });
@@ -86,7 +87,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
   await currentArticle.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("A threaded follow-up")).toBeVisible();
+  await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
   await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
 });
 
@@ -107,7 +108,7 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
   await page.getByRole("button", { name: "Revoke" }).last().click();
   await expect(page.getByText("Revoke me later", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Plans" }).click();
+  await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
   await page.getByPlaceholder("What are we planning?").fill("Edge decision");
   await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("A reversible decision");
   await page.getByRole("button", { name: "Create plan" }).click();
@@ -135,7 +136,7 @@ test("memory, decisions, actions, and context visibility persist", async ({ page
   await page.reload();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Move me to done")).toBeVisible();
-  await page.getByRole("button", { name: "Plans" }).click();
+  await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
   await expect(page.getByText("Everyone agreed", { exact: true })).toBeVisible();
 });
 
@@ -169,7 +170,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     // Whitespace-only input shows the mic, not Send (mic/Send share
     // one slot since the 2026-11-08 composer rework).
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -189,6 +190,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -202,7 +204,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -215,7 +217,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -260,7 +262,7 @@ test("memory, decisions, actions, and context visibility persist at 390px (round
     await page.getByRole("button", { name: "Revoke" }).last().click();
     await expect(page.getByText("Revoke me later", { exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Plans" }).click();
+    await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
     await page.getByPlaceholder("What are we planning?").fill("Edge decision");
     await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("A reversible decision");
     await page.getByRole("button", { name: "Create plan" }).click();
@@ -324,7 +326,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const composer = page.getByPlaceholder(/Share a thought/);
     await composer.fill("   ");
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -344,6 +346,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -357,7 +360,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -370,7 +373,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -417,7 +420,7 @@ test("memory, decisions, actions, and context visibility persist at 320px (round
     await page.getByRole("button", { name: "Revoke" }).last().click();
     await expect(page.getByText("Revoke me later", { exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Plans" }).click();
+    await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
     await page.getByPlaceholder("What are we planning?").fill("Edge decision");
     await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("A reversible decision");
     await page.getByRole("button", { name: "Create plan" }).click();
@@ -478,7 +481,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const composer = page.getByPlaceholder(/Share a thought/);
     await composer.fill("   ");
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -498,6 +501,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -511,7 +515,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -524,7 +528,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -572,7 +576,7 @@ test("memory, decisions, actions, and context visibility persist on Galaxy S24 (
     await page.getByRole("button", { name: "Revoke" }).last().click();
     await expect(page.getByText("Revoke me later", { exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Plans" }).click();
+    await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
     await page.getByPlaceholder("What are we planning?").fill("Edge decision");
     await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("A reversible decision");
     await page.getByRole("button", { name: "Create plan" }).click();
@@ -631,7 +635,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const composer = page.getByPlaceholder(/Share a thought/);
     await composer.fill("   ");
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -651,6 +655,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -664,7 +669,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -677,7 +682,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -713,7 +718,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     // Whitespace-only input shows the mic, not Send (mic/Send share
     // one slot since the 2026-11-08 composer rework).
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -733,6 +738,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -746,7 +752,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -759,7 +765,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -796,7 +802,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     // Whitespace-only input shows the mic, not Send (mic/Send share
     // one slot since the 2026-11-08 composer rework).
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -816,6 +822,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -829,7 +836,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -842,7 +849,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -880,7 +887,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     // Whitespace-only input shows the mic, not Send (mic/Send share
     // one slot since the 2026-11-08 composer rework).
     await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
-    await expect(page.locator("form.composer button", { hasText: "🎙️" })).toBeVisible();
+    await expect(page.locator('form.composer button[title="Record voice"]')).toBeVisible();
     await expect(page.getByText("Start the conversation")).toBeVisible();
 
     await composer.fill("Original edge message");
@@ -900,6 +907,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     const edited = page.getByText("Edited edge message", { exact: true });
     const editedArticle = edited.locator("xpath=ancestor::article");
     await editedArticle.hover();
+    await editedArticle.getByRole("button", { name: "More actions" }).click();
     await editedArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await composer.fill("A threaded follow-up");
@@ -913,7 +921,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await searchInput.fill("does-not-exist");
     await expect(page.getByText("No matching messages")).toBeVisible();
     await searchInput.fill("Edited edge message");
-    await expect(page.getByText("Edited edge message", { exact: true })).toBeVisible();
+    await expect(page.locator("article").getByText("Edited edge message", { exact: true })).toBeVisible();
     await searchInput.fill("");
     await row.getByRole("button", { name: "Close search" }).click();
     await expect(row).toHaveCount(0);
@@ -926,7 +934,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
     await currentArticle.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("A threaded follow-up")).toBeVisible();
+    await expect(page.locator("article").getByText("A threaded follow-up")).toBeVisible();
     await expect(page.getByText("Edited edge message", { exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();

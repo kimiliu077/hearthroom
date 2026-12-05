@@ -1,6 +1,7 @@
 "use client";
 import { createContext, FormEvent, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { Icon } from "./icons";
 // Keep the development cookie host aligned with the host used in the browser.
 // `localhost` and `127.0.0.1` are different cookie hosts, so mixing them makes
 // login appear successful while authenticated actions fail with 401.
@@ -16,7 +17,7 @@ const LanguageContext = createContext<{ language: Language; setLanguage: (langua
 const copy: Record<string, string> = {
   "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
   "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (7+ characters)", "auth.password.zh": "密码（至少 7 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
-  "room.new": "＋ New room", "room.new.zh": "＋ 新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
+  "room.new": "New room", "room.new.zh": "新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "panel.events": "Events", "panel.events.zh": "活动", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
   "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "message.voice": "Play voice note", "message.voice.zh": "播放语音", "message.voiceSpeed": "Playback speed", "message.voiceSpeed.zh": "播放速度", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
@@ -47,6 +48,22 @@ function useI18n() { return useContext(LanguageContext); }
 // future). A missing offset is a UTC instant; one already present is kept.
 function parseServerTime(s: string): number {
   return new Date(/([+-]\d{2}:?\d{2}|Z)$/.test(s) ? s : `${s}Z`).getTime();
+}
+// Relative "x minutes ago" label for the room-list preview (round
+// 1053, UX batch item 3). Computed from Date.now() at render; the
+// list re-renders on the 10s loadGroups poll, so the label refreshes
+// at least that often — no extra timer.
+function relativeTime(iso: string, language: Language): string {
+  const diff = Math.max(0, Date.now() - parseServerTime(iso));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return language === "zh" ? "刚刚" : "just now";
+  if (min < 60) return language === "zh" ? `${min}分钟前` : `${min}m ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return language === "zh" ? `${h}小时前` : `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d === 1) return language === "zh" ? "昨天" : "Yesterday";
+  if (d < 7) return language === "zh" ? `${d}天前` : `${d}d ago`;
+  return new Date(parseServerTime(iso)).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US");
 }
 async function call(path: string, token: string, init: RequestInit = {}) {
   const r = await fetch(API + path, {
@@ -232,6 +249,58 @@ export default function Home() {
     const mid = lightbox.mid;
     if (!messages.some((m) => m.id === mid)) setLightbox(null);
   }, [messages, lightbox]);
+  // If the message behind an open reply strip is deleted while the
+  // draft sits open, close the strip instead of still offering a reply
+  // to a deleted message (round 1047). Same stale-snapshot family as
+  // the lightbox above: reply is a room-level snapshot, deletion only
+  // filters the messages list, nothing tied the two together.
+  useEffect(() => {
+    if (!reply) return;
+    const rid = reply.id;
+    if (!messages.some((m) => m.id === rid)) setReply(null);
+  }, [messages, reply]);
+  // If the message being edited is deleted while the edit banner sits
+  // open, close the banner instead of still offering to save an edit
+  // to a deleted message (round 1048). Same stale-snapshot family as
+  // the lightbox (round 1046) and reply strip (round 1047) above:
+  // editing is a room-level snapshot, deletion only filters the
+  // messages list, nothing tied the two together. The delete can only
+  // arrive from another session of the same account, since the
+  // Edit/Delete menu items only render for your own messages. Also
+  // clear the composer, mirroring the banner's own × button: the
+  // prefilled text is the deleted message's content, not a user
+  // draft, and leaving it would let the user re-send a deleted
+  // message as a new one.
+  useEffect(() => {
+    if (!editing) return;
+    const eid = editing.id;
+    if (!messages.some((m) => m.id === eid)) { setEditing(null); setText(""); }
+  }, [messages, editing]);
+  // UX batch item 2 (round 1052): the composer starts at one row and
+  // grows with the text up to ~5 rows, then scrolls internally instead
+  // of growing further. The height is inline so it follows the text
+  // on every keystroke and snaps back to one row when send clears it.
+  // Empty is special-cased to one row: with no text the placeholder
+  // ("Share a thought · type @ to ask a helper") wraps to two lines
+  // at 390px and inflates scrollHeight to 64px, so measuring alone
+  // would leave a two-row box after every send.
+  useEffect(() => {
+    const el = composer.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const lineHeight = parseFloat(cs.lineHeight) || 24;
+    const padding = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const oneRow = lineHeight + padding;
+    const maxHeight = lineHeight * 5 + padding;
+    if (!text) {
+      el.style.height = `${oneRow}px`;
+      el.style.overflowY = "hidden";
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [text]);
   useEffect(() => {
     if (!renameRoomOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setRenameRoomOpen(false); };
@@ -285,6 +354,216 @@ export default function Home() {
   // Enter are blocked until the 📎 chip appears.
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
+  // Android system Back / swipe-back (round 1051): the app never used
+  // the History API, so entering a room, opening a dialog or a panel
+  // only changed React state and the history stack never moved — Back
+  // had nowhere to go but out of the app. The wiring below is purely
+  // additive on top of setGid: it never changes what setGid does, it
+  // only mirrors the navigation in history. Stack shape, top last:
+  //   [rooms] -> [room] -> [overlay]
+  // Back then pops one layer at a time: an open overlay closes first,
+  // then the room exits to the list, then the browser exits (default).
+  // Deliberately NO programmatic history.back() anywhere: traversing
+  // back to the initial navigation entry swaps the document (reload
+  // or bfcache restore, sometimes to about:blank), which destroys the
+  // execution context mid-flow — the gate proved it (round 1051:
+  // createRoom followed by an immediate page.evaluate died with
+  // "Execution context was destroyed", and page.reload died with
+  // ERR_ABORTED / frame detached). So the UI never traverses: closing
+  // an overlay or leaving a room only changes React state and, when
+  // it owns the top entry, rewrites that entry in place with
+  // replaceState. A buried entry is harmless: a later user Back pops
+  // whatever is on top and the popstate handler acts on the live
+  // React state (topmost open layer, else the room), not on the
+  // popped entry's state.
+  // Next.js App Router rule (round 1051 root cause): its popstate
+  // handler reloads the page when the landed-on entry's state lacks
+  // __NA (app-router.js handlePopState). A bare {cr:...} state
+  // therefore reloads the document on every Back — that was the
+  // whole 26-failure gate. So every state we write MUST carry Next's
+  // own fields (__NA + __PRIVATE_NEXTJS_INTERNALS_TREE), copied from
+  // the current entry; the mount effect never writes at all, so the
+  // base entry stays Next-owned and every later push inherits from
+  // it. With __NA present a Back goes through traverse() to the same
+  // URL+tree (a no-op) instead of a reload.
+  const prevGidRef = useRef("");
+  const roomPushedRef = useRef(false);
+  const overlayPushedRef = useRef(false);
+  // Merge Next's router fields from the current entry into a state
+  // we write, so a Back landing on it is router-handled, not reloaded.
+  const nextState = (extra: Record<string, unknown>) => {
+    const s: any = typeof window !== "undefined" ? window.history.state : null;
+    const out: Record<string, unknown> = { ...extra };
+    if (s && typeof s === "object") {
+      if (s.__NA) out.__NA = s.__NA;
+      if (s.__PRIVATE_NEXTJS_INTERNALS_TREE) out.__PRIVATE_NEXTJS_INTERNALS_TREE = s.__PRIVATE_NEXTJS_INTERNALS_TREE;
+    }
+    return out;
+  };
+  // Topmost open overlay layer first: the lightbox sits above the DM
+  // dialog, dialogs sit above floating panels, the narrow-screen
+  // context drawer sits at the bottom. The reply/edit strips are not
+  // overlays (they live in the composer) and the digest is an inline
+  // card, so neither takes a history layer.
+  const overlayKinds = (): string[] => {
+    const kinds: string[] = [];
+    if (lightbox) kinds.push("lightbox");
+    if (dialog) kinds.push("dialog");
+    if (shareLinksOpen) kinds.push("shareLinks");
+    if (createRoomOpen) kinds.push("createRoom");
+    if (renameRoomOpen) kinds.push("renameRoom");
+    if (directTarget) kinds.push("dm");
+    if (showNotifications) kinds.push("notifications");
+    if (showHighlights) kinds.push("highlights");
+    if (showRoomMenu) kinds.push("roomMenu");
+    if (showTray) kinds.push("tray");
+    if (showMobileSearch) kinds.push("mobileSearch");
+    if (showContext && typeof window !== "undefined" && window.innerWidth <= 1207) kinds.push("context");
+    return kinds;
+  };
+  const overlayOpen = overlayKinds().length > 0;
+  const closeOverlayKind = (kind: string) => {
+    if (kind === "lightbox") setLightbox(null);
+    else if (kind === "dialog") setDialog(null);
+    else if (kind === "shareLinks") setShareLinksOpen(false);
+    else if (kind === "createRoom") setCreateRoomOpen(false);
+    else if (kind === "renameRoom") setRenameRoomOpen(false);
+    else if (kind === "dm") setDirectTarget(null);
+    else if (kind === "notifications") setShowNotifications(false);
+    else if (kind === "highlights") setShowHighlights(false);
+    else if (kind === "roomMenu") setShowRoomMenu(false);
+    else if (kind === "tray") { setShowTray(false); setTrayPinned(false); }
+    else if (kind === "mobileSearch") setShowMobileSearch(false);
+    else if (kind === "context") setShowContext(false);
+  };
+  const closeAllOverlays = () => {
+    overlayKinds().forEach((kind) => closeOverlayKind(kind));
+  };
+  // Leave the room from a UI button (the header ‹ / brand button):
+  // the state change happens synchronously here; the gid effect
+  // rewrites the top history entry in place, so the button and Back
+  // stay in sync instead of each keeping their own idea of "back".
+  // No traversal here: a programmatic back() can land on the initial
+  // navigation entry and swap the document mid-flow (round 1051).
+  const goBackToRooms = () => {
+    setShowSidebar(true);
+    setShowContext(false);
+    setGid("");
+  };
+  // Remember a room/overlay entry a restored (back/forward or reload)
+  // document already sits on, so the first navigation after the
+  // restore replaces instead of pushing a second room entry on top of
+  // the restored one. This effect only READS: it never writes, so the
+  // base entry stays Next-owned (with its __NA + tree — writing a
+  // bare state here would strip those and make every later Back
+  // reload the page, round 1051). A state that already carries a
+  // marker means this is a restored document, not a fresh load.
+  // Auto-select suppression is much narrower than a marker check:
+  // only a document that arrived via a back/forward navigation onto
+  // an unmarked (initial) entry suppresses it — that is a Back that
+  // landed on the initial entry and reloaded the document instead of
+  // restoring it from bfcache. An explicit reload (type "reload",
+  // e.g. round 1006's list reload) must still auto-select, and so
+  // must a fresh load (type "navigate"); suppressing on the rooms
+  // marker broke round 1006, whose member reloads from the list and
+  // is expected back in room A. The ref is cleared on sign-out, so
+  // signing back in on the same document auto-selects again.
+  const suppressAutoSelectRef = useRef(false);
+  useEffect(() => {
+    try {
+      const s: any = window.history.state;
+      if (s && typeof s === "object" && s.cr === "room") roomPushedRef.current = true;
+      if (s && typeof s === "object" && s.cr === "overlay") overlayPushedRef.current = true;
+      const navType = (performance.getEntriesByType("navigation")[0] as any)?.type;
+      if (navType === "back_forward" && (!s || typeof s !== "object" || !("cr" in s))) suppressAutoSelectRef.current = true;
+    } catch { /* history unavailable: back stays default behaviour */ }
+  }, []);
+  // Mirror room entry/exit in history. Room-to-room switches replace
+  // the single room entry, so Back from any room still lands on the
+  // list in one press. Leaving the room also drops any open overlay
+  // state (its UI unmounts with the room) and rewrites the top entry
+  // in place to "rooms" when it is still ours — without the rewrite
+  // a reload on the list would see a "room" entry and auto-select
+  // the first room back. When a Back already consumed the entry
+  // (roomPushedRef cleared first, see the popstate handler) the top
+  // entry is not ours, so nothing is rewritten.
+  const prevOverlayRef = useRef(false);
+  useEffect(() => {
+    const prev = prevGidRef.current;
+    prevGidRef.current = gid;
+    if (prev === gid) return;
+    try {
+      if (gid && !prev) {
+        if (roomPushedRef.current) window.history.replaceState(nextState({ cr: "room", gid }), "");
+        else { window.history.pushState(nextState({ cr: "room", gid }), ""); roomPushedRef.current = true; }
+      } else if (gid && prev) {
+        if (roomPushedRef.current) window.history.replaceState(nextState({ cr: "room", gid }), "");
+        else { window.history.pushState(nextState({ cr: "room", gid }), ""); roomPushedRef.current = true; }
+      } else if (!gid && prev) {
+        closeAllOverlays();
+        if (roomPushedRef.current) {
+          roomPushedRef.current = false;
+          window.history.replaceState(nextState({ cr: "rooms" }), "");
+        }
+      }
+    } catch { /* ignore */ }
+    // closeAllOverlays intentionally not a dep: it reads the current
+    // render's overlay state, and re-running on overlay changes would
+    // re-enter the gid transition.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gid]);
+  // Mirror overlay open in history: opening pushes one layer. Closing
+  // it from the UI deliberately does NOT traverse: the entry stays on
+  // the stack (possibly buried under the room entry) and a later user
+  // Back absorbs it — the popstate handler closes whatever layer is
+  // actually open at that moment. Traversing on close is what broke
+  // the gate (round 1051): back() could land on the initial entry
+  // and swap the document out from under the next action. Two layers
+  // never push twice — the OR only transitions when the last one
+  // closes — so a panel opened from another panel still costs a
+  // single Back press.
+  useEffect(() => {
+    const was = prevOverlayRef.current;
+    prevOverlayRef.current = overlayOpen;
+    if (overlayOpen === was) return;
+    try {
+      if (overlayOpen) {
+        if (!overlayPushedRef.current) { window.history.pushState(nextState({ cr: "overlay" }), ""); overlayPushedRef.current = true; }
+      }
+    } catch { /* ignore */ }
+  }, [overlayOpen]);
+  // System Back: pop one layer. An overlay entry was popped, so close
+  // only the topmost layer and stay in the room; if another layer is
+  // still open it gets a fresh entry so the next Back closes that one
+  // instead of leaving the room. A room entry was popped, so leave to
+  // the list. Already on the list, do nothing — the browser exits.
+  // No programmatic back() exists anywhere now, so every popstate
+  // here is a real user Back.
+  useEffect(() => {
+    const onPop = () => {
+      const kinds = overlayKinds();
+      if (kinds.length) {
+        overlayPushedRef.current = false;
+        closeOverlayKind(kinds[0]);
+        if (kinds.length > 1) {
+          try { window.history.pushState(nextState({ cr: "overlay" }), ""); overlayPushedRef.current = true; } catch { /* ignore */ }
+        }
+        return;
+      }
+      if (gid) {
+        roomPushedRef.current = false;
+        setGid("");
+        setShowSidebar(true);
+        setShowContext(false);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // overlayKinds intentionally not a dep: it is rebuilt every render
+    // from the overlay states already listed, which would re-register
+    // the listener on every render for no benefit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gid, lightbox, dialog, shareLinksOpen, createRoomOpen, renameRoomOpen, directTarget, showNotifications, showHighlights, showRoomMenu, showTray, showMobileSearch, showContext]);
   const messageScroll = useRef<HTMLDivElement>(null);
   // Stick-to-bottom: the list only follows new messages while the user is
   // already near the bottom. Scrolling up to read history must never yank
@@ -501,8 +780,13 @@ export default function Home() {
         // the invite accept can set the room before this promise
         // resolves, and the stale closure would then override it back
         // to the first room (the link is already consumed, so the user
-        // could not retry).
-        if (x.length && !autoSelectedRoom.current) {
+        // could not retry). It must also stay off when this document
+        // arrived via a back/forward navigation onto the initial
+        // entry (round 1051): without the check a Back that reloaded
+        // the document would auto-select the first room and drag the
+        // user back into the room Back just left. An explicit reload
+        // still auto-selects (round 1006 pins that).
+        if (x.length && !autoSelectedRoom.current && !suppressAutoSelectRef.current) {
           autoSelectedRoom.current = true;
           setGid((cur: string) => cur || x[0].id);
         }
@@ -1555,6 +1839,9 @@ export default function Home() {
     setGroups([]);
     setGid("");
     autoSelectedRoom.current = false;
+    suppressAutoSelectRef.current = false;
+    roomPushedRef.current = false;
+    overlayPushedRef.current = false;
     setMessages([]);
     // The auth screen defaults to sign-in; without this a user who
     // registered (registering=true) signs out back into the register
@@ -1721,19 +2008,19 @@ export default function Home() {
       <aside className="sidebar relative min-h-0 border-r border-[#252c3a] bg-[#0e121b] p-3" aria-label={t("room.title")}>
         {!showSidebar && (
           <div className="sidebar-collapsed flex flex-col items-center gap-3">
-            <button onClick={() => setShowSidebar(true)} className="rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "展开侧边栏" : "Expand sidebar"} title={language === "zh" ? "展开侧边栏" : "Expand sidebar"}>›</button>
+            <button onClick={() => setShowSidebar(true)} className="rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "展开侧边栏" : "Expand sidebar"} title={language === "zh" ? "展开侧边栏" : "Expand sidebar"}><Icon name="chevron-right" size={18} /></button>
             <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">C</b>
           </div>
         )}
         {showSidebar && (<>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
-          <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="flex min-w-0 flex-1 items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
+          <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
             <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
               C
             </b>
             <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
-          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}>‹ {language === "zh" ? "收起" : "Collapse"}</button>
+          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "收起" : "Collapse"}</button>
         </div>
         {/* List-view error banner. It used to live in the Welcome card,
             but that card sits inside the <section>, which is
@@ -1745,8 +2032,8 @@ export default function Home() {
         {error && !gid && (
           <div className="app-error mb-3 rounded-lg p-2 text-left text-sm" role="alert">
             {error}
-            <button onClick={() => setError("")} className="float-right">
-              ×
+            <button onClick={() => setError("")} className="float-right" aria-label="×">
+              <Icon name="x" size={16} />
             </button>
           </div>
         )}
@@ -1754,14 +2041,14 @@ export default function Home() {
           onClick={() => createGroup()}
           className="mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
         >
-          {t("room.new")}
+          <Icon name="plus" size={16} style={{ verticalAlign: "-2px" }} /> {t("room.new")}
         </button>
         <button
           type="button"
           onClick={() => void bootstrap()}
           className="mobile-demo mb-3 w-full rounded-xl border border-[#30394b] p-2 text-sm hover:bg-[#191f2c]"
         >
-          ✦ {t("welcome.demo")}
+          <Icon name="sparkles" size={16} style={{ verticalAlign: "-2px" }} /> {t("welcome.demo")}
         </button>
         <p className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">
           {t("room.title")}
@@ -1773,7 +2060,19 @@ export default function Home() {
             onClick={() => setGid(g.id)}
             className={`my-2 flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left ${gid === g.id ? "bg-[#252b3b]" : "hover:bg-[#171d29]"}`}
           >
-            <span className="nav-label min-w-0 flex-1 truncate"># {g.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="nav-label min-w-0 truncate"># {g.name}</span>
+                {g.last_message && (
+                  <span className="room-preview-time shrink-0 text-[10px] font-normal text-[#657189]">{relativeTime(g.last_message.created_at, language)}</span>
+                )}
+              </span>
+              {g.last_message && (
+                <span className="room-preview mt-0.5 block truncate text-xs font-normal text-[#8d99ad]">
+                  {g.last_message.sender_name ? `${g.last_message.sender_name}: ` : ""}{g.last_message.content}
+                </span>
+              )}
+            </span>
             {!!g.unread_count && (
               <span className="float-right shrink-0 rounded-full bg-[#8b7cf6] px-1.5 text-xs text-white">
                 {g.unread_count > 99 ? "99+" : g.unread_count}
@@ -1788,21 +2087,21 @@ export default function Home() {
               onSubmit={async (e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); setMe(updated); setDisplayNameEditing(false); await refresh(); } catch (err) { fail(err); } }}
               className="flex min-w-0 flex-1 items-center gap-1"
             >
-              <span>◎</span>
+              <Icon name="user" size={16} className="shrink-0" />
               <input autoFocus value={displayNameDraft} onChange={(e) => setDisplayNameDraft(e.target.value)} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
-              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]">✓</button>
-              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1">×</button>
+              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]"><Icon name="check" size={16} /></button>
+              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1"><Icon name="x" size={16} /></button>
             </form>
           ) : (
             <button onClick={() => { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(true); }} title={language === "zh" ? "点击修改显示名" : "Click to change your display name"} className="min-w-0 truncate text-left hover:text-[var(--text)]">
-              ◎ <span className="nav-label">{me?.display_name}</span>
+              <Icon name="user" size={14} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{me?.display_name}</span>
             </button>
           )}
           <button
             onClick={signOut}
             className="rounded-lg px-2 py-1 text-[#b9b2ff] hover:bg-[#252b3b]"
           >
-              ↪ <span className="nav-label">{language === "zh" ? "退出登录" : "Sign out"}</span>
+              <Icon name="logout" size={16} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{language === "zh" ? "退出登录" : "Sign out"}</span>
           </button>
         </div>
         <div className="absolute inset-x-3 bottom-16 flex gap-2 text-[10px] text-[#8d99ad]">
@@ -1818,14 +2117,14 @@ export default function Home() {
         ) : (
           <>
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
-              <button type="button" onClick={() => { setGid(""); setShowSidebar(true); setShowContext(false); }} className="mobile-back" aria-label={language === "zh" ? "返回房间列表" : "Back to rooms"} title={language === "zh" ? "返回房间列表" : "Back to rooms"}>‹</button>
+              <button type="button" onClick={() => goBackToRooms()} className="mobile-back" aria-label={language === "zh" ? "返回房间列表" : "Back to rooms"} title={language === "zh" ? "返回房间列表" : "Back to rooms"}><Icon name="chevron-left" size={20} /></button>
               <div className="min-w-0">
                 <b className="block truncate">{groups.find((g) => g.id === gid)?.name}</b>
                 <p className="m-0 text-xs text-[#8d99ad]">
                   {ctx.members?.length || 0} {t("room.people")} · {ctx.agents?.length || 0} {t("room.helpers")}
                 </p>
                 <div className="agent-strip mt-2 flex flex-wrap items-center gap-2">
-                  <span className="agent-label">✦ {language === "zh" ? "AI 助手" : "AI helpers"}</span>
+                  <span className="agent-label"><Icon name="sparkles" size={12} style={{ verticalAlign: "middle" }} /> {language === "zh" ? "AI 助手" : "AI helpers"}</span>
                   {ctx.agents?.map((a: Obj) => (
                     <button
                       key={a.id}
@@ -1837,16 +2136,16 @@ export default function Home() {
                       }}
                       title={a.role_description}
                     >
-                      ✦ {a.name}
+                      <Icon name="sparkles" size={12} style={{ verticalAlign: "middle" }} /> {a.name}
                     </button>
                   ))}
                   {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add" onClick={() => { setDialog("agent"); setShowNotifications(false); }}>
-                    ＋ {language === "zh" ? "添加助手" : "Add helper"}
+                    <Icon name="plus" size={12} style={{ verticalAlign: "middle" }} /> {language === "zh" ? "添加助手" : "Add helper"}
                   </button>}
                 </div>
               </div>
               <div className="room-primary-actions flex items-center gap-2">
-                <button type="button" onClick={() => setShowMobileSearch((v) => !v)} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}>🔍</button>
+                <button type="button" onClick={() => setShowMobileSearch((v) => !v)} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}><Icon name="search" size={18} style={{ verticalAlign: "-3px" }} /></button>
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1861,7 +2160,7 @@ export default function Home() {
                   <span className="action-label-full">{t("room.invite")}</span><span className="action-label-short">{language === "zh" ? "邀请" : "Invite"}</span>
                 </button>}
                 <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  <span className="hl-label-full">{language === "zh" ? "重点" : "Highlights"}</span><span className="hl-label-short">★</span>
+                  <span className="hl-label-full">{language === "zh" ? "重点" : "Highlights"}</span><span className="hl-label-short"><Icon name="star" size={14} filled /></span>
                 </button>
                 <button
                   onClick={() => setShowContext(!showContext)}
@@ -1871,10 +2170,10 @@ export default function Home() {
                   <span className="action-label-full">{t("room.info")}</span><span className="action-label-short">{language === "zh" ? "信息" : "Info"}</span>
                 </button>
                 <button onClick={() => { setShowNotifications(!showNotifications); setShowHighlights(false); setShowRoomMenu(false); }} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
-                  🔔{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
+                  <Icon name="bell" size={18} style={{ verticalAlign: "-3px" }} />{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
                 </button>
                 <div className="relative">
-                  <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}>•••</button>
+                  <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}><Icon name="ellipsis" size={20} /></button>
                   {showRoomMenu && <div ref={roomMenuRef} className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
                     {/* Room summary and Reduce noise need a real
                         (non-mock) helper: the endpoints 503 otherwise,
@@ -1882,18 +2181,18 @@ export default function Home() {
                         only) just errors out — or, for noise reduction,
                         returns the mock's prompt echo truncated mid-word
                         instead of a summary (round 9 round 7, round 9). */}
-                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✦ {language === "zh" ? "房间摘要" : "Room summary"}</button>}
-                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🧹 {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>}
-                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">☀️ {language === "zh" ? "今日日报" : "Today digest"}</button>
-                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🗓 {language === "zh" ? "本周周报" : "Week digest"}</button>
-                    <button onClick={() => { setShowRoomMenu(false); setShareLinksOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔗 {language === "zh" ? "分享链接" : "Share links"}</button>
-                    <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🔔 {t("room.notify")}</button>
-                    <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">🌐 {t("language.switch")}</button>
+                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="sparkles" size={16} /> {language === "zh" ? "房间摘要" : "Room summary"}</button>}
+                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="filter" size={16} /> {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>}
+                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="sun" size={16} /> {language === "zh" ? "今日日报" : "Today digest"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="calendar" size={16} /> {language === "zh" ? "本周周报" : "Week digest"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); setShareLinksOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="link" size={16} /> {language === "zh" ? "分享链接" : "Share links"}</button>
+                    <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="bell" size={16} /> {t("room.notify")}</button>
+                    <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="globe" size={16} /> {t("language.switch")}</button>
                     {ctx.my_role === "owner" ? (
-                      <><button onClick={() => { setShowRoomMenu(false); setRenameRoomName(groups.find((g) => g.id === gid)?.name || ""); setRenameRoomError(""); setRenameRoomOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]">✏️ {language === "zh" ? "重命名房间" : "Rename room"}</button>
-                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🗑 {language === "zh" ? "删除房间" : "Delete room"}</button></>
+                      <><button onClick={() => { setShowRoomMenu(false); setRenameRoomName(groups.find((g) => g.id === gid)?.name || ""); setRenameRoomError(""); setRenameRoomOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="pencil" size={16} /> {language === "zh" ? "重命名房间" : "Rename room"}</button>
+                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]"><Icon name="trash" size={16} /> {language === "zh" ? "删除房间" : "Delete room"}</button></>
                     ) : (
-                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "退出这个房间？之后需要重新邀请才能回来。" : "Leave this room? You will need a new invite to come back.")) void leaveRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]">🚪 {language === "zh" ? "退出房间" : "Leave room"}</button>
+                      <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "退出这个房间？之后需要重新邀请才能回来。" : "Leave this room? You will need a new invite to come back.")) void leaveRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]"><Icon name="logout" size={16} /> {language === "zh" ? "退出房间" : "Leave room"}</button>
                     )}
                   </div>}
                 </div>
@@ -1907,24 +2206,24 @@ export default function Home() {
                   placeholder={t("message.search")}
                   aria-label={t("message.search")}
                 />
-                <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}>×</button>
+                <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}><Icon name="x" size={16} /></button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)}>×</button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)}>×</button></div>
+              <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
               <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
             </div>}
             <div ref={messageScroll} onScroll={handleScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
-              {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
-              {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b>✦ {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
-              {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")}>×</button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
-              {quietSummaryLoading && <div className="insight-card insight-card-warm mb-4 p-3 text-sm" role="status"><div className="flex justify-between"><b>🧹 {language === "zh" ? "聊天降噪" : "Noise reduction"}</b></div><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在整理…" : "Reducing noise…"}</p></div>}
-              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b>🗓 {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)}>×</button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1 break-words">📅 {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 break-words text-[var(--text-soft)]">• {h.content}</p>)}</div>}
+              {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
+              {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
+              {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b><Icon name="filter" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")} aria-label="×"><Icon name="x" size={16} /></button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
+              {quietSummaryLoading && <div className="insight-card insight-card-warm mb-4 p-3 text-sm" role="status"><div className="flex justify-between"><b><Icon name="filter" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "聊天降噪" : "Noise reduction"}</b></div><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在整理…" : "Reducing noise…"}</p></div>}
+              {digest && <div className="insight-card insight-card-digest mb-4 p-3 text-sm"><div className="flex justify-between"><b><Icon name="calendar" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? (digest.period === "week" ? "家庭周报" : "家庭日报") : (digest.period === "week" ? "Family weekly digest" : "Family daily digest")}</b><button onClick={() => setDigest(null)} aria-label="×"><Icon name="x" size={16} /></button></div><p className="mb-1 mt-2">{digest.message_count} {language === "zh" ? "条消息" : "messages"} · {digest.open_actions.length} {language === "zh" ? "项未完成" : "open actions"}</p>{digest.upcoming_events.length > 0 && <p className="mb-1 break-words"><Icon name="calendar" size={12} style={{ verticalAlign: "-2px" }} /> {digest.upcoming_events.map((e:Obj) => e.title).join(" · ")}</p>}{digest.highlights.slice(-3).map((h:Obj,index:number) => <p key={index} className="mb-0 break-words text-[var(--text-soft)]">• {h.content}</p>)}</div>}
               {messages.length === 0 && (
                 <Empty
-                  icon="💬"
+                  icon={<Icon name="message" size={40} />}
                   title={
                     search ? (language === "zh" ? "没有找到匹配消息" : "No matching messages") : t("room.start")
                   }
@@ -1956,6 +2255,10 @@ export default function Home() {
                   onReply={() => {
                     setReply(m);
                     setEditing(null);
+                    // Swipe-to-reply (round 1054) opens the reply strip;
+                    // put the caret in the composer so the user can type
+                    // straight away. Same for the ⋯ menu Reply item.
+                    window.setTimeout(() => composer.current?.focus(), 0);
                   }}
                   onEdit={() => {
                     setEditing(m);
@@ -2009,7 +2312,7 @@ export default function Home() {
                     onClick={() => { scrollToBottom(); setStuckBoth(true); catchUp(); }}
                     className="rounded-full border border-[#30394b] bg-[#252b3b] px-4 py-2 text-sm text-[#b9b2ff] shadow-2xl"
                   >
-                    ↓ {language === "zh" ? "最新消息" : "Latest messages"}
+                    <Icon name="arrow-down" size={16} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "最新消息" : "Latest messages"}
                   </button>
                 </div>
               )}
@@ -2017,8 +2320,8 @@ export default function Home() {
             {error && (
               <div className="app-error mx-4 rounded-lg p-2 text-sm" role="alert">
                 {error}
-                <button onClick={() => setError("")} className="float-right">
-                  ×
+                <button onClick={() => setError("")} className="float-right" aria-label="×">
+                  <Icon name="x" size={16} />
                 </button>
               </div>
             )}
@@ -2035,14 +2338,15 @@ export default function Home() {
                     setEditing(null);
                     setText("");
                   }}
+                  aria-label="×"
                 >
-                  ×
+                  <Icon name="x" size={16} />
                 </button>
               </div>
             )}
             {attachment && (
               <div className="mx-4 mt-2 flex items-center justify-between rounded-xl border border-[#30394b] bg-[#191f2c] px-3 py-2 text-xs">
-                <span>📎 {attachment.name}</span>
+                <span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span>
                 <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
@@ -2060,7 +2364,7 @@ export default function Home() {
               onTouchMove={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
               onTouchCancel={() => { if (trayTimer.current) { window.clearTimeout(trayTimer.current); trayTimer.current = null; } }}
             >
-            {!!suggestions.length && !mentionOpen && !reply && !editing && !runActive && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); setTrayPinned(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]">✦ {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => { setShowTray(false); setTrayPinned(false); }} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}>×</button></div>}
+            {!!suggestions.length && !mentionOpen && !reply && !editing && !runActive && showTray && <div className="tray-panel absolute bottom-full left-4 right-4 z-20 mb-2 flex gap-2 overflow-x-auto p-2 text-xs">{suggestions.map((s) => <button key={s.id} type="button" onClick={() => { setText(displaySuggestionPrompt(s, language)); setShowTray(false); setTrayPinned(false); composer.current?.focus(); }} className="whitespace-nowrap rounded-full border border-[#30394b] px-3 py-1 text-[#b9b2ff]"><Icon name="sparkles" size={12} style={{ verticalAlign: "-2px" }} /> {displaySuggestionTitle(s.title, language)}</button>)}<button type="button" onClick={() => { setShowTray(false); setTrayPinned(false); }} className="shrink-0 rounded-full border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "收起快捷建议" : "Hide quick suggestions"}><Icon name="x" size={16} /></button></div>}
             <form
               onSubmit={send}
               className="composer relative m-4 flex rounded-2xl border border-[#30394b] bg-[#121722] p-2 shadow-xl"
@@ -2077,7 +2381,7 @@ export default function Home() {
                       aria-selected={i === mentionIndex}
                       className={`block w-full break-words rounded-lg p-2 text-left ${i === mentionIndex ? "bg-[#252b3b]" : ""} hover:bg-[#252b3b]`}
                     >
-                      <b>✦ {a.name}</b>
+                      <b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {a.name}</b>
                       <small className={`block ${i === mentionIndex ? "text-[#c8d2e0]" : "text-[#8d99ad]"}`}>
                         {displayRoleDescription(a.role_description, language)}
                       </small>
@@ -2136,29 +2440,29 @@ export default function Home() {
                   }
                 }}
                 placeholder={t("message.placeholder")}
-                rows={2}
+                rows={1}
                 className="flex-1 resize-none bg-transparent p-2 outline-none"
               />
               <input ref={filePicker} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAttachment(f).catch(fail); }} />
               {!!suggestions.length && !mentionOpen && !reply && !editing && (
-                <button type="button" onClick={() => { if (trayPinned) { setShowTray(false); setTrayPinned(false); } else { setShowTray(true); setTrayPinned(true); loadSuggestions(); } }} className="tray-toggle self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}>✦</button>
+                <button type="button" onClick={() => { if (trayPinned) { setShowTray(false); setTrayPinned(false); } else { setShowTray(true); setTrayPinned(true); loadSuggestions(); } }} className="tray-toggle flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-transparent text-lg shadow-none" title={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-label={language === "zh" ? "快捷建议" : "Quick suggestions"} aria-expanded={showTray}><Icon name="sparkles" size={20} /></button>
               )}
-              <button type="button" onClick={() => filePicker.current?.click()} className="self-end rounded-xl px-3 py-2 text-lg" title={t("message.attach")}>📎</button>
-              {recording && <button type="button" onClick={() => cancelVoice()} className="self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button>}
+              <button type="button" onClick={() => filePicker.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-transparent text-lg shadow-none" title={t("message.attach")}><Icon name="paperclip" size={20} /></button>
+              {recording && <button type="button" onClick={() => cancelVoice()} className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-transparent text-lg shadow-none" title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}><Icon name="x" size={20} /></button>}
               {/* Mic and Send share one slot (WhatsApp/Telegram pattern):
-                  while typing the input takes the mic's ~44px and Send
+                  while typing the input takes the mic's ~36px and Send
                   is the primary action; with an empty input the mic
                   shows instead so voice stays one tap away. While
                   recording the slot is the stop toggle — it keeps the
                   "Record voice" title so the existing voice tests'
                   toggle locator still matches it. */}
               {recording ? (
-                <button type="button" onClick={() => stopVoice()} className="self-end rounded-xl px-3 py-2 text-lg recording-active" title={language === "zh" ? "录音" : "Record voice"}>⏹️</button>
+                <button type="button" onClick={() => stopVoice()} className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-transparent text-lg shadow-none recording-active" title={language === "zh" ? "录音" : "Record voice"}><Icon name="square" size={18} filled /></button>
               ) : text.trim() || editing ? null : (
-                <button type="button" onClick={() => void startVoice()} className="self-end rounded-xl px-3 py-2 text-lg" title={language === "zh" ? "录音" : "Record voice"}>🎙️</button>
+                <button type="button" onClick={() => void startVoice()} className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-transparent text-lg shadow-none" title={language === "zh" ? "录音" : "Record voice"}><Icon name="mic" size={20} /></button>
               )}
               {uploadingAttachment && <span className="self-end px-1 py-2 text-xs text-[#8d99ad]">{language === "zh" ? "正在上传…" : "Uploading…"}</span>}
-              {/* Send is an icon (➤ / ✓), not a text button: the text
+              {/* Send is an icon (send / check SVG), not a text button: the text
                   "发送" cost ~69px and squeezed the input to 186px at
                   390px. The accessible name stays "Send"/"Save" via
                   aria-label, so the existing getByRole("Send") tests
@@ -2173,9 +2477,9 @@ export default function Home() {
                   disabled={busy || uploadingAttachment}
                   title={uploadingAttachment ? (language === "zh" ? "正在上传附件…" : "Uploading attachment…") : undefined}
                   aria-label={editing ? t("message.save") : t("message.send")}
-                  className="send-btn self-end rounded-xl bg-[#8b7cf6] px-3 py-2 text-lg disabled:opacity-40"
+                  className="send-btn flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full bg-[#8b7cf6] text-lg shadow-none disabled:opacity-40"
                 >
-                  {editing ? "✓" : "➤"}
+                  {editing ? <Icon name="check" size={20} /> : <Icon name="send" size={20} />}
                 </button>
               )}
             </form>
@@ -2243,7 +2547,7 @@ export default function Home() {
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
             onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); setCreateRoomError(""); } }}
           >
-            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)}>×</button></div>
+            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={createRoomName} onChange={(e) => { setCreateRoomName(e.target.value); setCreateRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
             {createRoomError && <p className="mt-2 text-xs text-red-300">{createRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
@@ -2259,7 +2563,7 @@ export default function Home() {
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
             onSubmit={async (e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } try { await call(`/groups/${gid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); setRenameRoomOpen(false); setRenameRoomName(""); setRenameRoomError(""); await refresh(); } catch (err) { fail(err); } }}
           >
-            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)}>×</button></div>
+            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={renameRoomName} onChange={(e) => { setRenameRoomName(e.target.value); setRenameRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
             {renameRoomError && <p className="mt-2 text-xs text-red-300">{renameRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
@@ -2271,7 +2575,7 @@ export default function Home() {
       )}
       {lightbox && (
         <div role="dialog" aria-label={language === "zh" ? "图片预览" : "Image preview"} className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLightbox(null)}>
-          <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] px-3 py-1 text-lg">×</button>
+          <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] px-3 py-1 text-lg"><Icon name="x" size={18} /></button>
           <img src={lightbox.src} alt="" className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain" />
         </div>
       )}
@@ -2406,7 +2710,7 @@ function Welcome({ onDemo, onCreate }: any) {
         >
           {t("language.switch")}
         </button>
-        <div className="mt-4 text-5xl">✨</div>
+        <div className="mt-4 text-5xl"><Icon name="sparkles" size={48} /></div>
         <h1 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h1>
         <p className="text-[#8d99ad]">{t("welcome.body")}</p>
         <div className="mt-6 flex justify-center gap-3">
@@ -2536,6 +2840,13 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const [imageUrl, setImageUrl] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  // Swipe-to-reply (round 1054, UX batch item 4): a horizontal swipe
+  // of ~60px on a message opens the reply strip via onReply; a
+  // vertical swipe is left alone so the thread still scrolls. The
+  // swipe is armed once per touch and only fires while the gesture
+  // stays horizontal-dominant; search-result rows (onBodyClick) skip
+  // it so a swipe there never starts a reply by accident.
+  const swipeRef = useRef<{ x: number; y: number; fired: boolean } | null>(null);
   const onVisibleRef = useRef(onVisible);
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
@@ -2547,7 +2858,12 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
-  const reactionOptions = ["👍", "❤️", "😂", "🎉", "🙏"];
+  // Quick reactions (round 1054, UX batch item 4): the per-message
+  // header row (Reply + 5 emoji buttons) is gone; only the ⋯ toggle
+  // stays in the header. Reactions now live at the top of the ⋯
+  // menu, cut to 3 as the user specified; the posted reaction chips
+  // under the message body (mt-2 below) are untouched.
+  const quickReactions = ["👍", "❤️", "😂"];
   useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl]);
   useEffect(() => {
@@ -2559,11 +2875,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     return () => observer.disconnect();
   }, [m.id, mine]);
   return (
-    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className={`group mb-5 flex gap-3${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined}>
+    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className={`group mb-5 flex gap-3${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined} onTouchStart={(e) => { const t = e.touches[0]; swipeRef.current = { x: t.clientX, y: t.clientY, fired: false }; }} onTouchMove={(e) => { const s = swipeRef.current; if (!s || s.fired || onBodyClick) return; const t = e.touches[0]; const dx = t.clientX - s.x; const dy = t.clientY - s.y; if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) { s.fired = true; onReply(); } }} onTouchEnd={() => { swipeRef.current = null; }} onTouchCancel={() => { swipeRef.current = null; }}>
       <div
         className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl font-semibold ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68] text-white"}`}
       >
-        {m.sender_type === "agent" ? "✦" : name[0]}
+        {m.sender_type === "agent" ? <Icon name="sparkles" size={18} /> : name[0]}
       </div>
       <div className="min-w-0 flex-1">
         <div className="msg-head flex items-center gap-2">
@@ -2572,32 +2888,32 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             {new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US")}
           </time>
           {m.is_edited && <span className="text-xs text-[#657189]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
-          {m.is_pinned && <span className="text-xs" title={language === "zh" ? "已置顶" : "Pinned"} aria-label={language === "zh" ? "已置顶" : "Pinned"}>📌</span>}
+          {m.is_pinned && <span className="text-xs" title={language === "zh" ? "已置顶" : "Pinned"} aria-label={language === "zh" ? "已置顶" : "Pinned"}><Icon name="pin" size={14} /></span>}
           {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className="relative ml-auto flex gap-1">
-            <button onClick={onReply} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100">
-              {t("message.reply")}
-            </button>
-            {reactionOptions.map((emoji) => <button key={emoji} onClick={() => void onReact(emoji)} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
-            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action opacity-50 md:opacity-0 md:group-hover:opacity-100" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}>⋯</button>
+            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}><Icon name="ellipsis" size={20} /></button>
             {menuOpen && (
               <>
                 <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
                 <div role="menu" className="msg-menu absolute right-0 top-full z-50 mt-1 flex flex-col gap-1">
+                  <div className="flex gap-1 border-b border-[#30394b] pb-1">
+                    {quickReactions.map((emoji) => <button key={emoji} onClick={() => { setMenuOpen(false); void onReact(emoji); }} className="flex-1 rounded-md px-1 py-1 text-center text-lg hover:bg-[#dde5d6]" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
+                  </div>
+                  <button onClick={() => { setMenuOpen(false); onReply(); }} className="msg-menu-item"><Icon name="reply" size={16} /> {t("message.reply")}</button>
                   <button
                     onClick={async () => { setMenuOpen(false); await onRemember(); setRemembered(true); }}
                     className="msg-menu-item"
                   >
-                    {remembered ? "✓" : "☆"} {t("panel.memory")}
+                    {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
                   </button>
-                  <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item">↗ {language === "zh" ? "分享消息链接" : "Share message link"}</button>
-                  <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? "★" : "☆"} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
-                  <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item">↪ {language === "zh" ? "转发消息" : "Forward message"}</button>
+                  <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>
+                  <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
+                  <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
-                  {canPin && <button onClick={() => { setMenuOpen(false); void onPin(); }} className="msg-menu-item">{m.is_pinned ? "📌" : "📍"} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
+                  {canPin && <button onClick={() => { setMenuOpen(false); void onPin(); }} className="msg-menu-item">{m.is_pinned ? <Icon name="pin" size={16} /> : <Icon name="map-pin" size={16} />} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
                   {m.sender_type === "agent" && <>
-                    <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{m.my_feedback === 5 ? "✓ " : ""}{language === "zh" ? "有帮助" : "Helpful"}</button>
-                    <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{m.my_feedback === 1 ? "✓ " : ""}{language === "zh" ? "没帮助" : "Not helpful"}</button>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{m.my_feedback === 5 ? <Icon name="check" size={16} /> : null}{language === "zh" ? "有帮助" : "Helpful"}</button>
+                    <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{m.my_feedback === 1 ? <Icon name="check" size={16} /> : null}{language === "zh" ? "没帮助" : "Not helpful"}</button>
                   </>}
                   {canTranslate && <button
                     onClick={async () => {
@@ -2646,11 +2962,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         {m.attachment && (
           m.attachment.content_type?.startsWith("audio/") ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
-              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { try { setAudioUrl(await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] px-3 py-2">▶️ {t("message.voice")}</button>}
+              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { try { setAudioUrl(await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
               {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
-              <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1">↓</button>
+              <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "下载" : "Download"}><Icon name="download" size={14} /></button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { try { setImageUrl(imageUrl ? "" : await onOpenAttachment(m.attachment.id)); } catch (e) { onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -2695,7 +3011,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
           <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "150ms" }} />
           <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "300ms" }} />
         </span>
-        <span>✦ {name} {labels[run.status] || run.status}</span>
+        <span><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {name} {labels[run.status] || run.status}</span>
         {elapsedSec !== null && <span className="text-[#5a6b5e]">{elapsedSec}s</span>}
         <span className="text-[#5a6b5e]">· {eta}</span>
         <button onClick={onStop} className="agent-run-action agent-run-stop">
@@ -2708,7 +3024,7 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     <div className={`agent-run-card agent-run-${(run.status || "").toLowerCase()} mb-5 ml-12 p-3`} role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="agent-run-icon" aria-hidden="true">✦</span>
+          <span className="agent-run-icon" aria-hidden="true"><Icon name="sparkles" size={16} /></span>
           <b className="min-w-0 truncate">{name}</b>
           <span className="agent-run-status">{labels[run.status] || run.status}</span>
           {run.startedAt && (
@@ -2773,7 +3089,7 @@ function ContextPanel({
           </button>
         ))}
         </div>
-        <button onClick={onCollapse} className="drawer-collapse shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}>›</button>
+        <button onClick={onCollapse} className="drawer-collapse shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}><Icon name="chevron-right" size={18} /></button>
       </nav>
       <div className="p-4">
         {active === "people" && (
@@ -2965,7 +3281,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
           </div>
         </form>
       ) : (
-        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]">🔔 {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}>✏️</button>}<button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)}>×</button></div></div>
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)} aria-label="×"><Icon name="x" size={14} /></button></div></div>
       )}
     </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
@@ -3080,7 +3396,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
         <Card key={a.id}>
           <div className="flex justify-between">
             <span className="min-w-0 break-words">
-              <b>✦ {a.name}</b>
+              <b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {a.name}</b>
               <small className="block text-[#8d99ad]">
                 {a.provider} · {displayRoleDescription(a.role_description, language)}
               </small>
@@ -3825,7 +4141,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
       <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold">{language === "zh" ? "分享链接" : "Share links"}</h2>
-          <button onClick={close} aria-label={language === "zh" ? "关闭" : "Close"} className="rounded px-2 py-1 text-[#8d99ad] hover:bg-[#252b3b]">×</button>
+          <button onClick={close} aria-label={language === "zh" ? "关闭" : "Close"} className="rounded px-2 py-1 text-[#8d99ad] hover:bg-[#252b3b]"><Icon name="x" size={16} /></button>
         </div>
         {!loaded ? (
           <p className="text-sm text-[#8d99ad]">{language === "zh" ? "加载中…" : "Loading…"}</p>
@@ -4103,19 +4419,19 @@ function DirectDialog({ token, me, target, close, fail, onZoom }: any) {
   return (
     <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close}>×</button></div>
+        <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close} aria-label="×"><Icon name="x" size={16} /></button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } try { const url = await openAttachment(m.attachment.id); setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">🖼️ {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { try { const url = await openAttachment(m.attachment.id); setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">▶️ {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]">📎 {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } try { const url = await openAttachment(m.attachment.id); setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { try { const url = await openAttachment(m.attachment.id); setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
-        {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span>📎 {attachment.name}</span><button type="button" onClick={() => setAttachment(null)}>×</button></div>}
+        {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="×"><Icon name="x" size={14} /></button></div>}
         <form onSubmit={send} className="mt-3 flex gap-2">
           <input ref={filePicker} type="file" className="hidden" disabled={!thread} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAttachment(f).catch(fail); }} />
-          <button type="button" disabled={!thread} onClick={() => filePicker.current?.click()} aria-label={language === "zh" ? "添加附件" : "Add attachment"}>📎</button>
-          {recording ? (<><button type="button" onClick={() => stopVoice()} className="recording-active" title={language === "zh" ? "录音" : "Record voice"}>⏹️</button><button type="button" onClick={() => cancelVoice()} title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}>✕</button></>) : (<button type="button" disabled={!thread} onClick={() => void startVoice()} title={language === "zh" ? "录音" : "Record voice"}>🎙️</button>)}
+          <button type="button" disabled={!thread} onClick={() => filePicker.current?.click()} aria-label={language === "zh" ? "添加附件" : "Add attachment"}><Icon name="paperclip" size={20} /></button>
+          {recording ? (<><button type="button" onClick={() => stopVoice()} className="recording-active" title={language === "zh" ? "录音" : "Record voice"}><Icon name="square" size={18} filled /></button><button type="button" onClick={() => cancelVoice()} title={language === "zh" ? "取消录音" : "Discard recording"} aria-label={language === "zh" ? "取消录音" : "Discard recording"}><Icon name="x" size={20} /></button></>) : (<button type="button" disabled={!thread} onClick={() => void startVoice()} title={language === "zh" ? "录音" : "Record voice"}><Icon name="mic" size={20} /></button>)}
           <input value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder={language === "zh" ? "写一条私聊消息" : "Write a private message"} required />
           {uploadingAttachment && <span className="self-center text-xs text-[#8d99ad]">{language === "zh" ? "正在上传…" : "Uploading…"}</span>}
-          <button disabled={busy || uploadingAttachment} title={uploadingAttachment ? (language === "zh" ? "正在上传附件…" : "Uploading attachment…") : undefined} aria-label={language === "zh" ? "发送" : "Send"} className="small-primary mt-0">➤</button>
+          <button disabled={busy || uploadingAttachment} title={uploadingAttachment ? (language === "zh" ? "正在上传附件…" : "Uploading attachment…") : undefined} aria-label={language === "zh" ? "发送" : "Send"} className="small-primary mt-0"><Icon name="send" size={18} /></button>
         </form>
       </div>
     </div>
@@ -4240,7 +4556,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           className="field mt-2"
         />
         <button type="button" onClick={() => setAdvanced((value) => !value)} className="mt-3 text-left text-sm text-[var(--accent-strong)]">
-          {advanced ? "⌄" : "›"} {language === "zh" ? "高级设置" : "Advanced settings"}
+          <Icon name={advanced ? "chevron-down" : "chevron-right"} size={16} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "高级设置" : "Advanced settings"}
         </button>
         {!advanced && <input type="hidden" name="provider" value="ollama" />}
         {advanced && <>
@@ -4326,7 +4642,7 @@ function Modal({ title, close, children }: any) {
       <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-4 flex justify-between">
           <b>{title}</b>
-          <button onClick={close}>×</button>
+          <button onClick={close} aria-label="×"><Icon name="x" size={16} /></button>
         </div>
         {children}
       </div>
@@ -4352,7 +4668,7 @@ function PanelTitle({ title, action, onClick }: any) {
       </h2>
       {action && (
         <button onClick={onClick} className="text-xs text-[#b9b2ff]">
-          ＋ {action}
+          <Icon name="plus" size={12} style={{ verticalAlign: "-2px" }} /> {action}
         </button>
       )}
     </div>

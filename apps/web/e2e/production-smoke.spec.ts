@@ -29,7 +29,7 @@ test("production supports a real room conversation with Ollama", async ({
     await expect(page.getByRole("complementary", { name: "Rooms" })).toBeVisible();
     signedIn = true;
 
-    await page.getByRole("button", { name: "＋ New room" }).click();
+    await page.getByRole("button", { name: "New room" }).click();
     await page.getByPlaceholder("Room name").fill(roomName);
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(

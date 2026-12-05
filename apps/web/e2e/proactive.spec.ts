@@ -38,7 +38,7 @@ test("proactive setting saves and a useful non-mention message gets a reply", as
 
   await page.getByPlaceholder(/Share a thought/).fill("Can you suggest a simple dinner plan for tonight?");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText(/Nomi: I received your request: Can you suggest a simple dinner plan/)).toBeVisible();
+  await expect(page.locator("article").getByText(/I received your request: Can you suggest a simple dinner plan/)).toBeVisible();
 });
 
 test("agent progress uses the compact thinking pill", async ({ page }) => {

@@ -16,7 +16,7 @@ test("new user completes the interactive collaboration demo", async ({
   await expect(
     page.locator("header").getByText("CommonRoom Demo"),
   ).toBeVisible();
-  await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+  await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
   await page
     .getByPlaceholder(/Share a thought/)
     .fill("@Planner propose three next steps");
@@ -28,14 +28,14 @@ test("new user completes the interactive collaboration demo", async ({
   await expect(
     page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/I received your request/)).toBeVisible();
+  await expect(page.locator("article").getByText(/I received your request/)).toBeVisible();
   await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
   await page
     .getByPlaceholder("e.g. Mom does not eat spicy food")
     .fill("The beta starts Monday.");
   await page.getByRole("button", { name: "Add memory" }).click();
   await expect(page.getByText("The beta starts Monday.")).toBeVisible();
-  await page.getByRole("button", { name: "Plans" }).click();
+  await page.locator(".context nav").getByRole("button", { name: "Plans", exact: true }).click();
   await page.getByPlaceholder("What are we planning?").fill("Ship the beta");
   await page
     .getByPlaceholder("Add details, options, or what still needs deciding")
@@ -66,13 +66,13 @@ test("new user completes the interactive collaboration demo at 390px (round 91)"
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -96,13 +96,13 @@ test("new user completes the interactive collaboration demo at 320px (round 117)
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -130,13 +130,13 @@ test("new user completes the interactive collaboration demo on Galaxy S24 (round
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -164,13 +164,13 @@ test("new user completes the interactive collaboration demo on iPhone SE (round 
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -198,13 +198,13 @@ test("new user completes the interactive collaboration demo on Pixel 6a (round 5
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -232,13 +232,13 @@ test("new user completes the interactive collaboration demo on iPhone 14 (round 
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }
@@ -267,13 +267,13 @@ test("new user completes the interactive collaboration demo on Pixel 6 (round 52
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/Welcome! Try:/)).toBeVisible();
+    await expect(page.locator("article").getByText(/Welcome! Try:/)).toBeVisible();
     await page.getByPlaceholder(/Share a thought/).fill("@Planner propose three next steps");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
       page.locator("article").getByText("@Planner propose three next steps", { exact: true }),
     ).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
+    await expect(page.locator("article").getByText(/I received your request/)).toBeVisible({ timeout: 60000 });
   } finally {
     await ctx.close();
   }

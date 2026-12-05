@@ -1,8 +1,9 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 
-// Message reactions (round 10 round 24): the five quick reaction
-// buttons toggle a reaction on the message and the count chip shows
-// under it. No spec covered this flow before.
+// Message reactions (round 10 round 24): the quick reactions in the
+// ⋯ menu (round 1054: 3, was 5 in the header row) toggle a reaction
+// on the message and the count chip shows under it. No spec covered
+// this flow before.
 
 async function register(page: Page, name: string, email: string) {
   await page.goto("/");
@@ -36,11 +37,14 @@ test("reactions toggle on and off with a count chip (round 10 round 24)", async 
   const article = page.locator("article[data-message-id]", { hasText: "React to this" });
   await expect(article).toBeVisible({ timeout: 15000 });
   await article.hover();
+  await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: "React 👍" }).click();
   await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
   // Clicking the same reaction again removes it (toggle).
+  await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: "React 👍" }).click();
   await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+  await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: "React ❤️" }).click();
   await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
 });
@@ -71,11 +75,14 @@ test("reactions toggle on and off with a count chip at 390px (round 96)", async 
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -118,11 +125,14 @@ test("reactions toggle on and off with a count chip at 320px (round 109)", async
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -168,11 +178,14 @@ test("reactions toggle on and off with a count chip on Galaxy S24 (round 382)", 
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -218,11 +231,14 @@ test("reactions toggle on and off with a count chip on iPhone SE (round 383)", a
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -268,11 +284,14 @@ test("reactions toggle on and off with a count chip on Pixel 6a (round 384)", as
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -319,11 +338,14 @@ test("reactions toggle on and off with a count chip on iPhone 14 (round 385)", a
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.
@@ -371,11 +393,14 @@ test("reactions toggle on and off with a count chip on Pixel 6 (round 386)", asy
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
     await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toBeVisible({ timeout: 15000 });
     // Clicking the same reaction again removes it (toggle).
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React 👍" }).click();
     await expect(article.getByText("👍 1")).toHaveCount(0, { timeout: 15000 });
+    await article.getByRole("button", { name: "More actions" }).click();
     await article.getByRole("button", { name: "React ❤️" }).click();
     await expect(article.getByText("❤️ 1")).toBeVisible({ timeout: 15000 });
     // Reload: the reaction must be server truth.

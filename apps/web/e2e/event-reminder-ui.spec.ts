@@ -68,7 +68,7 @@ test("the event form offers a reminder lead time and the card shows it (round 10
   await expect(page.getByText("UI reminder event")).toBeVisible({ timeout: 15000 });
   // The card carries the chosen lead time (before the fix the card showed
   // no reminder at all, and the form had no way to pick one).
-  await expect(page.getByText(/🔔 Reminder 15 min before/)).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("small", { hasText: "Reminder 15 min before" })).toBeVisible({ timeout: 15000 });
 });
 
 test("a form-created event fires a titled notification at its chosen lead time (round 10 round 3)", async ({ browser }) => {
@@ -96,7 +96,7 @@ test("a form-created event fires a titled notification at its chosen lead time (
   await page.locator('select[name="reminder_minutes"]').selectOption({ label: "Reminder 5 min before" });
   await page.getByRole("button", { name: "Add reminder" }).click();
   await expect(page.getByText("UI firing event")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText(/🔔 Reminder 5 min before/)).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("small", { hasText: "Reminder 5 min before" })).toBeVisible({ timeout: 15000 });
   await expect.poll(async () => page.evaluate(() => (window as any).__firedNotifications.length), { timeout: 150_000 }).toBe(1);
   const fired = await page.evaluate(() => (window as any).__firedNotifications || []);
   expect(fired[0].body).toBe("Event reminder: UI firing event");
@@ -160,7 +160,7 @@ test("the event form offers a reminder lead time and the card shows it at 390px 
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("Narrow reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -188,7 +188,7 @@ test("the event form offers a reminder lead time and the card shows it at 320px 
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("Narrow reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -216,7 +216,7 @@ test("the event form offers a reminder lead time and the card shows it on iPhone
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("iPhone 14 reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -247,7 +247,7 @@ test("the event form offers a reminder lead time and the card shows it on Galaxy
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("S24 reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -277,7 +277,7 @@ test("the event form offers a reminder lead time and the card shows it on iPhone
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("SE reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -308,7 +308,7 @@ test("the event form offers a reminder lead time and the card shows it on Pixel 
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("6a reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -340,7 +340,7 @@ test("the event form offers a reminder lead time and the card shows it on Pixel 
     await select.selectOption({ label: "Reminder 30 min before" });
     await page.getByRole("button", { name: "Add reminder" }).click();
     await expect(page.getByText("P6 reminder event")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/🔔 Reminder 30 min before/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("small", { hasText: "Reminder 30 min before" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }

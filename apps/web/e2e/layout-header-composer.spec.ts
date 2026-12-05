@@ -57,7 +57,7 @@ async function measure(page: Page) {
       actionsFlexWrap: cs?.flexWrap ?? null,
       actionsCanScroll: actions ? actions.scrollWidth > actions.clientWidth + 1 : null,
       textareaW: ta ? Math.round(ta.getBoundingClientRect().width) : null,
-      composerButtons: form ? [...form.querySelectorAll("button")].map((b) => (b.textContent || "").trim()) : [],
+      composerButtons: form ? [...form.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || b.getAttribute("title") || (b.textContent || "").trim()) : [],
     };
   });
 }
@@ -114,8 +114,8 @@ test("the composer input widens while typing: mic swaps to an icon Send", async 
   const box = page.getByPlaceholder("Share a thought");
   // Empty composer: the mic is the primary action, Send is hidden.
   let m = await measure(page);
-  expect(m.composerButtons).toContain("🎙️");
-  expect(m.composerButtons).not.toContain("➤");
+  expect(m.composerButtons).toContain("Record voice");
+  expect(m.composerButtons).not.toContain("Send");
   // The empty input is already wider than the old 186px (the icon
   // Send is gone entirely here, not just narrower).
   expect(m.textareaW).toBeGreaterThanOrEqual(215);
@@ -126,8 +126,8 @@ test("the composer input widens while typing: mic swaps to an icon Send", async 
   // with or without ✦, and the old width was 186 either way).
   await box.fill("hello layout");
   m = await measure(page);
-  expect(m.composerButtons).toContain("➤");
-  expect(m.composerButtons).not.toContain("🎙️");
+  expect(m.composerButtons).toContain("Send");
+  expect(m.composerButtons).not.toContain("Record voice");
   expect(m.textareaW).toBeGreaterThanOrEqual(220);
   // The icon Send still sends: its accessible name stays "Send".
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -135,7 +135,7 @@ test("the composer input widens while typing: mic swaps to an icon Send", async 
   // Clearing the text brings the mic back.
   await box.fill("");
   m = await measure(page);
-  expect(m.composerButtons).toContain("🎙️");
+  expect(m.composerButtons).toContain("Record voice");
   await ctx.close();
 });
 

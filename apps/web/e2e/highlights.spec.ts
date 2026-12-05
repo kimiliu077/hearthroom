@@ -51,7 +51,7 @@ test("pinned and saved messages show in Highlights and jump back (round 10 round
   await sendMessage(page, "Pin this highlight");
   await sendMessage(page, "Save this highlight");
   await menuAction(page, "Pin this highlight", /Pin message/);
-  await expect(page.locator("article[data-message-id]", { hasText: "Pin this highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("article[data-message-id]", { hasText: "Pin this highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
   await menuAction(page, "Save this highlight", /Save message/);
   await page.getByRole("button", { name: "Highlights", exact: true }).click();
   const panel = page.locator(".floating-panel");
@@ -80,7 +80,7 @@ test("the Highlights panel fits at 390px (round 55)", async ({ browser }) => {
     await sendMessage(page, "Pin this mobile highlight");
     await sendMessage(page, "Save this mobile highlight");
     await menuAction(page, "Pin this mobile highlight", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Pin this mobile highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Pin this mobile highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this mobile highlight", /Save message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
@@ -110,7 +110,7 @@ test("the Highlights panel fits at 320px (round 75)", async ({ browser }) => {
     await sendMessage(page, "Pin this narrow highlight");
     await sendMessage(page, "Save this narrow highlight");
     await menuAction(page, "Pin this narrow highlight", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Pin this narrow highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Pin this narrow highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this narrow highlight", /Save message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
@@ -143,7 +143,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 390px (
     await sendMessage(page, "Pin this unpin highlight");
     await sendMessage(page, "Save this unpin highlight");
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
@@ -176,7 +176,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 320px (
     await sendMessage(page, "Pin this unpin highlight");
     await sendMessage(page, "Save this unpin highlight");
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
@@ -461,7 +461,7 @@ test("unpinning empties the Pinned section while Saved keeps its item on Pixel 6
     await sendMessage(page, "Pin this unpin highlight");
     await sendMessage(page, "Save this unpin highlight");
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
@@ -500,7 +500,7 @@ test("the Highlights panel close button works while the drawer is open at 1024px
     await createRoom(page, "Highlight Drawer Room");
     await sendMessage(page, "Highlight drawer 1024");
     await menuAction(page, "Highlight drawer 1024", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 1024" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 1024" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer 1024")).toBeVisible({ timeout: 15000 });
@@ -547,7 +547,7 @@ test("the Highlights panel close button works while the drawer is open at 320px 
     await createRoom(page, "Highlight Drawer 320 Room");
     await sendMessage(page, "Highlight drawer 320");
     await menuAction(page, "Highlight drawer 320", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 320" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 320" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer 320")).toBeVisible({ timeout: 15000 });
@@ -583,7 +583,7 @@ test("the Highlights panel close button works while the drawer is open on iPhone
     await createRoom(page, "Highlight Drawer SE Room");
     await sendMessage(page, "Highlight drawer SE");
     await menuAction(page, "Highlight drawer SE", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer SE" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer SE" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer SE")).toBeVisible({ timeout: 15000 });
@@ -619,7 +619,7 @@ test("the highlights panel close button works on Galaxy S24 with the drawer open
     await createRoom(page, "Highlights Close S24 Room");
     await sendMessage(page, "pin me for highlights on Galaxy S24");
     await menuAction(page, "pin me for highlights on Galaxy S24", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Galaxy S24" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Galaxy S24" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -656,7 +656,7 @@ test("the highlights panel close button works on Pixel 6a with the drawer open (
     await createRoom(page, "Highlights Close 6a Room");
     await sendMessage(page, "pin me for highlights on Pixel 6a");
     await menuAction(page, "pin me for highlights on Pixel 6a", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6a" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6a" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -693,7 +693,7 @@ test("the highlights panel close button works on iPhone 14 with the drawer open 
     await createRoom(page, "Highlights Close 14 Room");
     await sendMessage(page, "pin me for highlights on iPhone 14");
     await menuAction(page, "pin me for highlights on iPhone 14", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on iPhone 14" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on iPhone 14" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -731,7 +731,7 @@ test("the highlights panel close button works on Pixel 6 with the drawer open (r
     await createRoom(page, "Highlights Close 6 Room");
     await sendMessage(page, "pin me for highlights on Pixel 6");
     await menuAction(page, "pin me for highlights on Pixel 6", /Pin message/);
-    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6" }).getByText("📌")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });

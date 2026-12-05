@@ -41,7 +41,7 @@ test("the display name can be changed from the sidebar (round 10 round 11)", asy
   // The name appears in the sidebar account button (role button) and in
   // the drawer People panel (a Chip div); the drawer is also an <aside>,
   // so scope the sidebar check to the button's accessible name.
-  await expect(page.getByRole("button", { name: "◎ New Display" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("button", { name: "New Display" })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText("Old Display")).toHaveCount(0);
   // The People panel picks the new name up too.
   await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
@@ -58,7 +58,7 @@ test("cancelling the edit leaves the name unchanged (round 10 round 11)", async 
   await expect(input).toBeVisible({ timeout: 15000 });
   await input.fill("Discarded Name");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("button", { name: "◎ Keep Me" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("button", { name: "Keep Me" })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText("Discarded Name")).toHaveCount(0);
 });
 
@@ -99,7 +99,7 @@ test("the display name can be changed from the sidebar at 390px (round 86)", asy
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New Narrow Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New Narrow Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old Narrow Display")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -139,7 +139,7 @@ test("the display name can be changed from the sidebar at 320px (round 115)", as
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New Narrow Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New Narrow Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old Narrow Display")).toHaveCount(0);
     await page.reload();
     // Reload auto-selects the first room (loadGroups), which collapses
@@ -149,7 +149,7 @@ test("the display name can be changed from the sidebar at 320px (round 115)", as
     await expect(page.locator("header").getByText("Display Narrow Room")).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole("button", { name: "◎ New Narrow Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New Narrow Display" })).toBeVisible({ timeout: 15000 });
   } finally {
     await ctx.close();
   }
@@ -194,7 +194,7 @@ test("the display name can be changed from the sidebar on Galaxy S24 (round 480)
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New S24 Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New S24 Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New S24 Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old S24 Display")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -240,7 +240,7 @@ test("the display name can be changed from the sidebar on iPhone SE (round 481)"
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New SE Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New SE Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New SE Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old SE Display")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -286,7 +286,7 @@ test("the display name can be changed from the sidebar on Pixel 6a (round 482)",
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New 6a Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New 6a Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New 6a Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old 6a Display")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -333,7 +333,7 @@ test("the display name can be changed from the sidebar on iPhone 14 (round 483)"
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New 14 Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New 14 Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New 14 Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old 14 Display")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -380,7 +380,7 @@ test("the display name can be changed from the sidebar on Pixel 6 (round 484)", 
     expect(saveBox!.x + saveBox!.width, "save button right edge").toBeLessThanOrEqual(viewport.width);
     await input.fill("New 6 Display");
     await saveBtn.click();
-    await expect(page.getByRole("button", { name: "◎ New 6 Display" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "New 6 Display" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Old 6 Display")).toHaveCount(0);
   } finally {
     await ctx.close();

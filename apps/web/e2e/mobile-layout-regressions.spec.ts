@@ -128,7 +128,7 @@ test("suggestion tray is hidden until hover and does not shift the composer at 3
   // The composer is empty here, so the shared mic/Send slot shows the
   // mic (Send only exists with text, since the 2026-11-08 rework).
   // The mic occupies the slot, so its Y is the composer-shift signal.
-  const slotBtn = page.locator("form.composer button", { hasText: "🎙️" });
+  const slotBtn = page.locator('form.composer button[title="Record voice"]');
   const sendYBefore = await slotBtn.evaluate((el) => el.getBoundingClientRect().y);
   await page.hover("form.composer");
   await expect(chip).toBeVisible();
@@ -373,7 +373,7 @@ test("suggestion tray chips scroll into reach and fill the composer at 390px (ro
   await page.hover("form.composer");
   const tray = page.locator(".tray-panel");
   await expect(tray).toBeVisible();
-  const chips = tray.getByRole("button", { name: /✦/ });
+  const chips = tray.getByRole("button", { name: /Summarize this room|Ask for next steps|Find the open question/ });
   await expect(chips).toHaveCount(3);
   const viewport = page.viewportSize()!;
   for (const label of ["Summarize this room", "Ask for next steps", "Find the open question"]) {
@@ -402,7 +402,7 @@ test("suggestion tray chips scroll into reach and fill the composer at 320px (ro
   await page.hover("form.composer");
   const tray = page.locator(".tray-panel");
   await expect(tray).toBeVisible();
-  const chips = tray.getByRole("button", { name: /✦/ });
+  const chips = tray.getByRole("button", { name: /Summarize this room|Ask for next steps|Find the open question/ });
   await expect(chips).toHaveCount(3);
   const viewport = page.viewportSize()!;
   for (const label of ["Summarize this room", "Ask for next steps", "Find the open question"]) {

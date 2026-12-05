@@ -74,7 +74,7 @@ test("a mention lands in the inbox and Mark all read clears it (round 10 round 2
   // Clicking the (now read) item closes the panel and jumps to it.
   await page.getByText(/mentioned you/).click();
   await expect(page.locator(".floating-panel")).toHaveCount(0);
-  await expect(page.getByText("@NotifOwner hello there")).toBeVisible();
+  await expect(page.locator("article").getByText("@NotifOwner hello there")).toBeVisible();
 });
 
 test("the notifications panel fits at 390px (round 55)", async ({ browser }) => {
@@ -248,7 +248,7 @@ test("clicking a notification jumps to the message at 390px (round 152)", async 
     }, { gid: user2Token.gid, token: user2Token.token, content });
     await sendAsUser2("@NotifNarrowOwner hello there");
     for (let i = 1; i <= 25; i++) await sendAsUser2(`filler ${String(i).padStart(2, "0")} for the jump test`);
-    await expect(page.getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("article").getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
     expect(await isMessageInView(page, "@NotifNarrowOwner hello there"), "mention starts offscreen").toBe("offscreen");
     const bell = page.getByLabel("Notifications", { exact: true });
     await bell.click();
@@ -299,7 +299,7 @@ test("clicking a notification jumps to the message at 320px (round 183)", async 
     }, { gid: user2Token.gid, token: user2Token.token, content });
     await sendAsUser2("@Notif320Owner hello there");
     for (let i = 1; i <= 25; i++) await sendAsUser2(`filler ${String(i).padStart(2, "0")} for the jump test`);
-    await expect(page.getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("article").getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
     expect(await isMessageInView(page, "@Notif320Owner hello there"), "mention starts offscreen").toBe("offscreen");
     const bell = page.getByLabel("Notifications", { exact: true });
     await bell.click();
@@ -498,11 +498,12 @@ test("the notifications panel clears its bell at the 1207/1208px band edge (roun
   // to its base top 80px — and 1208px is also the drawer threshold
   // (the drawer starts open at ≥1208px). Both sides must keep the
   // panel off the bell, and the bell must close the panel.
-    // Round 289: the 1207px cap was removed — the 132px band now
-    // applies at all widths ≥851px, so the panel top is 132 on both
-    // sides of the edge (the header wraps to two rows near 1208px and
-    // the 80px top would overlap the bell). The overlap assertion
-    // below is the real safety property; the top value pins the band rule.
+  // Round 289 fix: the snap-back to 80px is gone — the 132px band
+  // now has no upper edge (see globals.css). Near 1208px the header
+  // wraps to two rows so the bell sits at y 83–117, below the 80px
+  // panel top; only a ~6px horizontal gap saved it locally, and CI's
+  // wider fonts erased it (this test failed 2/2 in CI #236 while
+  // passing 4/4 locally). Both widths now expect top 132px.
   test.setTimeout(180_000);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -583,7 +584,7 @@ test("clicking a notification jumps to the message on Pixel 6 (round 249)", asyn
     }, { gid: user2Token.gid, token: user2Token.token, content });
     await sendAsUser2("@NotifP6Owner hello there");
     for (let i = 1; i <= 25; i++) await sendAsUser2(`filler ${String(i).padStart(2, "0")} for the jump test`);
-    await expect(page.getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("article").getByText("filler 25 for the jump test")).toBeVisible({ timeout: 30000 });
     expect(await isMessageInView(page, "@NotifP6Owner hello there"), "mention starts offscreen").toBe("offscreen");
     const bell = page.getByLabel("Notifications", { exact: true });
     await bell.click();

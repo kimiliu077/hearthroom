@@ -115,7 +115,7 @@ test("sending while an attachment uploads waits instead of dropping it", async (
   await expect(composer).toHaveValue("upload race test");
   await expect(page.locator("article[data-message-id]").filter({ hasText: "upload race test" })).toHaveCount(0);
   // Once the upload lands the chip appears, Enter sends with the file.
-  await expect(page.getByText("📎 race.png", { exact: true })).toBeVisible();
+  await expect(page.getByText("race.png", { exact: true })).toBeVisible();
   await composer.press("Enter");
   const sent = page.locator("article[data-message-id]").filter({ hasText: "upload race test" }).first();
   await expect(sent).toBeVisible();
@@ -128,7 +128,7 @@ test("selecting the same file twice uploads it twice", async ({ page }) => {
   await createRoom(page, "Dup Room");
   const fileInput = page.locator('input[type="file"]').first();
   await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-  await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+  await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
   // The fix clears the input value after each pick. Without it the value
   // stays "C:\fakepath\dup.png", and the browser fires no change event
   // when the user picks the same file again in the file picker — the
@@ -137,7 +137,7 @@ test("selecting the same file twice uploads it twice", async ({ page }) => {
   await expect.poll(async () => fileInput.evaluate((el) => (el as HTMLInputElement).value)).toBe("");
   await sendMessage(page, "first dup");
   await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-  await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+  await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
 });
 
 test("the drawer stays closed on fresh load at 1024px so Send stays clickable", async ({ page }) => {
@@ -200,6 +200,10 @@ test("Chinese mode shows localized message timestamps and reaction labels", asyn
   // 24-hour clock, so the localized time has no AM/PM marker at all.
   const time = page.locator("article[data-message-id] time").first();
   await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  // Round 1054: reactions moved into the ⋯ menu — open it
+  // first (the ⋯ is the only .msg-action button left in the
+  // header; class locator works in zh mode too).
+  await page.locator("article[data-message-id] .msg-head .msg-action").first().click();
   await expect(page.locator('button[aria-label="回应 👍"]')).toHaveCount(1);
   await expect(page.locator('button[aria-label="React 👍"]')).toHaveCount(0);
 });
@@ -264,9 +268,10 @@ test("deleting a replied-to message does not leak the original into the reply", 
   await sendMessage(page, "original line one");
   const original = page.getByText("original line one", { exact: true });
   const originalArticle = original.locator("xpath=ancestor::article");
-  // Reply lives in the message action row (visible on hover), not in the
-  // ⋯ menu: opening the menu first leaves it covered by the dropdown.
+  // Round 1054: Reply lives in the ⋯ menu now (the header row is
+  // gone); open the menu, then tap Reply.
   await originalArticle.hover();
+  await originalArticle.getByRole("button", { name: "More actions" }).click();
   await originalArticle.getByRole("button", { name: "Reply" }).click();
   await expect(page.getByText(/Replying to/)).toBeVisible();
   await sendMessage(page, "my reply text");
@@ -461,7 +466,7 @@ test("sending while an attachment uploads waits instead of dropping it on iPhone
     await expect(composer).toHaveValue("upload race test");
     await expect(page.locator("article[data-message-id]").filter({ hasText: "upload race test" })).toHaveCount(0);
     // Once the upload lands the chip appears, Enter sends with the file.
-    await expect(page.getByText("📎 race.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("race.png", { exact: true })).toBeVisible();
     await composer.press("Enter");
     const sent = page.locator("article[data-message-id]").filter({ hasText: "upload race test" }).first();
     await expect(sent).toBeVisible();
@@ -496,7 +501,7 @@ test("selecting the same file twice uploads it twice on iPhone 15 (round 718)", 
     await createRoom(page, "Dup Room");
     const fileInput = page.locator('input[type="file"]').first();
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
     // The fix clears the input value after each pick. Without it the value
     // stays "C:\\fakepath\\dup.png", and the browser fires no change event
     // when the user picks the same file again in the file picker — the
@@ -505,7 +510,7 @@ test("selecting the same file twice uploads it twice on iPhone 15 (round 718)", 
     await expect.poll(async () => fileInput.evaluate((el) => (el as HTMLInputElement).value)).toBe("");
     await sendMessage(page, "first dup");
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -637,6 +642,10 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
     await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    // Round 1054: reactions moved into the ⋯ menu — open it
+    // first (the ⋯ is the only .msg-action button left in the
+    // header; class locator works in zh mode too).
+    await page.locator("article[data-message-id] .msg-head .msg-action").first().click();
     await expect(page.locator('button[aria-label="回应 👍"]')).toHaveCount(1);
     await expect(page.locator('button[aria-label="React 👍"]')).toHaveCount(0);
   } finally {
@@ -757,6 +766,7 @@ test("deleting a replied-to message does not leak the original into the reply on
     await sendMessage(page, "original line one");
     const original = page.getByText("original line one", { exact: true });
     const originalArticle = original.locator("xpath=ancestor::article");
+    await originalArticle.getByRole("button", { name: "More actions" }).click();
     await originalArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await sendMessage(page, "my reply text");
@@ -1018,7 +1028,7 @@ test("sending while an attachment uploads waits instead of dropping it on Galaxy
     await expect(composer).toHaveValue("upload race test");
     await expect(page.locator("article[data-message-id]").filter({ hasText: "upload race test" })).toHaveCount(0);
     // Once the upload lands the chip appears, Enter sends with the file.
-    await expect(page.getByText("📎 race.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("race.png", { exact: true })).toBeVisible();
     await composer.press("Enter");
     const sent = page.locator("article[data-message-id]").filter({ hasText: "upload race test" }).first();
     await expect(sent).toBeVisible();
@@ -1055,7 +1065,7 @@ test("selecting the same file twice uploads it twice on Galaxy S24 (round 730)",
     await createRoom(page, "Dup Room");
     const fileInput = page.locator('input[type="file"]').first();
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
     // The fix clears the input value after each pick. Without it the value
     // stays "C:\\fakepath\\dup.png", and the browser fires no change event
     // when the user picks the same file again in the file picker — the
@@ -1064,7 +1074,7 @@ test("selecting the same file twice uploads it twice on Galaxy S24 (round 730)",
     await expect.poll(async () => fileInput.evaluate((el) => (el as HTMLInputElement).value)).toBe("");
     await sendMessage(page, "first dup");
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -1199,6 +1209,10 @@ test("Chinese mode shows localized message timestamps and reaction labels on Gal
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
     await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    // Round 1054: reactions moved into the ⋯ menu — open it
+    // first (the ⋯ is the only .msg-action button left in the
+    // header; class locator works in zh mode too).
+    await page.locator("article[data-message-id] .msg-head .msg-action").first().click();
     await expect(page.locator('button[aria-label="回应 👍"]')).toHaveCount(1);
     await expect(page.locator('button[aria-label="React 👍"]')).toHaveCount(0);
   } finally {
@@ -1273,6 +1287,7 @@ test("deleting a replied-to message does not leak the original into the reply on
     await sendMessage(page, "original line one");
     const original = page.getByText("original line one", { exact: true });
     const originalArticle = original.locator("xpath=ancestor::article");
+    await originalArticle.getByRole("button", { name: "More actions" }).click();
     await originalArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await sendMessage(page, "my reply text");
@@ -1476,7 +1491,7 @@ test("sending while an attachment uploads waits instead of dropping it on iPhone
     await expect(composer).toHaveValue("upload race test");
     await expect(page.locator("article[data-message-id]").filter({ hasText: "upload race test" })).toHaveCount(0);
     // Once the upload lands the chip appears, Enter sends with the file.
-    await expect(page.getByText("📎 race.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("race.png", { exact: true })).toBeVisible();
     await composer.press("Enter");
     const sent = page.locator("article[data-message-id]").filter({ hasText: "upload race test" }).first();
     await expect(sent).toBeVisible();
@@ -1513,7 +1528,7 @@ test("selecting the same file twice uploads it twice on iPhone SE (round 740)", 
     await createRoom(page, "Dup Room");
     const fileInput = page.locator('input[type="file"]').first();
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
     // The fix clears the input value after each pick. Without it the value
     // stays "C:\\fakepath\\dup.png", and the browser fires no change event
     // when the user picks the same file again in the file picker — the
@@ -1522,7 +1537,7 @@ test("selecting the same file twice uploads it twice on iPhone SE (round 740)", 
     await expect.poll(async () => fileInput.evaluate((el) => (el as HTMLInputElement).value)).toBe("");
     await sendMessage(page, "first dup");
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -1659,6 +1674,10 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
     await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    // Round 1054: reactions moved into the ⋯ menu — open it
+    // first (the ⋯ is the only .msg-action button left in the
+    // header; class locator works in zh mode too).
+    await page.locator("article[data-message-id] .msg-head .msg-action").first().click();
     await expect(page.locator('button[aria-label="回应 👍"]')).toHaveCount(1);
     await expect(page.locator('button[aria-label="React 👍"]')).toHaveCount(0);
   } finally {
@@ -1841,6 +1860,7 @@ test("deleting a replied-to message does not leak the original into the reply on
     await sendMessage(page, "original line one");
     const original = page.getByText("original line one", { exact: true });
     const originalArticle = original.locator("xpath=ancestor::article");
+    await originalArticle.getByRole("button", { name: "More actions" }).click();
     await originalArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await sendMessage(page, "my reply text");
@@ -2048,7 +2068,7 @@ test("sending while an attachment uploads waits instead of dropping it on Pixel 
     await expect(composer).toHaveValue("upload race test");
     await expect(page.locator("article[data-message-id]").filter({ hasText: "upload race test" })).toHaveCount(0);
     // Once the upload lands the chip appears, Enter sends with the file.
-    await expect(page.getByText("📎 race.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("race.png", { exact: true })).toBeVisible();
     await composer.press("Enter");
     const sent = page.locator("article[data-message-id]").filter({ hasText: "upload race test" }).first();
     await expect(sent).toBeVisible();
@@ -2086,7 +2106,7 @@ test("selecting the same file twice uploads it twice on Pixel 6a (round 752)", a
     await createRoom(page, "Dup Room");
     const fileInput = page.locator('input[type="file"]').first();
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
     // The fix clears the input value after each pick. Without it the value
     // stays "C:\\fakepath\\dup.png", and the browser fires no change event
     // when the user picks the same file again in the file picker — the
@@ -2095,7 +2115,7 @@ test("selecting the same file twice uploads it twice on Pixel 6a (round 752)", a
     await expect.poll(async () => fileInput.evaluate((el) => (el as HTMLInputElement).value)).toBe("");
     await sendMessage(page, "first dup");
     await fileInput.setInputFiles({ name: "dup.png", buffer: tinyPng, mimeType: "image/png" });
-    await expect(page.getByText("📎 dup.png", { exact: true })).toBeVisible();
+    await expect(page.getByText("dup.png", { exact: true })).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -2233,6 +2253,10 @@ test("Chinese mode shows localized message timestamps and reaction labels on Pix
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
     await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    // Round 1054: reactions moved into the ⋯ menu — open it
+    // first (the ⋯ is the only .msg-action button left in the
+    // header; class locator works in zh mode too).
+    await page.locator("article[data-message-id] .msg-head .msg-action").first().click();
     await expect(page.locator('button[aria-label="回应 👍"]')).toHaveCount(1);
     await expect(page.locator('button[aria-label="React 👍"]')).toHaveCount(0);
   } finally {
@@ -2417,6 +2441,7 @@ test("deleting a replied-to message does not leak the original into the reply on
     await sendMessage(page, "original line one");
     const original = page.getByText("original line one", { exact: true });
     const originalArticle = original.locator("xpath=ancestor::article");
+    await originalArticle.getByRole("button", { name: "More actions" }).click();
     await originalArticle.getByRole("button", { name: "Reply" }).click();
     await expect(page.getByText(/Replying to/)).toBeVisible();
     await sendMessage(page, "my reply text");

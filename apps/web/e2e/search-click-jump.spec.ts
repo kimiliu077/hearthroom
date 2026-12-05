@@ -87,7 +87,9 @@ test("clicking a button inside a search result does not jump (round 10 round 10)
   const result = page.locator("article[data-message-id]").filter({ hasText: "JUMPKEYWORD beta" });
   await expect(result).toBeVisible({ timeout: 15000 });
   await expect(page.locator("article[data-message-id]")).toHaveCount(1);
-  // Reply is a button inside the result: it must not trigger the jump.
+  // Reply lives in the result's ⋯ menu: opening it and tapping Reply
+  // must not trigger the jump.
+  await result.getByRole("button", { name: "More actions" }).click();
   await result.getByRole("button", { name: "Reply" }).click();
   await expect(searchBox).toHaveValue("JUMPKEYWORD");
   await expect(page.locator("article[data-message-id]")).toHaveCount(1);

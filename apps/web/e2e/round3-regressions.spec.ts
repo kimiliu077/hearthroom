@@ -86,6 +86,7 @@ test("a reply shows the original once, with a clamped quote", async ({ page }) =
   await sendMessage(page, original);
   const source = page.locator("article[data-message-id]").filter({ hasText: original }).first();
   await source.hover();
+  await source.getByRole("button", { name: "More actions" }).click();
   await source.getByRole("button", { name: "Reply" }).click();
   await sendMessage(page, "my reply here");
   const reply = page.locator("article[data-message-id]").filter({ hasText: "my reply here" }).first();
@@ -111,6 +112,7 @@ test("a reply to a multi-paragraph message shows the original once", async ({ pa
   await sendMessage(page, original);
   const source = page.locator("article[data-message-id]").filter({ hasText: "PARA-A-" }).first();
   await source.hover();
+  await source.getByRole("button", { name: "More actions" }).click();
   await source.getByRole("button", { name: "Reply" }).click();
   await sendMessage(page, "my multi-para reply");
   const reply = page.locator("article[data-message-id]").filter({ hasText: "my multi-para reply" }).first();
@@ -208,6 +210,7 @@ test("Escape cancels reply mode", async ({ page }) => {
   await sendMessage(page, "escape source");
   const source = page.locator("article[data-message-id]").filter({ hasText: "escape source" }).first();
   await source.hover();
+  await source.getByRole("button", { name: "More actions" }).click();
   await source.getByRole("button", { name: "Reply" }).click();
   await expect(page.getByText(/Replying to/)).toBeVisible();
   await page.getByPlaceholder(/Share a thought/).click();

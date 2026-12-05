@@ -683,7 +683,29 @@ def groups(u:User=Depends(current_user),db:Session=Depends(get_db)):
         if not group: continue
         read=db.query(GroupReadState).filter_by(group_id=group.id,user_id=u.id).first()
         unread=db.query(Message).filter(Message.group_id==group.id,Message.sender_id!=u.id).filter(Message.created_at > read.last_read_at if read else True).count()
-        item=out(group); item["unread_count"]=unread; result.append(item)
+        # Room-list preview (round 1053, UX batch item 3): the latest
+        # message of the room — snippet + sender name + time — so the
+        # list can render one preview line per room. One indexed query
+        # per room (group_id is indexed), same N+1 shape as the unread
+        # count above and as the DM threads' last_message; no full
+        # message_out (that would pull reactions / reply / forward
+        # chains per room). Rooms with no messages get None and the
+        # frontend renders no preview row.
+        last=db.query(Message).filter_by(group_id=group.id).order_by(Message.created_at.desc()).first()
+        last_message=None
+        if last:
+            if last.sender_type=="agent":
+                agent=db.get(Agent,last.sender_id)
+                sender_name=agent.name if agent else None
+            else:
+                sender=db.get(User,last.sender_id)
+                sender_name=sender.display_name if sender else None
+            snippet=(last.content or "").strip()
+            if not snippet and last.attachment_id:
+                a=db.get(Attachment,last.attachment_id)
+                snippet=f"📎 {a.original_name}" if a else "📎 attachment"
+            last_message={"id":last.id,"content":snippet[:240],"sender_type":last.sender_type,"sender_name":sender_name,"created_at":_utc(last.created_at)}
+        item=out(group); item["unread_count"]=unread; item["last_message"]=last_message; result.append(item)
     return result
 @app.post("/groups",status_code=201)
 def create_group(x:GroupIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
