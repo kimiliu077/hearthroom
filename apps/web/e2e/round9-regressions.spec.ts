@@ -21104,6 +21104,24 @@ test("an AI helper's Thinking run card syncs live to the member without reload a
   const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const member = await memberCtx.newPage();
   const owner = await ownerCtx.newPage();
+  // Round 999 root cause (1056): the member's .agent-run-card renders
+  // ONLY from the fire-and-forget agent.started WS event — the 2s poll
+  // never fetches in-progress runs, so a member whose socket is not yet
+  // connected when the event fires misses it forever and the 60s expect
+  // can never pass. Locally the member socket authenticates only ~2s
+  // before the owner sends, so any handshake delay/loss in CI loses the
+  // race (CI #342 failed here twice at the same line; #341 passed).
+  // Gate the send on the member socket being authenticated.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
   const registerMobile = async (pg: Page, name: string, email: string) => {
     await pg.goto("/");
     await pg.getByRole("button", { name: "Need an account? Register" }).click();
@@ -21148,7 +21166,14 @@ test("an AI helper's Thinking run card syncs live to the member without reload a
     // view without reload for the whole generation.
     await expect(member.getByRole("button", { name: "Gen999" })).toBeVisible({ timeout: 30000 });
     console.log("round 999: member sees Gen999 chip live, no reload");
-    // Owner @-mentions the helper: the generation starts.
+    // Owner @-mentions the helper: the generation starts. Wait for the
+    // member's WS to be authenticated first (see the gate above):
+    // agent.started is fire-and-forget, so sending before the member
+    // socket is up would lose the member's run card for good.
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
     await owner.getByPlaceholder(/Share a thought/).fill("@Gen999 tell me something");
     await owner.getByRole("button", { name: "Send", exact: true }).click();
     const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "tell me something" }).first();
@@ -23174,6 +23199,21 @@ test("stopping a Thinking run removes its card live on the member without reload
   const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const member = await memberCtx.newPage();
   const owner = await ownerCtx.newPage();
+  // Same WS race as round 999 (1056): the member's .agent-run-card
+  // renders only from the fire-and-forget agent.started WS event, and
+  // locally the member socket authenticates only ~2s before the owner
+  // sends. Gate the send on the member socket being authenticated, so
+  // a slow handshake in CI cannot lose the card before it is sent.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
   const registerMobile = async (pg: Page, name: string, email: string) => {
     await pg.goto("/");
     await pg.getByRole("button", { name: "Need an account? Register" }).click();
@@ -23218,7 +23258,13 @@ test("stopping a Thinking run removes its card live on the member without reload
     // view without reload for the whole generation.
     await expect(member.getByRole("button", { name: "Stop1016" })).toBeVisible({ timeout: 30000 });
     console.log("round 1016: member sees Stop1016 chip live, no reload");
-    // Owner @-mentions the helper: the generation starts.
+    // Owner @-mentions the helper: the generation starts. Wait for the
+    // member's WS to be authenticated first (same gate as round 999):
+    // agent.started is fire-and-forget.
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
     await owner.getByPlaceholder(/Share a thought/).fill("@Stop1016 tell me something");
     await owner.getByRole("button", { name: "Send", exact: true }).click();
     const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "tell me something" }).first();
