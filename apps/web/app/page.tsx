@@ -955,6 +955,21 @@ export default function Home() {
       }
       setMessages(m);
       setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
+      // Rebuild a Thinking card the client never saw: the server only
+      // broadcasts agent.started once, so a member who reconnected or
+      // joined mid-run has no run entry at all — and the 2s poll is
+      // the only channel left (round 999 root cause, 1056; product
+      // fix, 1057). Only add what is missing: an existing entry
+      // (Generating / Failed / Quiet) is never overwritten, and a run
+      // the user stopped while its message was still sending is never
+      // resurrected (same guard as the agent.started handler). The
+      // rebuilt card attaches under the latest human message, like a
+      // fresh agent.started, and the prune above still clears it once
+      // the agent's reply lands.
+      const activeRuns = Array.isArray((c as Obj).active_runs) ? (c as Obj).active_runs : [];
+      const humans = (m as Obj[]).filter((message: Obj) => message.sender_type === "human");
+      const anchorId = humans.length ? humans[humans.length - 1].id : undefined;
+      const rebuildAt = Date.now();
       setRuns((current) => {
         const next = { ...current };
         for (const [agentId, run] of Object.entries(current)) {
@@ -968,6 +983,11 @@ export default function Home() {
             )
           )
             delete next[agentId];
+        }
+        for (const active of activeRuns) {
+          const agentId = (active as Obj)?.agent_id;
+          if (!agentId || next[agentId] || stoppedWhileSendingRef.current[agentId]) continue;
+          next[agentId] = { status: "Generating", content: "", startedAt: rebuildAt, messageId: anchorId };
         }
         return next;
       });

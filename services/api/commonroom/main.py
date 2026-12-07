@@ -853,7 +853,18 @@ def context(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):
         agent_payload.append(item)
     pref=db.query(NotificationPreference).filter_by(group_id=gid,user_id=u.id).first()
     if not pref: pref=NotificationPreference(group_id=gid,user_id=u.id); db.add(pref); db.commit()
-    return {"owner_id":group.created_by,"my_role":membership.role,"retention_days":group.retention_days,"members_can_add_agents":bool(group.members_can_add_agents),"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref)}
+    # In-progress generations live only in the server-side `running`
+    # tasks (keyed "{gid}:{aid}"): a member who missed the
+    # fire-and-forget agent.started broadcast — reconnect, or joining
+    # mid-run — never sees a Thinking card, because the 2s poll
+    # fetches no run state (round 999 root cause, 1056). Expose the
+    # live runs here so the poll can rebuild the card (1057).
+    # Membership is already required above. running.copy() snapshots
+    # the dict: this is a sync endpoint in a threadpool while the
+    # event loop mutates `running`.
+    room_agent_ids={a.id for a in agents}
+    active_runs=[{"agent_id": key.rsplit(":",1)[-1]} for key in running.copy() if key.startswith(f"{gid}:") and key.rsplit(":",1)[-1] in room_agent_ids]
+    return {"owner_id":group.created_by,"my_role":membership.role,"retention_days":group.retention_days,"members_can_add_agents":bool(group.members_can_add_agents),"members":[{"id":x.id,"display_name":x.display_name,"role":next((m.role for m in db.query(Membership).filter_by(group_id=gid,user_id=x.id,active=True).all()),"member")} for x in members],"agents":agent_payload,"memories":[out(x) for x in GroupState(db).visible_to_human(u.id,gid)],"decisions":decisions,"actions":[out(x) for x in db.query(ActionItem).filter_by(group_id=gid).all()],"polls":[poll_out(db,poll,u.id) for poll in db.query(Poll).filter_by(group_id=gid).order_by(Poll.created_at.desc()).all()],"events":[out(x) for x in db.query(FamilyEvent).filter_by(group_id=gid).order_by(FamilyEvent.starts_at).all()],"notifications":out(pref),"active_runs":active_runs}
 
 @app.post("/groups/{gid}/read")
 def mark_group_read(gid,u:User=Depends(current_user),db:Session=Depends(get_db)):

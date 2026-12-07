@@ -28114,3 +28114,163 @@ test("flat line SVG icons replace the emoji glyphs across the composer, top bar,
     await ctx.close();
   }
 });
+
+test("a member who reloads mid-run and a member who joins mid-run both see the Thinking run card at 390px (round 1057)", async ({ browser }: { browser: Browser }) => {
+  // Round 1057: FUNCTIONAL-FLOW PROBE #136 — the product fix for the
+  // round 999 root cause. Round 999 proved the member's Thinking card
+  // renders ONLY from the fire-and-forget agent.started WS broadcast:
+  // a member whose socket is not yet connected when the event fires
+  // misses it forever, because the 2s poll never fetched in-progress
+  // runs. The fix exposes the live runs in GET /groups/{gid}/context
+  // as active_runs, and refresh rebuilds a missing run card from
+  // them. Two legs, both of which can only pass via the poll rebuild:
+  // member A reloads mid-run, wiping all WS-only run state, and
+  // member B joins mid-run, whose socket connects after agent.started
+  // already fired. A stub Ollama answers 60s late so both legs fit
+  // inside the run. Owner adds Gen1057, member A joins and stays,
+  // member B registers but does not join yet, owner @-mentions Gen1057,
+  // A reloads and must see Thinking again, B joins and must see
+  // Thinking, the stub answer SLOW1057_OK lands live on both sides,
+  // and reloads after the run ends show no run card at all.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberAEmail = `r1057-reload-member-${unique}@example.com`;
+  const memberBEmail = `r1057-late-member-${unique}@example.com`;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+        res.end('{"message":{"content":"SLOW1057_OK"},"done":false}\n{"done":true}\n');
+      }, 60_000);
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const memberACtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberBCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberA = await memberACtx.newPage();
+  const memberB = await memberBCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Gate the send on member A's socket being authenticated (1056
+  // pattern): the reload leg must start from a known-good live card,
+  // so a failure after reload can only mean the poll rebuild missed.
+  let memberAWsReady!: () => void;
+  const memberAWsAuthenticated = new Promise<void>((resolve) => { memberAWsReady = resolve; });
+  memberA.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberAWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const inviteMember = async (email: string) => {
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(email);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    return inviteUrl!;
+  };
+  try {
+    await registerMobile(owner, "Gen Live 1057 Owner", `r1057-gen-live-owner-${unique}@example.com`);
+    await registerMobile(memberA, "Gen Live 1057 Member A", memberAEmail);
+    await registerMobile(memberB, "Gen Live 1057 Member B", memberBEmail);
+    await createRoom(owner, "Gen Live 1057 Room");
+    const inviteUrlA = await inviteMember(memberAEmail);
+    const inviteUrlB = await inviteMember(memberBEmail);
+    await memberA.goto(inviteUrlA);
+    await expect(memberA.locator("header").getByText("Gen Live 1057 Room")).toBeVisible();
+    console.log("round 1057: member A joined");
+    // Owner adds Gen1057 (ollama, stub answers 60s late).
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Gen1057");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("gen1057");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Gen1057" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1057: owner added Gen1057 (ollama, stub 60s late)");
+    await expect(memberA.getByRole("button", { name: "Gen1057" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1057: member A sees Gen1057 chip live, no reload");
+    await Promise.race([
+      memberAWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member A WS never authenticated before send")), 30000)),
+    ]);
+    await owner.getByPlaceholder(/Share a thought/).fill("@Gen1057 tell me something");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "tell me something" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    const ownerCard = owner.locator(".agent-run-card").first();
+    await expect(ownerCard).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard).toContainText(/Thinking\d+s/);
+    console.log("round 1057: owner sees Thinking run card");
+    // LIVE leg (control): member A sees the card live before reload.
+    const memberACardLive = memberA.locator(".agent-run-card").first();
+    await expect(memberACardLive).toBeVisible({ timeout: 60000 });
+    await expect(memberACardLive).toContainText(/Thinking\d+s/);
+    console.log("round 1057: member A sees Thinking run card live, no reload");
+    // RECONNECT leg: reload wipes all WS-only run state. The card must
+    // come back from the 2s poll rebuilding it from active_runs —
+    // agent.started already fired long before the reload, so no WS
+    // event can deliver it.
+    await memberA.reload();
+    await expect(memberA.locator("header").getByText("Gen Live 1057 Room")).toBeVisible({ timeout: 30000 });
+    const memberACardRebuilt = memberA.locator(".agent-run-card").first();
+    await expect(memberACardRebuilt).toBeVisible({ timeout: 60000 });
+    await expect(memberACardRebuilt).toContainText(/Thinking\d+s/);
+    console.log("round 1057: member A sees Thinking run card rebuilt after reload");
+    // LATE-JOIN leg: member B's socket connects after agent.started
+    // fired, so the only way B sees the card is the poll rebuild.
+    await memberB.goto(inviteUrlB);
+    await expect(memberB.locator("header").getByText("Gen Live 1057 Room")).toBeVisible({ timeout: 30000 });
+    const memberBCard = memberB.locator(".agent-run-card").first();
+    await expect(memberBCard).toBeVisible({ timeout: 60000 });
+    await expect(memberBCard).toContainText(/Thinking\d+s/);
+    console.log("round 1057: late-joining member B sees Thinking run card");
+    // The stub answer arrives live on both sides.
+    const memberAAgentArticle = memberA.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW1057_OK" }).first();
+    await expect(memberAAgentArticle).toBeVisible({ timeout: 90000 });
+    const memberBAgentArticle = memberB.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW1057_OK" }).first();
+    await expect(memberBAgentArticle).toBeVisible({ timeout: 90000 });
+    console.log("round 1057: both members see SLOW1057_OK answer live");
+    // After the run ends, reloads must NOT resurrect a card: a
+    // finished run is absent from active_runs, so the poll rebuilds
+    // nothing (same invariant as the round 1000 tail).
+    await memberA.reload();
+    await expect(memberA.locator("header").getByText("Gen Live 1057 Room")).toBeVisible({ timeout: 30000 });
+    await expect(memberA.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW1057_OK" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(memberA.locator(".agent-run-card")).toHaveCount(0);
+    await memberB.reload();
+    await expect(memberB.locator("header").getByText("Gen Live 1057 Room")).toBeVisible({ timeout: 30000 });
+    await expect(memberB.locator('article[data-sender-type="agent"]').filter({ hasText: "SLOW1057_OK" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(memberB.locator(".agent-run-card")).toHaveCount(0);
+    console.log("round 1057: reloads after the run ends show no run card");
+    const scrollWidthA = await memberA.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1057: member A scrollWidth=${scrollWidthA}`);
+    expect(scrollWidthA, "member A page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthB = await memberB.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1057: member B scrollWidth=${scrollWidthB}`);
+    expect(scrollWidthB, "member B page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberACtx.close();
+    await memberBCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
