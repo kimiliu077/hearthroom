@@ -28274,3 +28274,476 @@ test("a member who reloads mid-run and a member who joins mid-run both see the T
     await new Promise<void>((resolve) => stub.close(() => resolve()));
   }
 });
+
+test("a proactive helper that finds nothing to say shows a Quiet run card that clears by itself at 390px (round 1058)", async ({ browser }: { browser: Browser }) => {
+  // Round 1058: FUNCTIONAL-FLOW PROBE #137 — the run-card "Quiet"
+  // state. When a proactive run's model answers exactly NO_REPLY, the
+  // server emits agent.noop and the client renders a Quiet card
+  // ("Staying quiet this time") that deletes itself after 8s. No test
+  // has ever driven this path: the only "Quiet" hits in the suite are
+  // the notification quiet-hours settings. The stub answers NO_REPLY
+  // 5s late so the Generating card is observable first, then the card
+  // must flip to Quiet on both the owner and the member side, post no
+  // agent message, and vanish on its own within ~8s on both sides.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1058-quiet-member-${unique}@example.com`;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+        res.end('{"message":{"content":"NO_REPLY"},"done":false}\n{"done":true}\n');
+      }, 5_000);
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Gate the send on the member's socket being authenticated (1056
+  // pattern): the noop is a live WS broadcast, so the member must be
+  // connected before the owner sends.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Quiet 1058 Owner", `r1058-quiet-owner-${unique}@example.com`);
+    await registerMobile(member, "Quiet 1058 Member", memberEmail);
+    await createRoom(owner, "Quiet 1058 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Quiet 1058 Room")).toBeVisible();
+    console.log("round 1058: member joined");
+    // Owner adds Quiet1058 (ollama, stub answers NO_REPLY 5s late).
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Quiet1058");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("quiet1058");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Quiet1058" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1058: owner added Quiet1058 (ollama, stub NO_REPLY 5s late)");
+    await expect(member.getByRole("button", { name: "Quiet1058" })).toBeVisible({ timeout: 30000 });
+    // Turn on occasional proactive replies: the checkbox lives on the
+    // agent card in the People panel, which at 390px sits behind the
+    // Room info drawer.
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = owner.locator(".context");
+    await expect(drawer.getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
+    const proactive = drawer.getByRole("checkbox", { name: /Occasional proactive replies/ });
+    await proactive.check();
+    await expect(proactive).toBeChecked();
+    await expect(drawer.getByText("Active", { exact: true })).toBeVisible();
+    console.log("round 1058: proactive replies enabled");
+    // Close the drawer before sending: at 390px it overlays the
+    // composer. Collapse via the drawer's own button (979 lesson).
+    await drawer.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(owner.locator(".context")).toHaveCount(0, { timeout: 15000 });
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
+    // A plain statement: no @mention, no question. The server picks
+    // the proactive helper, the stub answers NO_REPLY, and the run
+    // ends as a noop instead of a reply.
+    await owner.getByPlaceholder(/Share a thought/).fill("just noting it is a quiet afternoon here");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "quiet afternoon" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    // GENERATING leg: the Thinking card is up while the stub waits.
+    const ownerCard = owner.locator(".agent-run-card").first();
+    await expect(ownerCard).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard).toContainText(/Thinking\d+s/);
+    console.log("round 1058: owner sees Thinking run card");
+    // QUIET leg (owner): the card flips to Quiet once the noop lands.
+    const ownerQuiet = owner.locator(".agent-run-card.agent-run-quiet").first();
+    await expect(ownerQuiet).toBeVisible({ timeout: 15000 });
+    await expect(ownerQuiet).toContainText("Staying quiet this time");
+    await expect(ownerQuiet).toContainText("Considered joining in. Mention @Quiet1058 when you want a definite reply.");
+    await expect(owner.locator('article[data-sender-type="agent"]')).toHaveCount(0);
+    console.log("round 1058: owner sees Quiet run card, no agent message posted");
+    // QUIET leg (member): the noop is broadcast to the room, so the
+    // member sees the same Quiet card live.
+    const memberQuiet = member.locator(".agent-run-card.agent-run-quiet").first();
+    await expect(memberQuiet).toBeVisible({ timeout: 15000 });
+    await expect(memberQuiet).toContainText("Staying quiet this time");
+    await expect(member.locator('article[data-sender-type="agent"]')).toHaveCount(0);
+    console.log("round 1058: member sees Quiet run card live");
+    // SELF-CLEAR leg: the Quiet card deletes itself after 8s on both
+    // sides, with no reload and no further action.
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0, { timeout: 20000 });
+    await expect(member.locator(".agent-run-card")).toHaveCount(0, { timeout: 20000 });
+    console.log("round 1058: Quiet run card cleared by itself on both sides");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1058: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthMember = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1058: member scrollWidth=${scrollWidthMember}`);
+    expect(scrollWidthMember, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("translating a message with an Ollama helper shows the translation under the message at 390px (round 1059)", async ({ browser }: { browser: Browser }) => {
+  // Round 1059: FUNCTIONAL-FLOW PROBE #138 — message Translate.
+  // The ⋯ menu offers Translate only when the room has a non-mock
+  // helper (page.tsx:2307 canTranslate); clicking it POSTs
+  // /groups/{gid}/translate (main.py:1082, mock → 503, otherwise the
+  // helper's provider translates) and renders the result in a box
+  // under the message (page.tsx:2991). Only the absence case was ever
+  // probed (message-actions-menu.spec.ts: Translate count 0 with
+  // mock-only helpers); the happy path — the button appears once an
+  // Ollama helper joins, and the stub's Chinese text lands under the
+  // message on both sides — was never driven. The stub answers every
+  // /api/chat call with the same fixed Chinese string, so no other
+  // model call can fire in this flow (no proactive, no @mention).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1059-translate-member-${unique}@example.com`;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      res.end('{"message":{"content":"你好世界，这是翻译探针"},"done":false}\n{"done":true}\n');
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Translate 1059 Owner", `r1059-translate-owner-${unique}@example.com`);
+    await registerMobile(member, "Translate 1059 Member", memberEmail);
+    await createRoom(owner, "Translate 1059 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Translate 1059 Room")).toBeVisible();
+    console.log("round 1059: member joined");
+    await sendMessage(member, "Hello world, this is a translate probe");
+    console.log("round 1059: member sent the English message");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "Hello world, this is a translate probe" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    // Leg A (control): no non-mock helper in the room yet, so the ⋯
+    // menu offers no Translate item. Close the menu via the click-away
+    // overlay (939 lesson: click outside at (20,120)).
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("menu")).toBeVisible();
+    await expect(article.getByRole("button", { name: "Translate" })).toHaveCount(0);
+    await owner.mouse.click(20, 120);
+    await expect(article.getByRole("menu")).toHaveCount(0);
+    console.log("round 1059: no Translate item before any non-mock helper");
+    // Owner adds Trans1059 (ollama, stub answers the fixed Chinese
+    // string): 1058 pattern for the Add helper form.
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1059");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("trans1059");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Trans1059" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1059: owner added Trans1059 (ollama, stub fixed Chinese reply)");
+    await expect(member.getByRole("button", { name: "Trans1059" })).toBeVisible({ timeout: 30000 });
+    // Leg B (owner): the menu now offers Translate; clicking it
+    // renders the stub's Chinese text under the message, with the
+    // original English text still there.
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("menu")).toBeVisible();
+    await article.getByRole("button", { name: "Translate" }).click();
+    await expect(article.getByText("你好世界，这是翻译探针")).toBeVisible({ timeout: 30000 });
+    await expect(article).toContainText("Hello world, this is a translate probe");
+    console.log("round 1059: owner sees the translation under the message");
+    // Leg C (member): translation state is per client, so the member
+    // translates the same message on their own side and sees the same
+    // Chinese text.
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "Hello world, this is a translate probe" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await memberArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(memberArticle.getByRole("menu")).toBeVisible();
+    await memberArticle.getByRole("button", { name: "Translate" }).click();
+    await expect(memberArticle.getByText("你好世界，这是翻译探针")).toBeVisible({ timeout: 30000 });
+    console.log("round 1059: member sees the same translation on their side");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1059: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthMember = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1059: member scrollWidth=${scrollWidthMember}`);
+    expect(scrollWidthMember, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("translating shows Translating… while slow, then surfaces the provider error and recovers on retry at 390px (round 1060)", async ({ browser }: { browser: Browser }) => {
+  // Round 1060: FUNCTIONAL-FLOW PROBE #185 — the Translate in-flight
+  // and failure legs at 390px. Rounds 1002 and 1059 probed only the
+  // happy path (stub answers at once, translation lands). Two legs
+  // were never driven. First, the in-flight state: the Translate
+  // menu item flips its label to "Translating…" while the call runs
+  // (page.tsx:2941), but clicking Translate closes the menu at once,
+  // so the label is only observable by reopening the ⋯ menu mid-flight.
+  // Second, the failure leg: a provider 500 becomes a 502 from
+  // POST /groups/{gid}/translate (main.py:1082, ProviderError), the
+  // catch calls onTranslateError(fail), and the page shows a
+  // div.app-error[role='alert'] banner with no translation rendered;
+  // a retry after the stub recovers then succeeds. The stub counts
+  // POST /api/chat calls: #1 slow (5s) success, #2 immediate 500,
+  // #3+ immediate success. No other model call can fire in this flow
+  // (no proactive, no @mention).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1060-translate-member-${unique}@example.com`;
+  let calls = 0;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      calls += 1;
+      if (calls === 1) {
+        setTimeout(() => {
+          res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+          res.end('{"message":{"content":"TRANSLATE1060 你好世界"},"done":false}\n{"done":true}\n');
+        }, 5000);
+        return;
+      }
+      if (calls === 2) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ detail: "stub provider down" }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      res.end('{"message":{"content":"TRANSLATE1060-RETRY 你好世界"},"done":false}\n{"done":true}\n');
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Translate 1060 Owner", `r1060-translate-owner-${unique}@example.com`);
+    await registerMobile(member, "Translate 1060 Member", memberEmail);
+    await createRoom(owner, "Translate 1060 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Translate 1060 Room")).toBeVisible();
+    console.log("round 1060: member joined");
+    // Owner adds Trans1060 (ollama, counting stub): 1059 pattern.
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1060");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("trans1060");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Trans1060" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1060: owner added Trans1060 (ollama, counting stub)");
+    // Leg A (in-flight): owner translates MSG1; the stub takes 5s.
+    // Reopening the ⋯ menu mid-flight must show "Translating…" as the
+    // Translate item's label; once the stub answers, the translation
+    // lands and the label flips back to "Translate".
+    await sendMessage(owner, "TRANSLATE 1060 SOURCE ONE: hello family dinner");
+    const article1 = owner.locator("article[data-message-id]").filter({ hasText: "TRANSLATE 1060 SOURCE ONE" }).first();
+    await expect(article1).toBeVisible({ timeout: 30000 });
+    await article1.getByRole("button", { name: "More actions" }).click();
+    await expect(article1.getByRole("menu")).toBeVisible();
+    await article1.getByRole("button", { name: "Translate" }).click();
+    await article1.getByRole("button", { name: "More actions" }).click();
+    await expect(article1.getByRole("menu")).toBeVisible();
+    await expect(article1.getByRole("button", { name: "Translating…" })).toBeVisible({ timeout: 4000 });
+    console.log("round 1060: Translating… label visible in the reopened menu mid-flight");
+    await expect(article1.getByText("TRANSLATE1060 你好世界")).toBeVisible({ timeout: 30000 });
+    await expect(article1).toContainText("TRANSLATE 1060 SOURCE ONE");
+    await expect(article1.getByRole("button", { name: "Translate", exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1060: slow translation landed, label back to Translate");
+    // Close the reopened menu before moving on: its overlay covers the
+    // next message's ⋯ button, and the click on it then retries until
+    // the test timeout (first probe run died exactly here).
+    await owner.mouse.click(20, 120);
+    await expect(article1.getByRole("menu")).toHaveCount(0);
+    // Leg B (failure): owner translates MSG2; the stub 500s. The page
+    // must show the error banner, no translation under MSG2, the
+    // original still there, and the menu label back to "Translate"
+    // (the finally clears the in-flight state). The member sees no banner.
+    await sendMessage(owner, "TRANSLATE 1060 SOURCE TWO: good morning team");
+    const article2 = owner.locator("article[data-message-id]").filter({ hasText: "TRANSLATE 1060 SOURCE TWO" }).first();
+    await expect(article2).toBeVisible({ timeout: 30000 });
+    await article2.getByRole("button", { name: "More actions" }).click();
+    await expect(article2.getByRole("menu")).toBeVisible();
+    await article2.getByRole("button", { name: "Translate" }).click();
+    await expect(owner.locator("div.app-error[role='alert']")).toBeVisible({ timeout: 30000 });
+    console.log("round 1060: error banner shown after the provider 500");
+    await expect(article2.getByText(/TRANSLATE1060/)).toHaveCount(0);
+    await expect(article2).toContainText("TRANSLATE 1060 SOURCE TWO");
+    await expect(member.locator("div.app-error[role='alert']")).toHaveCount(0);
+    await article2.getByRole("button", { name: "More actions" }).click();
+    await expect(article2.getByRole("menu")).toBeVisible();
+    await expect(article2.getByRole("button", { name: "Translate", exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.mouse.click(20, 120);
+    console.log("round 1060: no translation under MSG2, label back to Translate, member has no banner");
+    // Leg C (recovery): retrying MSG2 now succeeds — the stub answers
+    // from call #3 on — and the translation lands under MSG2.
+    await article2.getByRole("button", { name: "More actions" }).click();
+    await expect(article2.getByRole("menu")).toBeVisible();
+    await article2.getByRole("button", { name: "Translate" }).click();
+    await expect(article2.getByText("TRANSLATE1060-RETRY 你好世界")).toBeVisible({ timeout: 30000 });
+    console.log("round 1060: retry after the failure lands the translation");
+    // Leg D (member): translation state is per client; the member
+    // translates MSG1 on their side and sees the stub text too.
+    const memberArticle1 = member.locator("article[data-message-id]").filter({ hasText: "TRANSLATE 1060 SOURCE ONE" }).first();
+    await expect(memberArticle1).toBeVisible({ timeout: 30000 });
+    await memberArticle1.getByRole("button", { name: "More actions" }).click();
+    await expect(memberArticle1.getByRole("menu")).toBeVisible();
+    await memberArticle1.getByRole("button", { name: "Translate" }).click();
+    await expect(memberArticle1.getByText(/TRANSLATE1060/)).toBeVisible({ timeout: 30000 });
+    console.log("round 1060: member sees the translation on their side");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1060: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthMember = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1060: member scrollWidth=${scrollWidthMember}`);
+    expect(scrollWidthMember, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("a failed attachment upload shows an error banner and the composer recovers at 390px (round 1061)", async ({ browser }: { browser: Browser }) => {
+  // 1061: FUNCTIONAL-FLOW PROBE #186 — the attachment upload failure
+  // leg at 390px. The upload POST is the only attachment route never
+  // aborted: the six **/attachments routes in this file only delay it
+  // (2s hold, in-flight Send guard), and the two aborts on
+  // **/attachments/* hit the download GET. Aborting the POST must
+  // surface a "Failed to fetch" banner via the file input's
+  // .catch(fail) (page.tsx:2466), leave no chip behind
+  // (setAttachment is never called), and clear uploadingAttachment
+  // in the finally (page.tsx:1676) so Send stays usable; a plain
+  // text message sent right after must carry no phantom attachment,
+  // and a later good upload must work normally.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Upload Fail 1061 Owner", `r1061-upload-fail-owner-${unique}@example.com`);
+    await createRoom(owner, "Upload Fail 1061 Room");
+    // Abort the upload POST only: the download GET pattern is
+    // **/attachments/*, which this route does not match.
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") await route.abort();
+      else await route.continue();
+    });
+    // The banner is transient in a way no polling assertion can catch:
+    // the 2s refresh poll clears a "Failed to fetch" error on its next
+    // tick (page.tsx:1008), so the banner lives anywhere from ~0ms to
+    // 2s depending on poll phase — under load it can appear and vanish
+    // between two expect polls. The earlier "create the expect before
+    // the upload" fix still failed the 1062 gate the same way, which
+    // proves polling is not enough. Observe instead: a
+    // MutationObserver installed before the upload records whether the
+    // banner EVER rendered (its callback runs as a microtask after the
+    // commit that adds the banner, strictly before the later poll tick
+    // that clears it), so even a ~0ms banner is caught.
+    await owner.evaluate(() => {
+      (window as any).__bannerSeen1061 = false;
+      const obs = new MutationObserver(() => {
+        const el = document.querySelector(".app-error");
+        if (el && el.textContent?.includes("Failed to fetch")) (window as any).__bannerSeen1061 = true;
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      (window as any).__bannerObs1061 = obs;
+    });
+    await owner.locator('input[type="file"]').setInputFiles({ name: "fail-up.txt", buffer: Buffer.from("FAIL-UP"), mimeType: "text/plain" });
+    await expect.poll(() => owner.evaluate(() => (window as any).__bannerSeen1061 as boolean), { timeout: 15000 }).toBe(true);
+    await owner.evaluate(() => (window as any).__bannerObs1061?.disconnect());
+    console.log("round 1061: error banner shown after the aborted upload");
+    await expect(owner.getByText("fail-up.txt", { exact: true })).toHaveCount(0);
+    // Send must not stay disabled: the finally in uploadAttachment
+    // clears uploadingAttachment even on failure. The Send button only
+    // renders once the composer has text, so fill first.
+    await owner.getByPlaceholder(/Share a thought/).fill("UPLOAD FAIL 1061 TEXT");
+    await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const textArticle = owner.locator("article[data-message-id]").filter({ hasText: "UPLOAD FAIL 1061 TEXT" }).first();
+    await expect(textArticle).toBeVisible({ timeout: 30000 });
+    await expect(textArticle.getByRole("button", { name: "fail-up.txt" })).toHaveCount(0);
+    console.log("round 1061: no chip, Send usable, plain text sent with no phantom attachment");
+    // Recovery: lift the abort and upload for real.
+    await owner.unroute("**/attachments");
+    await owner.locator('input[type="file"]').setInputFiles({ name: "good-up.txt", buffer: Buffer.from("GOOD-UP"), mimeType: "text/plain" });
+    await expect(owner.getByText("good-up.txt", { exact: true })).toBeVisible({ timeout: 30000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("UPLOAD FAIL 1061 WITH FILE");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const fileArticle = owner.locator("article[data-message-id]").filter({ hasText: "UPLOAD FAIL 1061 WITH FILE" }).first();
+    await expect(fileArticle).toBeVisible({ timeout: 30000 });
+    await expect(fileArticle.getByRole("button", { name: "good-up.txt" })).toBeVisible();
+    console.log("round 1061: recovery upload lands with the message");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1061: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner).toBe(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
