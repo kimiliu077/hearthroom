@@ -28747,3 +28747,694 @@ test("a failed attachment upload shows an error banner and the composer recovers
     await ownerCtx.close();
   }
 });
+
+test("retrying a failed generation succeeds on the second try and clears the Failed card live on both sides at 390px (round 1062)", async ({ browser }: { browser: Browser }) => {
+  // Round 1062: FUNCTIONAL-FLOW PROBE #187 — the generation RETRY
+  // SUCCESS leg at 390px, no reload on the member side. Round 671
+  // probed retry single-side (BadModel always fails, Failed card keeps
+  // its Retry button, no duplicate user message) and round 1000 probed
+  // the failure leg live on both sides (owner Retry flips the member's
+  // card back to Thinking, then the stub 500s again and the Failed card
+  // comes back). No round ever probed a retry that SUCCEEDS: the stub
+  // answers the first /api/chat with 500 and the retry's /api/chat with
+  // 200, so the answer must land, the Failed card must clear on both
+  // open views (agent.stopped in run_agent's finally, main.py, plus the
+  // 2s refresh prune once the reply lands), and no duplicate user
+  // message may appear. The 5s stub delays keep Thinking observable on
+  // both legs. Round 1060's retry-after-failure success was the
+  // Translate path, not a generation retry.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1062-retry-ok-member-${unique}@example.com`;
+  let chatCalls = 0;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      chatCalls += 1;
+      const thisCall = chatCalls;
+      setTimeout(() => {
+        if (thisCall === 1) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "RETRY1062_FIRST_FAIL" }));
+        } else {
+          res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+          res.end('{"message":{"content":"RETRY1062_OK"},"done":false}\n{"done":true}\n');
+        }
+      }, 5_000);
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Gate the send on the member socket being authenticated (round 999 /
+  // 1056 lesson): agent.started is fire-and-forget, so sending before
+  // the member socket is up would lose the member's run card for good.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Retry Ok 1062 Owner", `r1062-retry-ok-owner-${unique}@example.com`);
+    await registerMobile(member, "Retry Ok 1062 Member", memberEmail);
+    await createRoom(owner, "Retry Ok 1062 Room");
+    // Invite + join (before any Room info drawer is opened, round 928
+    // lesson: inviting with the drawer open never reaches a clickable
+    // "Invite people" header button).
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Retry Ok 1062 Room")).toBeVisible();
+    console.log("round 1062: member joined");
+    // Owner adds Retry1062 (ollama, stub 500s the first call, 200s the
+    // retry): round 767 flow — dialog defaults to ollama, Advanced
+    // settings reveals the provider select + model input.
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Retry1062");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("retry1062");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Retry1062" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1062: owner added Retry1062 (ollama, stub fails first, succeeds on retry)");
+    // Member sees the chip live (round 964 leg) and stays in the room
+    // view without reload for the whole failure + retry + success.
+    await expect(member.getByRole("button", { name: "Retry1062" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1062: member sees Retry1062 chip live, no reload");
+    // Owner @-mentions the helper: the generation starts, then fails.
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
+    await owner.getByPlaceholder(/Share a thought/).fill("@Retry1062 tell me something");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "tell me something" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    // Owner's own run card appears once agent.started lands.
+    const ownerCard = owner.locator(".agent-run-card").first();
+    await expect(ownerCard).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard).toContainText(/Thinking\d+s/);
+    console.log("round 1062: owner sees Thinking run card");
+    // LIVE leg 1: member does NOT reload — the Thinking card must appear
+    // on the member's open view via the agent.started WS broadcast.
+    const memberCard = member.locator(".agent-run-card").first();
+    await expect(memberCard).toBeVisible({ timeout: 60000 });
+    await expect(memberCard).toContainText(/Thinking\d+s/);
+    console.log("round 1062: member sees Thinking run card live, no reload");
+    // LIVE leg 2: the stub 500s after 5s — both open views must flip to
+    // the Failed card with its Retry button via agent.error.
+    const memberFailed = member.locator(".agent-run-card.agent-run-failed").first();
+    await expect(memberFailed).toBeVisible({ timeout: 60000 });
+    await expect(memberFailed).toContainText("Retry1062");
+    await expect(memberFailed.getByRole("button", { name: "Retry" })).toBeVisible();
+    console.log("round 1062: member sees Failed run card + Retry live, no reload");
+    const ownerFailed = owner.locator(".agent-run-card.agent-run-failed").first();
+    await expect(ownerFailed).toBeVisible({ timeout: 30000 });
+    await expect(ownerFailed.getByRole("button", { name: "Retry" })).toBeVisible();
+    console.log("round 1062: owner sees Failed run card + Retry");
+    // Still exactly 1 user message on both sides (no agent reply yet).
+    expect(await owner.locator("article[data-message-id]").count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").count()).toBe(1);
+    // LIVE leg 3: owner clicks Retry — both cards must flip back to
+    // Thinking (retry re-runs run_agent, agent.started again).
+    const retryResponse = owner.waitForResponse((r) => r.url().includes("/retry") && r.request().method() === "POST");
+    await ownerFailed.getByRole("button", { name: "Retry" }).click();
+    await retryResponse;
+    console.log("round 1062: owner clicked Retry");
+    const memberGenerating = member.locator(".agent-run-card.agent-run-generating").first();
+    await expect(memberGenerating).toBeVisible({ timeout: 30000 });
+    await expect(memberGenerating).toContainText(/Thinking\d+s/);
+    console.log("round 1062: member sees Thinking again live after Retry");
+    await expect(owner.locator(".agent-run-card.agent-run-generating").first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1062: owner sees Thinking again after Retry");
+    // LIVE leg 4: the stub 200s the retry after 5s — the answer must
+    // land live on both sides and the Failed card must clear on both
+    // open views (agent.stopped + 2s refresh prune), with no duplicate
+    // user message.
+    const memberAgentArticle = member.locator('article[data-sender-type="agent"]').filter({ hasText: "RETRY1062_OK" }).first();
+    await expect(memberAgentArticle).toBeVisible({ timeout: 90000 });
+    console.log("round 1062: member sees RETRY1062_OK answer live, no reload");
+    const ownerAgentArticle = owner.locator('article[data-sender-type="agent"]').filter({ hasText: "RETRY1062_OK" }).first();
+    await expect(ownerAgentArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 1062: owner sees RETRY1062_OK answer");
+    await expect(member.locator(".agent-run-card")).toHaveCount(0);
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0);
+    console.log("round 1062: Failed card cleared on both sides after successful retry");
+    expect(await owner.locator("article[data-message-id]").count()).toBe(2);
+    expect(await member.locator("article[data-message-id]").count()).toBe(2);
+    // Persistence: reloads on both sides — the user message and the
+    // agent answer stick, still 2 messages, no run card.
+    await member.reload();
+    await expect(member.locator("header").getByText("Retry Ok 1062 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator('article[data-sender-type="agent"]').filter({ hasText: "RETRY1062_OK" }).first()).toBeVisible({ timeout: 30000 });
+    expect(await member.locator("article[data-message-id]").count()).toBe(2);
+    await expect(member.locator(".agent-run-card")).toHaveCount(0);
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Retry Ok 1062 Room")).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator('article[data-sender-type="agent"]').filter({ hasText: "RETRY1062_OK" }).first()).toBeVisible({ timeout: 30000 });
+    expect(await owner.locator("article[data-message-id]").count()).toBe(2);
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0);
+    console.log("round 1062: both reloads keep 2 messages + answer, no run card");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1062: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1062: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("a wrong-password sign-in and a duplicate-email registration both show an inline error and the forms recover at 390px (round 1063)", async ({ browser }: { browser: Browser }) => {
+  // Round 1063: FUNCTIONAL-FLOW PROBE #188 — the auth failure legs at
+  // 390px. No round ever probed a failed sign-in or a duplicate-email
+  // registration: round9 has zero hits for "Invalid credentials" and
+  // "already exists" (the Invalid credentials in account-delete.spec.ts
+  // is the delete-confirmation password leg, not the sign-in leg).
+  // Product chain: POST /auth/login with a wrong password 401s with
+  // "Invalid credentials" (main.py:486); POST /auth/register with an
+  // existing email 409s with "Account already exists; sign in to
+  // accept this invitation" (main.py:469). The frontend auth() catch
+  // funnels both through fail() into setError, and while logged out
+  // the page renders only the Auth component (page.tsx:1929), so the
+  // error's only rendering is the <p role="alert"> inside the form
+  // (page.tsx:2697) — assert on the bare error text, not role=alert:
+  // Next's #__next-route-announcer__ div also carries role=alert and
+  // breaks strict mode, while the announcer is always empty so the
+  // text matches exactly once.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1063-auth-fail-owner-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const strangerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const stranger = await strangerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const signIn = async (pg: Page, email: string, password: string) => {
+    await pg.goto("/");
+    // The auth screen defaults to sign-in; the toggle only exists in
+    // that state, so click it only when it is there (round 982 lesson).
+    if (await pg.getByRole("button", { name: "Already registered? Sign in" }).count()) {
+      await pg.getByRole("button", { name: "Already registered? Sign in" }).click();
+    }
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill(password);
+    await pg.getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  try {
+    // Seed: a real account + room, so the retry leg lands somewhere.
+    // Mobile-safe register (1062 pattern): the shared register()
+    // helper waits on the "Make plans together" h1, which lives in a
+    // section that is display:none in list view at 390px.
+    await registerMobile(owner, "Auth Fail 1063 Owner", ownerEmail);
+    await createRoom(owner, "Auth Fail 1063 Room");
+    // Leg A: wrong password — 401, inline alert, still on the auth
+    // screen (no bell, Sign in still there).
+    await signIn(stranger, ownerEmail, "wrong-password-123");
+    await expect(stranger.getByText("Invalid credentials")).toBeVisible({ timeout: 15000 });
+    await expect(stranger.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(stranger.getByRole("button", { name: "Notifications" })).toHaveCount(0);
+    console.log("round 1063: wrong password shows Invalid credentials, still on auth screen");
+    // Leg A2: unknown email — same 401, the server does not leak
+    // whether the account exists.
+    await signIn(stranger, `r1063-never-registered-${unique}@example.com`, "wrong-password-123");
+    await expect(stranger.getByText("Invalid credentials")).toBeVisible({ timeout: 15000 });
+    console.log("round 1063: unknown email shows the same Invalid credentials");
+    // Leg B: same form, correct password — signs in, alert clears,
+    // room visible in the header (the aside's nav-label copy is 0x0
+    // in-room at 390px, round 920 lesson — scope to the header).
+    await signIn(stranger, ownerEmail, "safe-password-123");
+    await expect(stranger.getByRole("button", { name: "Notifications" })).toBeVisible({ timeout: 60000 });
+    await expect(stranger.getByText("Invalid credentials")).toHaveCount(0);
+    await expect(stranger.locator("header").getByText("Auth Fail 1063 Room")).toBeVisible({ timeout: 30000 });
+    console.log("round 1063: correct-password retry signs in, alert clears, room visible");
+    // Leg C: fresh page, register with the same email — 409, inline
+    // alert, still on the auth screen (Create account still there).
+    const freshCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const fresh = await freshCtx.newPage();
+    try {
+      await fresh.goto("/");
+      // Wait for hydration before touching the toggle (round 9 round 5
+      // lesson: a pre-hydration click is replayed after the mount
+      // effect and toggles the form back to sign-in).
+      await expect(fresh.getByPlaceholder("Display name").or(fresh.getByRole("button", { name: "Need an account? Register" }))).toBeVisible();
+      if (await fresh.getByRole("button", { name: "Need an account? Register" }).count()) {
+        await fresh.getByRole("button", { name: "Need an account? Register" }).click({ timeout: 5000 }).catch(() => {});
+      }
+      await expect(fresh.getByPlaceholder("Display name")).toBeVisible();
+      await fresh.getByPlaceholder("Display name").fill("Auth Fail 1063 Dup");
+      await fresh.getByPlaceholder("Email").fill(ownerEmail);
+      await fresh.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await fresh.getByRole("checkbox").check();
+      await fresh.getByRole("button", { name: "Create account" }).click();
+      await expect(fresh.getByText("Account already exists")).toBeVisible({ timeout: 15000 });
+      await expect(fresh.getByRole("button", { name: "Create account" })).toBeVisible();
+      await expect(fresh.getByRole("button", { name: "Notifications" })).toHaveCount(0);
+      console.log("round 1063: duplicate-email registration shows Account already exists, still on auth screen");
+      // Leg D: same form, fresh email — registration succeeds, proving
+      // the form recovers after a failure. A brand-new account has no
+      // rooms, so it lands in list view: no room header, no bell — the
+      // logged-in proof is the aside "New room" button + the user menu
+      // carrying the new display name.
+      await fresh.getByPlaceholder("Email").fill(`r1063-auth-fail-fresh-${unique}@example.com`);
+      await fresh.getByRole("button", { name: "Create account" }).click();
+      await expect(fresh.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+      await expect(fresh.getByRole("button", { name: "Auth Fail 1063 Dup" })).toBeVisible();
+      await expect(fresh.getByText("Account already exists")).toHaveCount(0);
+      console.log("round 1063: fresh-email registration succeeds after the failure");
+      const scrollWidth = await fresh.evaluate(() => document.documentElement.scrollWidth);
+      console.log(`round 1063: fresh scrollWidth=${scrollWidth}`);
+      expect(scrollWidth, "fresh page scrollWidth").toBeLessThanOrEqual(390);
+    } finally {
+      await freshCtx.close();
+    }
+    const strangerScrollWidth = await stranger.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1063: stranger scrollWidth=${strangerScrollWidth}`);
+    expect(strangerScrollWidth, "stranger page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await strangerCtx.close();
+  }
+});
+
+test("an online send that keeps failing with 500 shows an error, keeps the text, retries once and drops the Thinking card at 390px (round 1064)", async ({ browser }: { browser: Browser }) => {
+  // Round 1064: FUNCTIONAL-FLOW PROBE #189 — the ONLINE send-failure
+  // leg at 390px, no reload on the member side. The offline queue
+  // (879/723/round-9 round-8) only covers the TypeError/offline branch:
+  // no round ever stubbed POST /groups/{gid}/messages to 500 while
+  // online. Product chain (page.tsx): a 5xx is retried once with the
+  // same client_request_id (the server dedupes on (group, sender,
+  // client_request_id)); if the retry also fails, the outer catch drops
+  // this send's optimistic run card (round-9 round-4 fix — without it
+  // a failed POST leaves the card on Thinking forever), does NOT queue
+  // the message offline (an HTTP error means the server answered, so
+  // the message may already be stored), shows the error in the
+  // app-error banner via fail(e), keeps the composer text, and frees
+  // the Send button (finally setBusy(false)).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1064-send-fail-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const failMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    await pg.route("**/groups/*/messages", async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      if (req.method() === "POST" && /^\/groups\/[^/]+\/messages$/.test(path)) {
+        postAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "SENDFAIL1064" }) });
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Gate the member-live send on the member socket being authenticated
+  // (round 999 / 1056 lesson): agent.started is fire-and-forget, and
+  // the member must be up before the owner sends.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Send Fail 1064 Owner", `r1064-send-fail-owner-${unique}@example.com`);
+    await registerMobile(member, "Send Fail 1064 Member", memberEmail);
+    await createRoom(owner, "Send Fail 1064 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Send Fail 1064 Room")).toBeVisible();
+    console.log("round 1064: member joined");
+    // Owner adds Send1064 (ollama; no live Ollama needed — the
+    // generation never starts on the failing legs, and the recovery
+    // leg sends plain text with no @-mention).
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Send1064");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("sendfail1064");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Send1064" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1064: owner added Send1064");
+    await expect(member.getByRole("button", { name: "Send1064" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1064: member sees Send1064 chip live, no reload");
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
+    // Leg A: plain send fails online — first POST 500s, one retry with
+    // the same client_request_id 500s again.
+    await failMessagesPost(owner);
+    await owner.getByPlaceholder(/Share a thought/).fill("SENDFAIL1064 TEXT");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("SENDFAIL1064", { timeout: 15000 });
+    console.log("round 1064: banner shows SENDFAIL1064 after exactly 2 POST attempts");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" })).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("SENDFAIL1064 TEXT");
+    await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    console.log("round 1064: no message landed, text kept, Send free, nothing queued offline");
+    // Leg B: recovery — unroute, send the kept text again; it must land
+    // exactly once on both sides (the two failed attempts never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/groups/*/messages");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    expect(await owner.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" }).count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 TEXT" }).count()).toBe(1);
+    console.log("round 1064: retry recovery lands exactly once on both sides");
+    // Dismiss the Leg A banner so Leg C's banner assertion is meaningful.
+    await owner.locator(".app-error").getByRole("button", { name: "×" }).click();
+    await expect(owner.locator(".app-error")).toHaveCount(0);
+    // Leg C: @-mention send fails online — the optimistic Thinking card
+    // must be dropped (round-9 round-4 fix), not left stuck.
+    await failMessagesPost(owner);
+    await owner.getByPlaceholder(/Share a thought/).fill("@Send1064 hello there");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("SENDFAIL1064", { timeout: 15000 });
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0);
+    await expect(member.locator(".agent-run-card")).toHaveCount(0);
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "hello there" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "hello there" })).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("@Send1064 hello there");
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    console.log("round 1064: @-mention failure drops the Thinking card, keeps text, queues nothing");
+    // Leg D: final recovery — clear the @ text, unroute, send plain text.
+    await owner.unroute("**/groups/*/messages");
+    await owner.getByPlaceholder(/Share a thought/).fill("SENDFAIL1064 RECOVERED");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 RECOVERED" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 RECOVERED" }).first()).toBeVisible({ timeout: 30000 });
+    expect(await owner.locator("article[data-message-id]").count()).toBe(2);
+    expect(await member.locator("article[data-message-id]").count()).toBe(2);
+    console.log("round 1064: final recovery lands, 2 messages on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1064: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1064: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM send that keeps failing with 500 shows an error, keeps the text, retries once with the same id and queues nothing at 390px (round 1065)", async ({ browser }: { browser: Browser }) => {
+  // Round 1065: FUNCTIONAL-FLOW PROBE #190 — the DM persistent-500
+  // leg at 390px, no reload on either side. Round 7 probed the DM
+  // transient 500 (first POST 500s, retry lands once) and the DM
+  // offline queue (TypeError -> localStorage, flushed on reconnect),
+  // but no round ever stubbed POST /direct-threads/{id}/messages to
+  // 500 on BOTH attempts. Product chain (DirectDialog send,
+  // page.tsx:4275): a 5xx is retried once with the same
+  // client_request_id (the server dedupes on (thread, sender,
+  // client_request_id)); if the retry also fails, the outer catch does
+  // NOT queue offline (an HTTP error means the server answered, so
+  // the message may already be stored), shows the error in the
+  // app-error banner via fail(e) (the dialog gets the page-level fail
+  // prop), keeps the composer text, and frees the Send button
+  // (finally setBusy(false)). The room leg of the same shape is 1064;
+  // the DM leg was left as the follow-up there.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1065-dm-fail-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const postIds: string[] = [];
+  const failMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    postIds.length = 0;
+    await pg.route("**/direct-threads/*/messages", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        postAttempts += 1;
+        try { postIds.push(req.postDataJSON().client_request_id); } catch { postIds.push(""); }
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "SENDFAIL1065" }) });
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  try {
+    await registerMobile(owner, "DM Fail 1065 Owner", `r1065-dm-fail-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Fail 1065 Member", memberEmail);
+    await createRoom(owner, "DM Fail 1065 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Fail 1065 Room")).toBeVisible();
+    console.log("round 1065: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Fail 1065 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Fail 1065 Owner");
+    console.log("round 1065: both DM dialogs open");
+    // Leg A: plain DM send fails online — first POST 500s, one retry
+    // with the same client_request_id 500s again.
+    await failMessagesPost(owner);
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1065: failing text");
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBe(2);
+    expect(postIds.length).toBe(2);
+    expect(postIds[0]).toBeTruthy();
+    expect(postIds[0]).toBe(postIds[1]);
+    await expect(owner.locator(".app-error")).toContainText("SENDFAIL1065", { timeout: 15000 });
+    console.log("round 1065: banner shows SENDFAIL1065 after exactly 2 POST attempts with one client_request_id");
+    await expect(ownerCard.getByText("DM 1065: failing text")).toHaveCount(0);
+    await expect(memberCard.getByText("DM 1065: failing text")).toHaveCount(0);
+    await expect(ownerCard.getByPlaceholder("Write a private message")).toHaveValue("DM 1065: failing text");
+    await expect(ownerCard.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    console.log("round 1065: no message landed, text kept, Send free, nothing queued offline");
+    // Leg B: recovery — unroute, send the kept text again; it must land
+    // exactly once on both sides (the two failed attempts never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/direct-threads/*/messages");
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerCard.getByText("DM 1065: failing text")).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByText("DM 1065: failing text")).toBeVisible({ timeout: 30000 });
+    expect(await ownerCard.getByText("DM 1065: failing text").count()).toBe(1);
+    expect(await memberCard.getByText("DM 1065: failing text").count()).toBe(1);
+    console.log("round 1065: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1065: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1065: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM attachment upload that fails with 500 shows an error, keeps the text and leaves no chip, then recovers at 390px (round 1066)", async ({ browser }: { browser: Browser }) => {
+  // Round 1066: FUNCTIONAL-FLOW PROBE #191 — the DM attachment
+  // upload FAILURE leg at 390px, no reload on either side. Round
+  // 1003 probed the DM attachment SUCCESS path (captioned .txt and
+  // image arriving live in the open dialog), and round 1061 probed
+  // the ROOM upload failure (aborted POST -> "Failed to fetch"
+  // banner, no chip, Send usable, recovery upload lands) — but no
+  // round ever drove the DM dialog's own uploadAttachment failure.
+  // Product chain (DirectDialog uploadAttachment, page.tsx:4315):
+  // POST /attachments with thread_id; a non-OK response throws
+  // Error(detail || "Upload failed"); the finally clears
+  // uploadingAttachment; the file input's onChange hands the throw
+  // to .catch(fail) (page.tsx:4449), so the server detail lands in
+  // the page-level app-error banner. Unlike the DM send (1065)
+  // there is no retry here — exactly one POST — and no offline
+  // queue path at all. The banner carries a custom detail, not
+  // "Failed to fetch", so the 2s refresh poll (page.tsx:1008) does
+  // not clear it and a plain expect can assert it (1064 precedent).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1066-dm-upfail-member-${unique}@example.com`;
+  let uploadAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  try {
+    await registerMobile(owner, "DM UpFail 1066 Owner", `r1066-dm-upfail-owner-${unique}@example.com`);
+    await registerMobile(member, "DM UpFail 1066 Member", memberEmail);
+    await createRoom(owner, "DM UpFail 1066 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM UpFail 1066 Room")).toBeVisible();
+    console.log("round 1066: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM UpFail 1066 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM UpFail 1066 Owner");
+    console.log("round 1066: both DM dialogs open");
+    // Leg A: the DM upload POST 500s with a distinctive detail.
+    uploadAttempts = 0;
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "DMUPLOAD1066" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1066: text kept after failed upload");
+    await ownerCard.locator('input[type="file"]').setInputFiles({ name: "fail-dm.txt", buffer: Buffer.from("FAIL-DM"), mimeType: "text/plain" });
+    await expect(owner.locator(".app-error")).toContainText("DMUPLOAD1066", { timeout: 15000 });
+    await expect.poll(() => uploadAttempts, { timeout: 15000 }).toBe(1);
+    console.log("round 1066: banner shows DMUPLOAD1066 after exactly 1 upload POST");
+    await expect(ownerCard.getByText("fail-dm.txt", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByPlaceholder("Write a private message")).toHaveValue("DM 1066: text kept after failed upload");
+    await expect(ownerCard.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    console.log("round 1066: no chip, text kept, Send free, nothing queued offline");
+    // Leg B: the kept plain text sends with no phantom attachment.
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerCard.getByText("DM 1066: text kept after failed upload")).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByText("DM 1066: text kept after failed upload")).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /fail-dm\.txt/ })).toHaveCount(0);
+    console.log("round 1066: plain text lands on both sides with no phantom attachment");
+    // Leg C: recovery — lift the stub, upload for real, send captioned.
+    await owner.unroute("**/attachments");
+    await ownerCard.locator('input[type="file"]').setInputFiles({ name: "good-dm.txt", buffer: Buffer.from("GOOD-DM"), mimeType: "text/plain" });
+    await expect(ownerCard.getByText("good-dm.txt", { exact: true })).toBeVisible({ timeout: 30000 });
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1066: the file caption");
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerCard.getByText("DM 1066: the file caption", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /good-dm\.txt · 1 KB/ })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("DM 1066: the file caption", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: /good-dm\.txt · 1 KB/ })).toBeVisible({ timeout: 15000 });
+    console.log("round 1066: recovery upload lands live on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1066: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1066: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
