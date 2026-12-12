@@ -1,6 +1,7 @@
 {
   "name": "commonroom-web",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "next dev",
     "prebuild": "node scripts/generate-icons.mjs",

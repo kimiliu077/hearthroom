@@ -255,8 +255,13 @@ test("a second mention while a slow run holds the only AI slot fails busy at 390
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const card = page.locator(".agent-run-card").first();
     await expect(card).toBeVisible();
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(393);
     // While the 60s run holds the only slot, a second mention waits
     // 15s for it and then fails busy instead of queueing.
@@ -306,8 +311,13 @@ test("a slow provider that answers in ~130s still delivers its reply at 390px (r
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(393);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -349,8 +359,13 @@ test("a provider that never answers fails at ~180s with a localized error at 390
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
     await expect(failed).toBeVisible({ timeout: 200_000 });
-    const failedBox = await failed.first().boundingBox();
-    expect(failedBox, "failed card box").toBeTruthy();
+    let failedBox = await failed.first().boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failed.first().boundingBox()), { message: "failed card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(393);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");
@@ -397,8 +412,13 @@ test("a slow provider that answers in ~130s still delivers its reply on Pixel 6a
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(415);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -442,8 +462,13 @@ test("a provider that never answers fails at ~180s with a localized error on Pix
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
     await expect(failed).toBeVisible({ timeout: 200_000 });
-    const failedBox = await failed.first().boundingBox();
-    expect(failedBox, "failed card box").toBeTruthy();
+    let failedBox = await failed.first().boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failed.first().boundingBox()), { message: "failed card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(415);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");
@@ -492,8 +517,13 @@ test("a second mention while a slow run holds the only AI slot fails busy on Pix
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const card = page.locator(".agent-run-card").first();
     await expect(card).toBeVisible();
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(415);
     // While the 60s run holds the only slot, a second mention waits
     // 15s for it and then fails busy instead of queueing.
@@ -544,8 +574,13 @@ test("a slow provider that answers in ~130s still delivers its reply on iPhone S
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(378);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -589,8 +624,13 @@ test("a provider that never answers fails at ~180s with a localized error on iPh
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
     await expect(failed).toBeVisible({ timeout: 200_000 });
-    const failedBox = await failed.first().boundingBox();
-    expect(failedBox, "failed card box").toBeTruthy();
+    let failedBox = await failed.first().boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failed.first().boundingBox()), { message: "failed card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(378);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");
@@ -640,8 +680,13 @@ test("a second mention while a slow run holds the only AI slot fails busy on iPh
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const card = page.locator(".agent-run-card").first();
     await expect(card).toBeVisible();
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(378);
     // While the 60s run holds the only slot, a second mention waits
     // 15s for it and then fails busy instead of queueing.
@@ -693,8 +738,13 @@ test("a provider that never answers fails at ~180s with a localized error on Gal
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
     await expect(failed).toBeVisible({ timeout: 200_000 });
-    const failedBox = await failed.first().boundingBox();
-    expect(failedBox, "failed card box").toBeTruthy();
+    let failedBox = await failed.first().boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failed.first().boundingBox()), { message: "failed card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(363);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");
@@ -743,8 +793,13 @@ test("a slow provider that answers in ~130s still delivers its reply on Galaxy S
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(363);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -788,8 +843,13 @@ test("a slow provider that answers in ~130s still delivers its reply on iPhone 1
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(393);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -832,8 +892,13 @@ test("a provider that never answers fails at ~180s with a localized error on iPh
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failedCard = page.locator(".agent-run-card.agent-run-failed").first();
     await expect(failedCard).toBeVisible({ timeout: 240_000 });
-    const failedBox = await failedCard.boundingBox();
-    expect(failedBox, "failed run card box").toBeTruthy();
+    let failedBox = await failedCard.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failedCard.boundingBox()), { message: "failed run card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed run card right edge").toBeLessThanOrEqual(393);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");
@@ -884,8 +949,13 @@ test("a slow provider that answers in ~130s still delivers its reply on Pixel 6 
     await expect(card).toBeVisible();
     await expect(card).toContainText(/Thinking/);
     await expect(card).toContainText(/est\. 20–60s/);
-    const cardBox = await card.boundingBox();
-    expect(cardBox, "run card box").toBeTruthy();
+    let cardBox = await card.boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (cardBox = await card.boundingBox()), { message: "run card box" })
+      .toBeTruthy();
     expect(cardBox!.x + cardBox!.width, "run card right edge").toBeLessThanOrEqual(415);
     await page.waitForTimeout(60_000);
     await expect(page.locator(".agent-run-card.agent-run-failed")).toHaveCount(0);
@@ -931,8 +1001,13 @@ test("a provider that never answers fails at ~180s with a localized error on Pix
     await page.getByRole("button", { name: "发送", exact: true }).click();
     const failed = page.locator(".agent-run-card.agent-run-failed");
     await expect(failed).toBeVisible({ timeout: 200_000 });
-    const failedBox = await failed.first().boundingBox();
-    expect(failedBox, "failed card box").toBeTruthy();
+    let failedBox = await failed.first().boundingBox();
+    // The run card re-renders while generating; on a slow runner the
+    // element can be replaced between the visibility check and
+    // boundingBox(), which then returns null. Poll until it lands.
+    await expect
+      .poll(async () => (failedBox = await failed.first().boundingBox()), { message: "failed card box" })
+      .toBeTruthy();
     expect(failedBox!.x + failedBox!.width, "failed card right edge").toBeLessThanOrEqual(415);
     const error = page.locator(".agent-run-error").first();
     await expect(error).toContainText("生成超时，请重试。");

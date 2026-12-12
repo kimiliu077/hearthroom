@@ -1,6 +1,10 @@
-// Flat line SVG icon set (round 1055, UX batch item 5): hand-drawn
-// 24px-grid, ~2px stroke, single-colour currentColor icons in the
-// Lucide style. No new dependency; nothing is added to package.json.
+// Flat line SVG icon set (round 1055, UX batch item 5): 34 named icons,
+// 64 SVG path elements, 24px-grid, ~2px stroke, single-colour
+// currentColor icons. The SVG path data in this file is copied verbatim
+// from Lucide (https://lucide.dev, ISC License) — not merely "in the
+// Lucide style". Lucide is itself a fork of Feather Icons (MIT License).
+// Full attributions: see NOTICE and THIRD-PARTY-NOTICES.md at the repo
+// root. No new dependency; nothing is added to package.json.
 // The old UI glyphs (emoji + text symbols such as ✦ 📎 🎙️ ⏹️ ➤ 📌 🔔
 // 🧹 🗓 📅 🖼️ ▶️ ✦ × ✓ ↪ ↗ ★ ☆ ‹ › ＋) rendered differently on
 // Android vs Apple and clashed with the flat dark UI, so every

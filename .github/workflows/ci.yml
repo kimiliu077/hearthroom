@@ -76,8 +76,9 @@ jobs:
         if: always()
         run: docker rm -f ci-postgres
   frontend:
+    name: frontend (checks)
     runs-on: [self-hosted, Linux, X64, instabox]
-    timeout-minutes: 180
+    timeout-minutes: 30
     defaults: {run: {working-directory: apps/web}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -93,7 +94,9 @@ jobs:
       # GitHub's hosted image already contains Chromium runtime libraries.
       # Re-running apt through --with-deps can block indefinitely on runner locks.
       - run: npx playwright install chromium
-      - run: npm run test:e2e
+      # zz-api-restart kills the E2E API and must run alone; it lives in
+      # this short job instead of a full e2e shard.
+      - run: npx playwright test e2e/zz-api-restart.spec.ts
       - run: npm run build
       - name: Verify production web container
         working-directory: ${{ github.workspace }}
@@ -111,6 +114,47 @@ jobs:
           done
           docker logs commonroom-web-test
           exit 1
+  # The full e2e suite takes ~2h on the single self-hosted runner, longer
+  # than the free machine reliably stays awake; a suspension used to kill
+  # the whole frontend job. Shards cap the loss at one shard, and
+  # "Re-run failed jobs" then only repeats that shard. Glob shards cover
+  # every spec file exactly once; round9 is split by round number, with
+  # the last shard taking everything the first two greps miss.
+  frontend-e2e:
+    name: frontend-e2e (${{ matrix.shard }})
+    runs-on: [self-hosted, Linux, X64, instabox]
+    timeout-minutes: 75
+    defaults: {run: {working-directory: apps/web}}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: a-e
+            args: 'e2e/[a-e]*.spec.ts'
+          - shard: f-m-s-y
+            args: 'e2e/[f-m]*.spec.ts e2e/[s-y]*.spec.ts'
+          - shard: n-r
+            args: 'e2e/[n-q]*.spec.ts e2e/re*.spec.ts e2e/room-*.spec.ts'
+          - shard: round3-6
+            args: 'e2e/round[3-6]-*.spec.ts'
+          - shard: round7-8
+            args: 'e2e/round[7-8]-*.spec.ts'
+          - shard: round9-700s-800s
+            args: 'e2e/round9-regressions.spec.ts -g "\(round [78][0-9][0-9]\)"'
+          - shard: round9-900s
+            args: 'e2e/round9-regressions.spec.ts -g "\(round 9[0-9][0-9]\)"'
+          - shard: round9-rest
+            args: 'e2e/round9-regressions.spec.ts --grep-invert "\(round [789][0-9][0-9]\)"'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json}
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with: {python-version: "3.12"}
+      - run: cd ../.. && uv sync --frozen
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npx playwright test ${{ matrix.args }}
   security:
     runs-on: [self-hosted, Linux, X64, instabox]
     timeout-minutes: 20

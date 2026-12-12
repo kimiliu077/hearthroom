@@ -55,6 +55,13 @@ class Settings(BaseSettings):
             or self.credential_key == self.jwt_secret
         ):
             raise ValueError("CREDENTIAL_KEY must be set separately from JWT_SECRET in production")
+        if (
+            len(self.bootstrap_admin_token) < 32
+            or self.bootstrap_admin_token.startswith("replace-with-")
+            or not self.bootstrap_admin_email
+            or "@example.com" in self.bootstrap_admin_email
+        ):
+            raise ValueError("BOOTSTRAP_ADMIN_TOKEN must be a unique random value of at least 32 characters in production")
         if self.demo_mode:
             raise ValueError("DEMO_MODE must be false in production")
         if self.registration_mode not in {"invite_only", "closed"}:

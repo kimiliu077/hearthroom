@@ -11,6 +11,7 @@ from commonroom.models import (
     DirectMessage,
     Group,
     Message,
+    Memory,
     RateLimitBucket,
     RegistrationInvite,
     SecurityEvent,
@@ -22,7 +23,11 @@ with SessionLocal() as db:
         cutoff=datetime.now(timezone.utc)-timedelta(days=group.retention_days)
         messages=db.query(Message).filter(Message.group_id==group.id,Message.created_at<cutoff).all()
         attachment_ids={message.attachment_id for message in messages if message.attachment_id}
-        for message in messages: db.delete(message); removed+=1
+        for message in messages:
+            # F-17: a Remember copy is a verbatim derived copy of the source
+            # message; it must expire with the message, not outlive retention.
+            db.query(Memory).filter(Memory.source_message_id == message.id).delete(synchronize_session=False)
+            db.delete(message); removed+=1
         db.flush()
         for attachment_id in attachment_ids:
             attachment=db.get(Attachment,attachment_id)

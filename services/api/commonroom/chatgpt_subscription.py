@@ -116,17 +116,27 @@ def subject_hash(subject: str) -> str:
 async def access_token_for(db: Session, connection: ChatGPTConnection, *, client: httpx.AsyncClient | None = None) -> str:
     if connection.status != "connected":
         raise ChatGPTOAuthError("reconnect_required", "Reconnect ChatGPT before using this Agent", 401)
-    if REQUIRED_SCOPE not in (connection.scopes or []):
+    # F-21: do not raise scope_not_authorized on an empty scopes list here: an
+    # empty list is unverified (stored as [] at import), not a verified denial,
+    # and raising here would block the refresh below that populates scopes.
+    # A non-empty list without REQUIRED_SCOPE is a provider-populated denial
+    # and still fails.
+    if connection.scopes and REQUIRED_SCOPE not in (connection.scopes or []):
         raise ChatGPTOAuthError("scope_not_authorized", "ChatGPT plan usage was not authorized; reconnect and approve access", 403)
     now = datetime.now(timezone.utc)
     expiry = _aware(connection.expires_at)
     access_token = decrypt(connection.encrypted_access_token)
-    if access_token and expiry and expiry > now + timedelta(minutes=2):
+    scope_authorized = REQUIRED_SCOPE in (connection.scopes or [])
+    if scope_authorized and access_token and expiry and expiry > now + timedelta(minutes=2):
         return access_token
     earliest = _aware(connection.earliest_refresh_at)
     if earliest and earliest > now and access_token and expiry and expiry > now:
-        return access_token
+        if scope_authorized:
+            return access_token
+        raise ChatGPTOAuthError("scope_not_authorized", "ChatGPT plan usage was not authorized; reconnect and approve access", 403)
     if earliest and earliest > now:
+        if not scope_authorized:
+            raise ChatGPTOAuthError("scope_not_authorized", "ChatGPT plan usage was not authorized; reconnect and approve access", 403)
         raise ChatGPTOAuthError("refresh_not_yet_allowed", "ChatGPT authorization cannot be refreshed yet; try again shortly", 503)
     refresh_token = decrypt(connection.encrypted_refresh_token)
     if not refresh_token:

@@ -825,7 +825,12 @@ async def remove_member(gid,user_id,u:User=Depends(current_user),db:Session=Depe
     if m.role!="owner" and user_id!=u.id: raise HTTPException(403,"Owner role required")
     target=require_member(db,user_id,gid)
     if target.role=="owner": raise HTTPException(422,"The room owner cannot be removed")
-    target.active=False; recompute_room_decisions(db,gid,u.id); audit(db,u.id,"member.removed",target); db.commit(); cancel_generations_for_user(user_id,gid)
+    target.active=False; recompute_room_decisions(db,gid,u.id)
+    # F-27: a bearer share link issued by this member must stop working when
+    # they lose room access (removed or left via this endpoint). Only links
+    # for messages in this room are revoked.
+    db.query(ShareLink).filter(ShareLink.created_by==user_id, ShareLink.message_id.in_(db.query(Message.id).filter(Message.group_id==gid))).update({ShareLink.revoked: True}, synchronize_session=False)
+    audit(db,u.id,"member.removed",target); db.commit(); cancel_generations_for_user(user_id,gid)
     await hub.disconnect_user(gid,user_id)
     return {"ok":True}
 @app.get("/groups/{gid}/context")
@@ -1159,7 +1164,10 @@ async def import_chatgpt_connection(x:ChatGPTCredentialImport,request:Request,re
             connection=ChatGPTConnection(user_id=row.user_id,client_id=x.client_id,host_id=settings.chatgpt_subscription_host_id,encrypted_identity_subject=encrypt_chatgpt(subject),identity_subject_hash=subject_hash(subject)); db.add(connection)
         connection.encrypted_access_token=encrypt_chatgpt(x.access_token); connection.encrypted_refresh_token=encrypt_chatgpt(x.refresh_token); connection.encrypted_id_token=encrypt_chatgpt(x.id_token)
         connection.encrypted_account_email=encrypt_chatgpt(str(claims.get("email"))) if claims.get("email") else None
-        connection.scopes=list(dict.fromkeys(x.scopes)); connection.expires_at=datetime.now(timezone.utc)+timedelta(seconds=x.expires_in); connection.earliest_refresh_at=x.earliest_refresh_at
+        # F-21: never trust caller-supplied scopes. Start fail-closed with no
+        # granted scope; scopes are populated only by the provider-verified
+        # refresh in access_token_for (chatgpt_subscription.py).
+        connection.scopes=[]; connection.expires_at=datetime.now(timezone.utc)+timedelta(seconds=x.expires_in); connection.earliest_refresh_at=x.earliest_refresh_at
         connection.status="connected"; connection.last_error_code=None; row.used_at=datetime.now(timezone.utc)
         db.flush(); audit(db,row.user_id,"chatgpt.connection.imported",connection,{"scope_authorized":REQUIRED_SCOPE in connection.scopes}); db.commit()
         return chatgpt_connection_out(connection)
@@ -1259,13 +1267,16 @@ def attach_agent(gid,x:AttachAgent,u:User=Depends(current_user),db:Session=Depen
     if not a: raise HTTPException(404,"Agent not found")
     existing=db.query(GroupAgent).filter_by(group_id=gid,agent_id=a.id).first()
     if existing:
-        if m.role!="owner": raise HTTPException(403,"Only the room owner can change Agent participation settings")
+        # F-22: re-activating or reconfiguring an existing link needs the same
+        # dual check as a new attach: room owner AND agent owner.
+        if m.role!="owner" or a.owner_id!=u.id: raise HTTPException(403,"Room owner and Agent ownership required")
     elif m.role!="owner" or a.owner_id!=u.id:
         raise HTTPException(403,"Room owner and Agent ownership required")
     if existing:
         if x.proactive_enabled and not existing.proactive_enabled: existing.last_proactive_at=None
         existing.active=True; existing.can_read_group_memory=x.can_read_group_memory; existing.proactive_enabled=x.proactive_enabled; existing.proactive_on_agent_messages=x.proactive_on_agent_messages; existing.proactive_cooldown_seconds=x.proactive_cooldown_seconds; existing.proactive_daily_limit=x.proactive_daily_limit
     else: db.add(GroupAgent(group_id=gid,agent_id=a.id,can_read_group_memory=x.can_read_group_memory,proactive_enabled=x.proactive_enabled,proactive_on_agent_messages=x.proactive_on_agent_messages,proactive_cooldown_seconds=x.proactive_cooldown_seconds,proactive_daily_limit=x.proactive_daily_limit))
+    audit(db,u.id,"agent.attached",a,{"group_id":gid})
     db.commit(); return {"ok":True}
 
 @app.post("/groups/{gid}/agents/new",status_code=201)
@@ -1355,6 +1366,8 @@ async def delete_message(gid,mid,u:User=Depends(current_user),db:Session=Depends
     if not m or m.group_id!=gid or m.sender_type!="human" or m.sender_id!=u.id:raise HTTPException(404,"Deletable message not found")
     attachment_id=m.attachment_id
     db.delete(m); db.flush()
+    # F-17: delete Remember copies derived from this message, same as retention does.
+    db.query(Memory).filter(Memory.source_message_id==mid).delete(synchronize_session=False)
     if attachment_id and not db.query(Message).filter_by(attachment_id=attachment_id).first() and not db.query(DirectMessage).filter_by(attachment_id=attachment_id).first():
         attachment=db.get(Attachment,attachment_id)
         if attachment:
@@ -1537,7 +1550,15 @@ async def send_message(gid,x:MessageIn,u:User=Depends(current_user),db:Session=D
         # silently dropped, so consecutive @agent messages only ever got
         # a reply to the first one. Queue it: run_agent drains the queue
         # when the current run finishes.
-        pending_mentions.setdefault(f"{gid}:{_a.id}",[]).append((m.id,u.id))
+        # F-24: cap the per-agent pending queue at 5. The queue is otherwise
+        # unbounded (message send is rate-limited to 60/min) and a long free
+        # queue monopolizes the single global AI slot. Excess mentions are
+        # dropped, never generated.
+        _queue=pending_mentions.setdefault(f"{gid}:{_a.id}",[])
+        if len(_queue)>=5:
+            gen_log.info("gen mention dropped queue full gid=%s aid=%s provider=%s", gid, _a.id, _a.provider)
+            continue
+        _queue.append((m.id,u.id))
         gen_log.info("gen mention queued already running gid=%s aid=%s provider=%s", gid, _a.id, _a.provider)
     proactive = None
     if not selected and not _skipped:
@@ -1662,7 +1683,19 @@ async def run_agent(gid,aid,mid,requester,trigger="mention"):
             if queued:
                 _next_mid,_next_requester=queued.pop(0)
                 if not queued: pending_mentions.pop(key,None)
-                if key not in running:
+                # F-24: charge the AI budget before spawning the queued run,
+                # using a fresh session (the generation session is closed).
+                # On 429 the queued mention is dropped, never generated free.
+                _charged=False
+                with SessionLocal() as quota_db:
+                    _next_agent=quota_db.get(Agent,aid)
+                    if _next_agent is not None:
+                        try:
+                            enforce_ai_quota(quota_db,_next_requester,gid,1,_next_agent.max_output_tokens,estimated_room_context_token_upper_bound(quota_db,gid,aid,_next_requester))
+                            _charged=True
+                        except HTTPException:
+                            gen_log.info("gen queued mention dropped budget exhausted gid=%s aid=%s", gid, aid)
+                if _charged and key not in running:
                     running_requesters[key]=_next_requester
                     running[key]=asyncio.create_task(run_agent(gid,aid,_next_mid,_next_requester,"mention"))
 @app.delete("/groups/{gid}/generations/{aid}")
@@ -1700,6 +1733,12 @@ async def retry_generation(gid,aid,u:User=Depends(current_user),db:Session=Depen
 def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
     if not settings.demo_mode:
         raise HTTPException(404,"Demo mode is disabled")
+    # F-25: bootstrap mints Agent/Group rows directly, so apply the same caps
+    # as the normal creation paths plus a rate limit; otherwise delete-and-
+    # re-bootstrap accumulates orphaned agents without bound.
+    enforce_user_rate_limit(db,u.id,"demo-bootstrap",5,"Too many demo requests; try again later")
+    if db.query(Agent).filter_by(owner_id=u.id).count()>=50: raise HTTPException(422,"Agent limit reached")
+    if db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).count()>=50: raise HTTPException(422,"Room limit reached")
     existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="CommonRoom Demo").first()
     if existing:return out(existing)
     g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))

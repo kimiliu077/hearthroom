@@ -1,7 +1,10 @@
-import os, tempfile
+import os, secrets, tempfile
 os.environ.setdefault("DATABASE_URL","sqlite:///./test-commonroom.db")
 os.environ["ENVIRONMENT"]="test"
-os.environ["JWT_SECRET"]="test-secret-not-for-production-at-least-32-bytes"
+# F-04: no committed signing secret, even a test-only one. Each pytest
+# process mints its own fresh 64-hex-character JWT secret; tokens issued
+# under one process never verify under another.
+os.environ["JWT_SECRET"]=secrets.token_hex(32)
 os.environ["UPLOADS_DIR"]=tempfile.mkdtemp(prefix="commonroom-test-uploads-")
 os.environ["CORS_ORIGINS"]="http://testserver,http://localhost:3000,http://127.0.0.1:3000"
 import pytest

@@ -866,15 +866,55 @@ async function apiIsNew(oldPid: string): Promise<boolean> {
   return apiPid() !== oldPid;
 }
 
+// The JWT secret the live E2E API is running with, read out of its own
+// process environment before it is killed. F-04 made the secret
+// per-run random (playwright.config.ts interpolates ${e2eJwtSecret}
+// into a template literal), so the value exists nowhere else: not in
+// the config file, not in the test process. A restart that mints a
+// fresh secret 401s every pre-restart session, which is exactly how
+// the outage test failed in round 7. Linux: /proc/<pid>/environ;
+// macOS: `ps eww` prints the environment. "" when no API is live.
+function currentJwtSecret(): string {
+  const pid = apiPid();
+  if (!/^\d+$/.test(pid)) return "";
+  try {
+    if (process.platform === "darwin") {
+      const out = execSync(`ps eww -p ${pid}`, { encoding: "utf8" });
+      return out.match(/\bJWT_SECRET=([^\s]+)/)?.[1] ?? "";
+    }
+    const env = fs.readFileSync(`/proc/${pid}/environ`, "utf8");
+    return env.split("\0").find((e) => e.startsWith("JWT_SECRET="))?.slice("JWT_SECRET=".length) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+// The API webServer command out of playwright.config.ts, with the
+// ${e2eJwtSecret} interpolation resolved to the secret the live API
+// runs with (pass the value captured BEFORE the API was killed —
+// after the kill there is no process left to read it from). Prefers
+// the backtick template literal (the F-04 shape); falls back to a
+// plain double-quoted command. Throws rather than restarting with
+// a missing or default secret, which would silently 401 all
+// pre-restart sessions.
+function apiWebServerCommand(jwtSecret: string): string {
+  const config = fs.readFileSync(path.join(process.cwd(), "playwright.config.ts"), "utf8");
+  const tpl = config.match(/command:\s*`([\s\S]*?)`/)?.[1] ?? "";
+  const raw = tpl.includes("uvicorn commonroom.main:app")
+    ? tpl
+    : config.match(/command:\s*"([^"]+)"/)?.[1] ?? "";
+  if (!raw.includes("uvicorn commonroom.main:app")) throw new Error("API webServer command not found in playwright.config.ts");
+  if (!jwtSecret) throw new Error("could not determine the current E2E JWT secret; refusing to restart the API with a different secret");
+  return raw.replace(/\$\{e2eJwtSecret\}/g, jwtSecret);
+}
+
 // Restart the E2E API with extra env vars (same command the
 // webServer started it with, minus the `rm -f` DB reset so the
 // test's room survives). The webServer does not restart a process
 // a test kills, so a test that restarts the API must bring it
 // back itself (see the outage test below).
-function restartApiWithEnv(extraEnv: string) {
-  const config = fs.readFileSync(path.join(process.cwd(), "playwright.config.ts"), "utf8");
-  const command = config.match(/command:\s*"([^"]+)"/)?.[1] ?? "";
-  if (!command.includes("uvicorn commonroom.main:app")) throw new Error("API webServer command not found in playwright.config.ts");
+function restartApiWithEnv(extraEnv: string, jwtSecret = "") {
+  const command = apiWebServerCommand(jwtSecret || currentJwtSecret());
   // The command is `rm -f <db> && env ... alembic upgrade head &&
   // env ... uvicorn ...`: drop the `rm -f` reset (the DB holds the
   // test's room) and put the extra var on the `env` that runs
@@ -936,27 +976,31 @@ async function pointApiAtStub(stub: http.Server) {
       else reject(new Error("stub Ollama did not bind"));
     });
   });
+  const jwtSecret = currentJwtSecret();
   const oldPid = await killApi();
-  restartApiWithEnv(`OLLAMA_BASE_URL=http://127.0.0.1:${port}`);
+  restartApiWithEnv(`OLLAMA_BASE_URL=http://127.0.0.1:${port}`, jwtSecret);
   if (!(await apiIsNew(oldPid))) {
     // The restart did not take (old API still serving): try once more.
     await killApi();
-    restartApiWithEnv(`OLLAMA_BASE_URL=http://127.0.0.1:${port}`);
+    restartApiWithEnv(`OLLAMA_BASE_URL=http://127.0.0.1:${port}`, jwtSecret);
     if (!(await apiIsNew(oldPid))) {
-      try { await restoreApi(); } catch { /* best effort; the throw below is the real error */ }
+      try { await restoreApi(jwtSecret); } catch { /* best effort; the throw below is the real error */ }
       throw new Error("API pointed at stub Ollama did not become healthy");
     }
   }
 }
 
 // Bring back the original E2E API (no OLLAMA_BASE_URL override).
-// Always call this after pointApiAtStub, in a finally.
-async function restoreApi() {
+// Always call this after pointApiAtStub, in a finally. The secret is
+// captured before the kill (or passed in from a caller that already
+// captured it) so the restarted API verifies the same sessions.
+async function restoreApi(jwtSecret = "") {
+  const secret = jwtSecret || currentJwtSecret();
   await killApi();
-  restartApiWithEnv("");
+  restartApiWithEnv("", secret);
   if (!(await waitForApiHealth(30))) {
     await killApi();
-    restartApiWithEnv("");
+    restartApiWithEnv("", secret);
     await waitForApiHealth(30);
   }
 }
@@ -965,6 +1009,11 @@ test("during a server outage the banner stays on the saved confirmation instead 
   test.setTimeout(300_000);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
+  // The live API's JWT secret, captured just before the kill below
+  // (apiWebServerCommand needs it to restart with the same secret;
+  // declared here so the finally's restartApi never hits a TDZ
+  // when the try block fails before the kill).
+  let jwtSecret = "";
   // Restart helper: relaunch the E2E API with the EXACT environment
   // the webServer gave it (ENVIRONMENT=test, the test JWT_SECRET,
   // CORS_ORIGINS, DATABASE_URL, PYTHONPATH), read out of
@@ -974,16 +1023,16 @@ test("during a server outage the banner stays on the saved confirmation instead 
   // the default JWT secret, so every pre-restart session 401s and the
   // queued message never flushes (round 9 round 7: T22 failed on
   // exactly that — the page token verifies against the webServer API's
-  // secret but not the default one).
+  // secret but not the default one). Since F-04 the secret is
+  // per-run random and interpolated into a template literal, so it is
+  // captured from the live API process (jwtSecret, taken just before
+  // the kill below) and substituted back in by apiWebServerCommand.
   // NOTE: this process is not Playwright's webServer child, so it
   // survives the run: locally, kill any uvicorn on 8100 before the
   // next `playwright test` (else the webServer fails to start with
   // "already used"). On CI the runner is ephemeral, so it is harmless.
   const restartApi = () => {
-    const config = fs.readFileSync(path.join(process.cwd(), "playwright.config.ts"), "utf8");
-    const command = config.match(/command:\s*"([^"]+)"/)?.[1] ?? "";
-    if (!command.includes("uvicorn commonroom.main:app")) throw new Error("API webServer command not found in playwright.config.ts");
-    const withoutRm = command.split("&&").slice(1).join("&&").trim();
+    const withoutRm = apiWebServerCommand(jwtSecret).split("&&").slice(1).join("&&").trim();
     execSync(`nohup ${withoutRm} > /tmp/r9t22-api.log 2>&1 &`, {
       // The webServer runs the API from the project root (two levels
       // up from apps/web, same as its `cwd: "../.."`): one level up
@@ -1016,6 +1065,9 @@ test("during a server outage the banner stays on the saved confirmation instead 
     // a `sh -c` wrapper whose own command line contains the pattern,
     // so a naive ps+grep returns the wrapper — killing it leaves the
     // API running and no banner ever appears (first T22 run).
+    // Capture the secret while the API is still alive: after the
+    // kill there is no process left to read it from.
+    jwtSecret = currentJwtSecret();
     const pid = apiPid();
     expect(pid).toMatch(/^\d+$/);
     execSync(`kill ${pid}`);
@@ -29193,8 +29245,13 @@ test("an online send that keeps failing with 500 shows an error, keeps the text,
     await owner.getByRole("button", { name: "Send", exact: true }).click();
     await expect(owner.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 RECOVERED" }).first()).toBeVisible({ timeout: 30000 });
     await expect(member.locator("article[data-message-id]").filter({ hasText: "SENDFAIL1064 RECOVERED" }).first()).toBeVisible({ timeout: 30000 });
-    expect(await owner.locator("article[data-message-id]").count()).toBe(2);
-    expect(await member.locator("article[data-message-id]").count()).toBe(2);
+    // Poll, not a bare count: the list is rebuilt by the 2s refresh, so
+    // a synchronous read can land mid-refresh with only the optimistic
+    // message present (gate2 of the 1075 round read 1 here once; the
+    // single-test re-run passed — same class as the 1070 Leg B race
+    // fixed in the 1072 round).
+    await expect.poll(async () => owner.locator("article[data-message-id]").count(), { timeout: 15000 }).toBe(2);
+    await expect.poll(async () => member.locator("article[data-message-id]").count(), { timeout: 15000 }).toBe(2);
     console.log("round 1064: final recovery lands, 2 messages on both sides");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
     console.log(`round 1064: member scrollWidth=${scrollWidth}`);
@@ -29432,6 +29489,1279 @@ test("a DM attachment upload that fails with 500 shows an error, keeps the text 
     expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
     const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
     console.log(`round 1066: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM voice note whose message POST fails with 500 shows an error, queues nothing and recovers on retry at 390px (round 1067)", async ({ browser }: { browser: Browser }) => {
+  // Round 1067: FUNCTIONAL-FLOW PROBE #192 — the DM voice-note
+  // message-POST failure leg at 390px, no reload on either side.
+  // Rounds 812/817/835/848/861 probed the DM voice player viewport,
+  // round 1004 probed a DM voice note arriving live, round 9 round 8
+  // probed the room voice take queued offline (TypeError -> base64
+  // data URL in cr_offline_messages), and 1064/1065 probed the room
+  // and DM *text* send 500 legs — but no round ever stubbed the
+  // message POST of a DM voice take to 500. Product chain
+  // (sendVoiceDM, page.tsx:4327): the take is uploaded first (POST
+  // /attachments, real here), then POST /direct-threads/{id}/messages
+  // with content "🎙️ Voice message" and a fresh client_request_id;
+  // unlike the text send there is NO retry of the message POST. An
+  // online HTTP error is not a TypeError, so the take is NOT queued
+  // offline (queueVoiceOfflineDM only runs offline or on TypeError);
+  // the catch calls fail(e), so the app-error banner shows the server
+  // detail, the uploaded file stays on the attachment chip (the user
+  // can still send it), and no voice message lands on either side.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1067-dm-voice-fail-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const failVoiceMessagePost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/direct-threads/*/messages", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        messagePostAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "VOICEFAIL1067" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") uploadAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  const recordVoiceInDM = async (card: any) => {
+    const mic = card.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await card.page().waitForTimeout(2500);
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "DM Voice Fail 1067 Owner", `r1067-dm-voice-fail-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Voice Fail 1067 Member", memberEmail);
+    await createRoom(owner, "DM Voice Fail 1067 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Voice Fail 1067 Room")).toBeVisible();
+    console.log("round 1067: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice Fail 1067 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice Fail 1067 Owner");
+    console.log("round 1067: both DM dialogs open");
+    // Leg A: the voice take uploads fine, but its message POST 500s.
+    await failVoiceMessagePost(owner);
+    await recordVoiceInDM(ownerCard);
+    await expect.poll(async () => messagePostAttempts, { timeout: 30000 }).toBe(1);
+    expect(uploadAttempts).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("VOICEFAIL1067", { timeout: 15000 });
+    console.log("round 1067: banner shows VOICEFAIL1067 after exactly 1 upload POST and 1 message POST (no retry)");
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(ownerCard.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(ownerCard.locator(".recording-active")).toHaveCount(0);
+    await expect(ownerCard.getByText(/voice-\d+\.webm/)).toHaveCount(1);
+    console.log("round 1067: no voice message on either side, nothing queued offline, mic idle, uploaded take still on the chip");
+    // Leg B: recovery — unroute, record again; the new take lands
+    // exactly once on both sides (the failed attempt never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/direct-threads/*/messages");
+    await owner.unroute("**/attachments");
+    await recordVoiceInDM(ownerCard);
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await ownerCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    expect(await memberCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    console.log("round 1067: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1067: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1067: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room voice note whose message POST fails with 500 shows an error, queues nothing and recovers on retry at 390px (round 1068)", async ({ browser }: { browser: Browser }) => {
+  // Round 1068: FUNCTIONAL-FLOW PROBE #193 — the ROOM voice-note
+  // message-POST failure leg at 390px, no reload on the member side.
+  // Room voice happy path (room-voice.spec.ts, rounds 31/154/179/204/
+  // 220/221/226/256) and the offline queue leg (room-voice-offline,
+  // rounds 32/125/129/260/265/266/268/269, TypeError -> base64 data
+  // URL in cr_offline_messages) are covered, and 1067 probed the DM
+  // voice message POST 500 leg — but no round ever stubbed the
+  // message POST of a ROOM voice take to 500. Product chain
+  // (sendVoice, page.tsx:1734): the take is uploaded first (POST
+  // /attachments, real here), then POST /groups/{gid}/messages with
+  // content "🎙️ Voice message" and a fresh client_request_id; unlike
+  // the text send there is NO retry of the message POST. An online
+  // HTTP error is not a TypeError, so the take is NOT queued offline
+  // (queueVoiceOffline only runs offline or on TypeError); the catch
+  // calls fail(e), so the app-error banner shows the server detail,
+  // the uploaded file stays on the attachment chip (setAttachment is
+  // only cleared on success or on the queued branch), and no voice
+  // message lands on either side.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1068-room-voice-fail-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const failVoiceMessagePost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/groups/*/messages", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        messagePostAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "VOICEFAIL1068" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") uploadAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const recordVoiceInRoom = async (pg: Page) => {
+    const mic = pg.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(1);
+    await pg.waitForTimeout(2500);
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "Room Voice Fail 1068 Owner", `r1068-room-voice-fail-owner-${unique}@example.com`);
+    await registerMobile(member, "Room Voice Fail 1068 Member", memberEmail);
+    await createRoom(owner, "Room Voice Fail 1068 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Room Voice Fail 1068 Room")).toBeVisible();
+    console.log("round 1068: member joined");
+    // Leg A: the voice take uploads fine, but its message POST 500s.
+    await failVoiceMessagePost(owner);
+    await recordVoiceInRoom(owner);
+    await expect.poll(async () => messagePostAttempts, { timeout: 30000 }).toBe(1);
+    expect(uploadAttempts).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("VOICEFAIL1068", { timeout: 15000 });
+    console.log("round 1068: banner shows VOICEFAIL1068 after exactly 1 upload POST and 1 message POST (no retry)");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(owner.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    await expect(owner.getByText(/voice-\d+\.webm/)).toHaveCount(1);
+    console.log("round 1068: no voice message on either side, nothing queued offline, mic idle, uploaded take still on the chip");
+    // Leg B: recovery — unroute, record again; the new take lands
+    // exactly once on both sides (the failed attempt never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/groups/*/messages");
+    await owner.unroute("**/attachments");
+    await recordVoiceInRoom(owner);
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    console.log("round 1068: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1068: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1068: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a denied microphone permission shows an error and never starts recording, then recovers when permission is granted at 390px (round 1069)", async ({ browser }: { browser: Browser }) => {
+  // Round 1069: FUNCTIONAL-FLOW PROBE #194 — the mic-permission
+  // denial leg for ROOM voice at 390px, no reload on the member side.
+  // Every voice test so far runs with a fake media device (the flags
+  // auto-grant the mic), and no round ever drove the getUserMedia
+  // rejection branch: "Permission denied" / NotAllowedError hits are
+  // 0 across all specs, and no spec ever stubs getUserMedia. Product
+  // chain (startVoice, page.tsx:1780): getUserMedia rejects -> the
+  // catch calls fail(e), so the app-error banner shows the
+  // DOMException message and setRecording(true) never runs — no
+  // recording UI, no upload, no message, nothing queued offline. The
+  // mic button stays enabled so the user can retry. The room voice
+  // upload POST 500 leg stays a later candidate (1061 probed the
+  // room upload abort, 1066 the DM upload 500).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1069-mic-denied-member-${unique}@example.com`;
+  let uploadAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Deny the mic on the owner page only, behind a flag so Leg B can
+  // re-grant it without reinstalling the hook. The rejection mimics a
+  // real Chromium NotAllowedError.
+  await owner.addInitScript(() => {
+    const md = navigator.mediaDevices;
+    if (!md) return;
+    const orig = md.getUserMedia.bind(md);
+    (window as any).__denyMic1069 = true;
+    md.getUserMedia = async (...args: any[]) => {
+      if ((window as any).__denyMic1069) throw new DOMException("Permission denied", "NotAllowedError");
+      return (orig as any)(...args);
+    };
+  });
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST") uploadAttempts += 1;
+    await route.continue();
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const recordVoiceInRoom = async (pg: Page) => {
+    const mic = pg.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(1);
+    await pg.waitForTimeout(2500);
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "Mic Denied 1069 Owner", `r1069-mic-denied-owner-${unique}@example.com`);
+    await registerMobile(member, "Mic Denied 1069 Member", memberEmail);
+    await createRoom(owner, "Mic Denied 1069 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Mic Denied 1069 Room")).toBeVisible();
+    console.log("round 1069: member joined");
+    // Leg A: mic denied — banner, no recording state, nothing sent.
+    const mic = owner.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(owner.locator(".app-error")).toContainText("Permission denied", { timeout: 15000 });
+    console.log("round 1069: banner shows Permission denied");
+    expect(uploadAttempts).toBe(0);
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    await expect(mic).toBeEnabled();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1069: no recording state, no upload, no message, nothing queued, member sees nothing");
+    // Leg B: recovery — re-grant the mic, record again; the take
+    // lands exactly once on both sides.
+    await owner.evaluate(() => { (window as any).__denyMic1069 = false; });
+    await recordVoiceInRoom(owner);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBe(1);
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    console.log("round 1069: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1069: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1069: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a denied microphone permission in a DM shows an error and never starts recording, then recovers when permission is granted at 390px (round 1070)", async ({ browser }: { browser: Browser }) => {
+  // Round 1070: FUNCTIONAL-FLOW PROBE #195 — the mic-permission
+  // denial leg for DM voice at 390px, no reload on either side.
+  // Round 1069 probed the same denial for ROOM voice (startVoice,
+  // page.tsx:1780): banner, no recording state, no upload, nothing
+  // queued, mic stays enabled. The DM side uses the sibling code
+  // (startVoice in DirectDialog, page.tsx:4366): getUserMedia rejects
+  // -> the catch calls fail(e), so the app-error banner shows the
+  // DOMException message and setRecording(true) never runs. No round
+  // ever drove the DM getUserMedia rejection branch — "Permission
+  // denied" / NotAllowedError hits are only the 1069 room leg. The
+  // room voice upload POST 500 leg stays a later candidate (1061
+  // probed the room upload abort, 1066 the DM upload 500).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1070-dm-mic-denied-member-${unique}@example.com`;
+  let uploadAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Deny the mic on the owner page only, behind a flag so Leg B can
+  // re-grant it without reinstalling the hook. The rejection mimics a
+  // real Chromium NotAllowedError.
+  await owner.addInitScript(() => {
+    const md = navigator.mediaDevices;
+    if (!md) return;
+    const orig = md.getUserMedia.bind(md);
+    (window as any).__denyMic1070 = true;
+    md.getUserMedia = async (...args: any[]) => {
+      if ((window as any).__denyMic1070) throw new DOMException("Permission denied", "NotAllowedError");
+      return (orig as any)(...args);
+    };
+  });
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST") uploadAttempts += 1;
+    await route.continue();
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  const recordVoiceInDM = async (card: any) => {
+    const mic = card.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await card.page().waitForTimeout(2500);
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "DM Mic Denied 1070 Owner", `r1070-dm-mic-denied-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Mic Denied 1070 Member", memberEmail);
+    await createRoom(owner, "DM Mic Denied 1070 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Mic Denied 1070 Room")).toBeVisible();
+    console.log("round 1070: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Mic Denied 1070 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Mic Denied 1070 Owner");
+    console.log("round 1070: both DM dialogs open");
+    // Leg A: mic denied — banner, no recording state, nothing sent.
+    // The 2s refresh poll only clears "Failed to fetch" / WS /
+    // offline-saved banners (page.tsx:1008), so a plain expect on
+    // "Permission denied" is safe here (same as 1069).
+    const mic = ownerCard.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(owner.locator(".app-error")).toContainText("Permission denied", { timeout: 15000 });
+    console.log("round 1070: banner shows Permission denied");
+    expect(uploadAttempts).toBe(0);
+    await expect(ownerCard.locator(".recording-active")).toHaveCount(0);
+    await expect(mic).toBeEnabled();
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1070: no recording state, no upload, no message, nothing queued, member sees nothing");
+    // Leg B: recovery — re-grant the mic, record again; the take
+    // lands exactly once on both sides.
+    await owner.evaluate(() => { (window as any).__denyMic1070 = false; });
+    await recordVoiceInDM(ownerCard);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBe(1);
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await ownerCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    expect(await memberCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    console.log("round 1070: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1070: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1070: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room attachment upload that fails with 500 shows an error, keeps the text and leaves no chip, then recovers at 390px (round 1071)", async ({ browser }: { browser: Browser }) => {
+  // Round 1071: FUNCTIONAL-FLOW PROBE #196 — the ROOM attachment
+  // upload FAILURE leg at 390px, no reload on either side. Round
+  // 1061 probed the room upload failure as an ABORT (network-level
+  // -> "Failed to fetch", transient banner that needed a
+  // MutationObserver), and round 1066 probed the DM upload failure
+  // as a 500 (server detail, exactly 1 POST, no retry, no chip,
+  // text kept) — but no round ever drove the ROOM dialog's own
+  // uploadAttachment with an HTTP 500. Product chain (room
+  // uploadAttachment, page.tsx:1663): POST /attachments; a non-OK
+  // response throws Error(detail || "Upload failed"); the finally
+  // clears uploadingAttachment; the file input's onChange hands the
+  // throw to .catch(fail) (page.tsx:2466), so the server detail
+  // lands in the page-level app-error banner. Unlike the abort leg
+  // there is no retry here — exactly one POST — and no offline
+  // queue path at all for uploads. The banner carries a custom
+  // detail, not "Failed to fetch", so the 2s refresh poll
+  // (page.tsx:1008) does not clear it and a plain expect can assert
+  // it (1064/1066 precedent).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1071-room-upfail-member-${unique}@example.com`;
+  let uploadAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Room UpFail 1071 Owner", `r1071-room-upfail-owner-${unique}@example.com`);
+    await registerMobile(member, "Room UpFail 1071 Member", memberEmail);
+    await createRoom(owner, "Room UpFail 1071 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Room UpFail 1071 Room")).toBeVisible();
+    console.log("round 1071: member joined");
+    // Leg A: the room upload POST 500s with a distinctive detail.
+    uploadAttempts = 0;
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ROOMUPLOAD1071" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await owner.getByPlaceholder(/Share a thought/).fill("ROOM 1071: text kept after failed upload");
+    await owner.locator('input[type="file"]').setInputFiles({ name: "fail-up.txt", buffer: Buffer.from("FAIL-UP"), mimeType: "text/plain" });
+    await expect(owner.locator(".app-error")).toContainText("ROOMUPLOAD1071", { timeout: 15000 });
+    await expect.poll(() => uploadAttempts, { timeout: 15000 }).toBe(1);
+    console.log("round 1071: banner shows ROOMUPLOAD1071 after exactly 1 upload POST");
+    await expect(owner.getByText("fail-up.txt", { exact: true })).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("ROOM 1071: text kept after failed upload");
+    await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1071: no chip, text kept, Send free, nothing queued offline, member sees no banner");
+    // Leg B: the kept plain text sends with no phantom attachment.
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const textArticleOwner = owner.locator("article[data-message-id]").filter({ hasText: "ROOM 1071: text kept after failed upload" }).first();
+    await expect(textArticleOwner).toBeVisible({ timeout: 30000 });
+    await expect(textArticleOwner.getByRole("button", { name: "fail-up.txt" })).toHaveCount(0);
+    const textArticleMember = member.locator("article[data-message-id]").filter({ hasText: "ROOM 1071: text kept after failed upload" }).first();
+    await expect(textArticleMember).toBeVisible({ timeout: 30000 });
+    await expect(textArticleMember.getByRole("button", { name: "fail-up.txt" })).toHaveCount(0);
+    console.log("round 1071: plain text lands on both sides with no phantom attachment");
+    // Leg C: recovery — lift the stub, upload for real, send captioned.
+    await owner.unroute("**/attachments");
+    await owner.locator('input[type="file"]').setInputFiles({ name: "good-up.txt", buffer: Buffer.from("GOOD-UP"), mimeType: "text/plain" });
+    await expect(owner.getByText("good-up.txt", { exact: true })).toBeVisible({ timeout: 30000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("ROOM 1071: the file caption");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const fileArticleOwner = owner.locator("article[data-message-id]").filter({ hasText: "ROOM 1071: the file caption" }).first();
+    await expect(fileArticleOwner).toBeVisible({ timeout: 30000 });
+    await expect(fileArticleOwner.getByRole("button", { name: "good-up.txt" })).toBeVisible();
+    const fileArticleMember = member.locator("article[data-message-id]").filter({ hasText: "ROOM 1071: the file caption" }).first();
+    await expect(fileArticleMember).toBeVisible({ timeout: 30000 });
+    await expect(fileArticleMember.getByRole("button", { name: "good-up.txt" })).toBeVisible();
+    console.log("round 1071: recovery upload lands live on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1071: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1071: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM voice note whose upload POST fails with 500 shows an error, queues nothing and recovers on retry at 390px (round 1072)", async ({ browser }: { browser: Browser }) => {
+  // Round 1072: FUNCTIONAL-FLOW PROBE #197 — the DM voice-note
+  // upload-POST failure leg at 390px, no reload on either side.
+  // Rounds 1066/1071 probed the DM and room *file-attachment*
+  // upload 500 legs, 1067/1068 probed the DM and room voice
+  // *message* POST 500 legs, and 1061 probed a room upload abort —
+  // but no round ever stubbed the upload POST of a DM voice take to
+  // 500. Product chain (sendVoiceDM, page.tsx:4327): the take is
+  // uploaded first (POST /attachments via the DM uploadAttachment,
+  // page.tsx:4315), then POST /direct-threads/{id}/messages. On an
+  // upload 500 the throw happens before any message POST and before
+  // setAttachment, so there is NO retry, NO chip, NO message, and NO
+  // offline queue (the catch only queues offline or on TypeError);
+  // fail(e) shows the server detail in the app-error banner, and the
+  // mic is back to idle (stopVoice clears recording on stop).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1072-dm-voice-upfail-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const failVoiceUploadPost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "DMVOICEUP1072" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/direct-threads/*/messages", async (route) => {
+      if (route.request().method() === "POST") messagePostAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  const recordVoiceInDM = async (card: any) => {
+    const mic = card.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await card.page().waitForTimeout(2500);
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "DM Voice UpFail 1072 Owner", `r1072-dm-voice-upfail-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Voice UpFail 1072 Member", memberEmail);
+    await createRoom(owner, "DM Voice UpFail 1072 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Voice UpFail 1072 Room")).toBeVisible();
+    console.log("round 1072: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice UpFail 1072 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice UpFail 1072 Owner");
+    console.log("round 1072: both DM dialogs open");
+    // Leg A: the voice take's upload POST 500s — nothing else happens.
+    await failVoiceUploadPost(owner);
+    await recordVoiceInDM(ownerCard);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBe(1);
+    expect(messagePostAttempts).toBe(0);
+    await expect(owner.locator(".app-error")).toContainText("DMVOICEUP1072", { timeout: 15000 });
+    console.log("round 1072: banner shows DMVOICEUP1072 after exactly 1 upload POST and 0 message POSTs (no retry)");
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(ownerCard.getByText(/voice-\d+\.webm/)).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(ownerCard.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(ownerCard.locator(".recording-active")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1072: no voice message on either side, no chip, nothing queued offline, mic idle, member sees no banner");
+    // Leg B: recovery — unroute, record again; the new take lands
+    // exactly once on both sides (the failed attempt never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/attachments");
+    await owner.unroute("**/direct-threads/*/messages");
+    await recordVoiceInDM(ownerCard);
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await ownerCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    expect(await memberCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    console.log("round 1072: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1072: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1072: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room voice note whose upload POST fails with 500 shows an error, queues nothing and recovers on retry at 390px (round 1073)", async ({ browser }: { browser: Browser }) => {
+  // Round 1073: FUNCTIONAL-FLOW PROBE #198 — the ROOM voice-note
+  // upload-POST failure leg at 390px, no reload on either side.
+  // Rounds 1066/1071 probed the DM and room *file-attachment*
+  // upload 500 legs, 1067/1068 probed the DM and room voice
+  // *message* POST 500 legs, 1072 probed the DM voice upload 500
+  // leg, and 1061 probed a room upload abort — but no round ever
+  // stubbed the upload POST of a ROOM voice take to 500. Product
+  // chain (sendVoice, page.tsx:1734): the take is uploaded first
+  // (POST /attachments via the room uploadAttachment, page.tsx:1663,
+  // setChip only after a successful upload), then POST
+  // /groups/{gid}/messages. On an upload 500 the throw happens
+  // before any message POST and before setAttachment, so there is NO
+  // retry, NO chip, NO message, and NO offline queue (the catch
+  // only queues offline or on TypeError); fail(e) shows the server
+  // detail in the app-error banner, and the mic is back to idle
+  // (stopVoice clears recording on stop). The upload count is polled,
+  // not read bare: stopVoice fires onstop -> void sendVoice, so the
+  // upload POST lands asynchronously after the mic click (round 1070
+  // Leg B race, fixed for 1069/1070 in the 1072 round).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1073-room-voice-upfail-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const failVoiceUploadPost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ROOMVOICEUP1073" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "POST") messagePostAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const recordVoiceInRoom = async (pg: Page) => {
+    const mic = pg.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(1);
+    await pg.waitForTimeout(2500);
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "Room Voice UpFail 1073 Owner", `r1073-room-voice-upfail-owner-${unique}@example.com`);
+    await registerMobile(member, "Room Voice UpFail 1073 Member", memberEmail);
+    await createRoom(owner, "Room Voice UpFail 1073 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Room Voice UpFail 1073 Room")).toBeVisible();
+    console.log("round 1073: member joined");
+    // Leg A: the voice take's upload POST 500s — nothing else happens.
+    await failVoiceUploadPost(owner);
+    await recordVoiceInRoom(owner);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("ROOMVOICEUP1073", { timeout: 15000 });
+    expect(messagePostAttempts).toBe(0);
+    console.log("round 1073: banner shows ROOMVOICEUP1073 after exactly 1 upload POST and 0 message POSTs (no retry)");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(owner.getByText(/voice-\d+\.webm/)).toHaveCount(0);
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    await expect(owner.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1073: no voice message on either side, no chip, nothing queued offline, mic idle, member sees no banner");
+    // Leg B: recovery — unroute, record again; the new take lands
+    // exactly once on both sides (the failed attempt never stored
+    // anything, so the retry cannot duplicate).
+    await owner.unroute("**/attachments");
+    await owner.unroute("**/groups/*/messages");
+    await recordVoiceInRoom(owner);
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    console.log("round 1073: retry recovery lands exactly once on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1073: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1073: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM voice note whose upload POST aborts is queued offline and flushes on recovery at 390px (round 1074)", async ({ browser }: { browser: Browser }) => {
+  // Round 1074: FUNCTIONAL-FLOW PROBE #199 — the DM voice-note
+  // upload-POST abort leg at 390px, no reload on either side.
+  // Rounds 1066/1071 probed the DM and room *file-attachment*
+  // upload 500 legs, 1067/1068 probed the DM and room voice
+  // *message* POST 500 legs, 1072/1073 probed the DM and room voice
+  // upload 500 legs, and 1061 probed a room *file* upload abort —
+  // but no round ever aborted the upload POST of a DM voice take
+  // while online. Product chain (sendVoiceDM, page.tsx:4327): the
+  // take is uploaded first (POST /attachments via the DM
+  // uploadAttachment, page.tsx:4315), then POST
+  // /direct-threads/{id}/messages. An abort makes fetch reject with
+  // a TypeError, and the catch queues the take offline (the
+  // `e instanceof TypeError` branch — same branch the offline legs
+  // round 10 round 4 / 126 / 130 hit via navigator.onLine false,
+  // but here the browser stays online and only the upload fails):
+  // queueVoiceOfflineDM stores the take as a base64 data URL in
+  // cr_offline_messages and fail() shows the offline-saved banner.
+  // Unlike the 500 legs there IS a queue; unlike the offline legs
+  // the flush needs no reconnect — flushOffline runs after every
+  // successful refresh, so once the abort route is lifted the queued
+  // take re-uploads and lands exactly once without a re-record.
+  // While the abort route is installed the flush retries also abort,
+  // so uploadAttempts grows past 1 (assert >= 1, not exactly 1) and
+  // the queue stays at length 1.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1074-dm-voice-upabort-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const abortVoiceUploadPost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/direct-threads/*/messages", async (route) => {
+      if (route.request().method() === "POST") messagePostAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  const recordVoiceInDM = async (card: any) => {
+    const mic = card.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await card.page().waitForTimeout(2500);
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "DM Voice UpAbort 1074 Owner", `r1074-dm-voice-upabort-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Voice UpAbort 1074 Member", memberEmail);
+    await createRoom(owner, "DM Voice UpAbort 1074 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Voice UpAbort 1074 Room")).toBeVisible();
+    console.log("round 1074: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice UpAbort 1074 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice UpAbort 1074 Owner");
+    console.log("round 1074: both DM dialogs open");
+    // Leg A: the voice take's upload POST aborts while online — the
+    // take is queued offline (TypeError branch), nothing is posted.
+    await abortVoiceUploadPost(owner);
+    await recordVoiceInDM(ownerCard);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    expect(messagePostAttempts).toBe(0);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1074: offline-saved banner after aborted upload, 0 message POSTs");
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].voice).toBeTruthy();
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].payload.content).toBe("🎙️ Voice message");
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(ownerCard.getByText(/voice-\d+\.webm/)).toHaveCount(0);
+    await expect(ownerCard.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(ownerCard.locator(".recording-active")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1074: take queued offline (length 1, with audio + thread), no voice message on either side, no chip, mic idle, member sees no banner");
+    // Leg B: recovery — lift the abort and let the refresh flush
+    // deliver the queued take; no re-record. The flush re-uploads
+    // (uploadAttempts grows) and posts exactly once on both sides.
+    await owner.unroute("**/attachments");
+    await owner.unroute("**/direct-threads/*/messages");
+    await expect(ownerCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("🎙️ Voice message", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await ownerCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    expect(await memberCard.getByText("🎙️ Voice message", { exact: true }).count()).toBe(1);
+    await expect.poll(async () => owner.evaluate(() => localStorage.getItem("cr_offline_messages")), { timeout: 15000 }).toBeNull();
+    // Note: uploadAttempts stays 1 — the flush re-upload happens
+    // after unroute, so the counting route handler no longer sees
+    // it. The flush itself is proven by the message landing once on
+    // both sides with the queue empty.
+    console.log("round 1074: flush delivered the queued take exactly once on both sides, queue empty");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1074: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1074: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room voice note whose upload POST aborts is queued offline and flushes on recovery at 390px (round 1075)", async ({ browser }: { browser: Browser }) => {
+  // Round 1075: FUNCTIONAL-FLOW PROBE #200 — the ROOM voice-note
+  // upload-POST abort leg at 390px, no reload on either side.
+  // Rounds 1066/1071 probed the DM and room *file-attachment*
+  // upload 500 legs, 1067/1068 probed the DM and room voice
+  // *message* POST 500 legs, 1072/1073 probed the DM and room voice
+  // upload 500 legs, 1074 probed the DM voice upload abort leg, and
+  // 1061 probed a room *file* upload abort — but no round ever
+  // aborted the upload POST of a ROOM voice take while online.
+  // Product chain (sendVoice, page.tsx:1734): the take is uploaded
+  // first (POST /attachments via the room uploadAttachment,
+  // page.tsx:1663, setChip only after a successful upload), then
+  // POST /groups/{gid}/messages. An abort makes fetch reject with a
+  // TypeError, and the catch queues the take offline (the
+  // `e instanceof TypeError` branch — same branch the offline legs
+  // round 9 round 8 hit via navigator.onLine false, but here the
+  // browser stays online and only the upload fails):
+  // queueVoiceOffline stores the take as a base64 data URL in
+  // cr_offline_messages (with gid, no thread_id) and setError shows
+  // the offline-saved banner. Unlike the 500 legs there IS a queue;
+  // unlike the offline legs the flush needs no reconnect —
+  // flushOffline runs after every successful refresh, so once the
+  // abort route is lifted the queued take re-uploads and lands
+  // exactly once without a re-record. While the abort route is
+  // installed the flush retries also abort, so uploadAttempts grows
+  // past 1 (assert >= 1, not exactly 1) and the queue stays at
+  // length 1. Upload count is polled, not read bare: stopVoice
+  // fires onstop -> void sendVoice, so the upload POST lands
+  // asynchronously after the mic click (round 1070 Leg B race).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1075-room-voice-upabort-member-${unique}@example.com`;
+  let messagePostAttempts = 0;
+  let uploadAttempts = 0;
+  const abortVoiceUploadPost = async (pg: Page) => {
+    messagePostAttempts = 0;
+    uploadAttempts = 0;
+    await pg.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+    await pg.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "POST") messagePostAttempts += 1;
+      await route.continue();
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const recordVoiceInRoom = async (pg: Page) => {
+    const mic = pg.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(1);
+    await pg.waitForTimeout(2500);
+    await mic.click();
+    await expect(pg.locator(".recording-active")).toHaveCount(0);
+  };
+  try {
+    await registerMobile(owner, "Room Voice UpAbort 1075 Owner", `r1075-room-voice-upabort-owner-${unique}@example.com`);
+    await registerMobile(member, "Room Voice UpAbort 1075 Member", memberEmail);
+    await createRoom(owner, "Room Voice UpAbort 1075 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Room Voice UpAbort 1075 Room")).toBeVisible();
+    console.log("round 1075: member joined");
+    // Leg A: the voice take's upload POST aborts while online — the
+    // take is queued offline (TypeError branch), nothing is posted.
+    await abortVoiceUploadPost(owner);
+    await recordVoiceInRoom(owner);
+    await expect.poll(async () => uploadAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    expect(messagePostAttempts).toBe(0);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1075: offline-saved banner after aborted upload, 0 message POSTs");
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].gid).toBeTruthy();
+    expect(queued[0].thread_id).toBeFalsy();
+    expect(queued[0].voice).toBeTruthy();
+    expect(queued[0].voice.dataUrl).toMatch(/^data:audio/);
+    expect(queued[0].payload.content).toBe("🎙️ Voice message");
+    expect(queued[0].payload.attachment_id).toBeNull();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /Play voice note/ })).toHaveCount(0);
+    await expect(owner.getByText(/voice-\d+\.webm/)).toHaveCount(0);
+    await expect(owner.locator('button[title="Record voice"]')).toBeEnabled();
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1075: take queued offline (length 1, with gid + base64 voice), no voice message on either side, no chip, mic idle, member sees no banner");
+    // Leg B: recovery — lift the abort and let the refresh flush
+    // deliver the queued take; no re-record. The flush re-uploads
+    // (uploadAttempts grows) and posts exactly once on both sides.
+    await owner.unroute("**/attachments");
+    await owner.unroute("**/groups/*/messages");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    await expect(ownerArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    expect(await owner.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    expect(await member.locator("article[data-message-id]").filter({ hasText: "🎙️ Voice message" }).count()).toBe(1);
+    await expect.poll(async () => owner.evaluate(() => localStorage.getItem("cr_offline_messages")), { timeout: 15000 }).toBeNull();
+    // Note: uploadAttempts stays past 1 only while the abort route is
+    // installed; the flush re-upload happens after unroute, so the
+    // counting route handler no longer sees it. The flush itself is
+    // proven by the message landing once on both sides with the queue
+    // empty.
+    console.log("round 1075: flush delivered the queued take exactly once on both sides, queue empty");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1075: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1075: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM attachment upload whose POST aborts shows an error, keeps the text and leaves no chip, then recovers at 390px (round 1076)", async ({ browser }: { browser: Browser }) => {
+  // 1076: FUNCTIONAL-FLOW PROBE #201 — the DM attachment upload
+  // ABORT leg at 390px, no reload on either side. 1066 probed the DM
+  // attachment upload 500 leg and 1061 probed the ROOM file upload
+  // abort leg, but no round ever aborted the DM dialog's own upload
+  // POST. Product chain (DirectDialog uploadAttachment,
+  // page.tsx:4315): POST /attachments with thread_id; an abort makes
+  // fetch reject with TypeError, and uploadAttachment has no catch of
+  // its own, so the throw reaches the file input's onChange
+  // .catch(fail) (page.tsx:4449) and fail sets the page-level banner
+  // to "Failed to fetch" (page.tsx:1384). Unlike the voice paths
+  // there is no offline queue for plain attachments (1066 already
+  // showed a 500 leaves nothing queued), and the finally clears
+  // uploadingAttachment so Send stays usable. The banner is transient
+  // "Failed to fetch": the 2s refresh poll clears it (page.tsx:1008),
+  // so this test uses the 1061 MutationObserver pattern and polls a
+  // flag instead of asserting the banner directly.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1076-dm-upabort-member-${unique}@example.com`;
+  let uploadAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  try {
+    await registerMobile(owner, "DM UpAbort 1076 Owner", `r1076-dm-upabort-owner-${unique}@example.com`);
+    await registerMobile(member, "DM UpAbort 1076 Member", memberEmail);
+    await createRoom(owner, "DM UpAbort 1076 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=invite=").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM UpAbort 1076 Room")).toBeVisible();
+    console.log("round 1076: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM UpAbort 1076 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM UpAbort 1076 Owner");
+    console.log("round 1076: both DM dialogs open");
+    // Leg A: the DM upload POST aborts while online.
+    uploadAttempts = 0;
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") {
+        uploadAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+    await owner.evaluate(() => {
+      (window as any).__bannerSeen1076 = false;
+      const obs = new MutationObserver(() => {
+        const el = document.querySelector(".app-error");
+        if (el && el.textContent?.includes("Failed to fetch")) (window as any).__bannerSeen1076 = true;
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      (window as any).__bannerObs1076 = obs;
+    });
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1076: text kept after aborted upload");
+    await ownerCard.locator('input[type="file"]').setInputFiles({ name: "fail-dm.txt", buffer: Buffer.from("FAIL-DM"), mimeType: "text/plain" });
+    await expect.poll(() => owner.evaluate(() => (window as any).__bannerSeen1076 as boolean), { timeout: 15000 }).toBe(true);
+    await owner.evaluate(() => (window as any).__bannerObs1076?.disconnect());
+    await expect.poll(() => uploadAttempts, { timeout: 15000 }).toBe(1);
+    console.log("round 1076: banner shown after exactly 1 aborted upload POST");
+    await expect(ownerCard.getByText("fail-dm.txt", { exact: true })).toHaveCount(0);
+    await expect(ownerCard.getByPlaceholder("Write a private message")).toHaveValue("DM 1076: text kept after aborted upload");
+    await expect(ownerCard.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    const memberBanner = await member.evaluate(() => document.querySelector(".app-error")?.textContent || "");
+    expect(memberBanner, "member side shows no banner").toBe("");
+    console.log("round 1076: no chip, text kept, Send free, nothing queued offline, member clean");
+    // Leg B: the kept plain text sends with no phantom attachment.
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerCard.getByText("DM 1076: text kept after aborted upload")).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByText("DM 1076: text kept after aborted upload")).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: "fail-dm.txt" })).toHaveCount(0);
+    console.log("round 1076: plain text lands on both sides with no phantom attachment");
+    // Leg C: recovery — lift the abort, upload for real, send captioned.
+    await owner.unroute("**/attachments");
+    await ownerCard.locator('input[type="file"]').setInputFiles({ name: "good-dm.txt", buffer: Buffer.from("GOOD-DM"), mimeType: "text/plain" });
+    await expect(ownerCard.getByText("good-dm.txt", { exact: true })).toBeVisible({ timeout: 30000 });
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1076: the file caption");
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(ownerCard.getByText("DM 1076: the file caption", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(ownerCard.getByRole("button", { name: "good-dm.txt · 1 KB" })).toBeVisible({ timeout: 15000 });
+    await expect(memberCard.getByText("DM 1076: the file caption", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByRole("button", { name: "good-dm.txt · 1 KB" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1076: recovery upload lands live on both sides");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1076: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1076: owner scrollWidth=${ownerScrollWidth}`);
     expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
   } finally {
     await ownerCtx.close();

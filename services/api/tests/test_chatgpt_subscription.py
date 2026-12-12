@@ -164,8 +164,31 @@ def test_oauth_import_and_agents_are_isolated_per_commonroom_user(client,monkeyp
     nonce=client.post("/model-connections/chatgpt/bootstrap",json={"import_code":code}).json()["nonce"]
     imported=client.post("/model-connections/chatgpt/import",json={"import_code":code,"client_id":"issued","access_token":"a"*30,"refresh_token":"r"*30,"id_token":"i"*30,"scopes":[REQUIRED_SCOPE],"expires_in":3600,"nonce":nonce})
     assert imported.status_code==200 and imported.json()["connected"] is True
+    # F-21 intentional change: import stores no scopes (fail-closed), so the
+    # caller-claimed REQUIRED_SCOPE in the import body does not authorize
+    # agent creation until a provider-verified refresh fills scopes in.
+    assert imported.json()["scope_authorized"] is False
     assert client.get("/model-connections/chatgpt",headers=auth(first)).json()["connected"] is True
     assert client.get("/model-connections/chatgpt",headers=auth(second)).json()["connected"] is False
+    assert client.get("/model-connections/chatgpt",headers=auth(first)).json()["scope_authorized"] is False
+    blocked=client.post("/agents",headers=auth(first),json={"name":"TooSoon","provider":"chatgpt_subscription","model":"visible"})
+    assert blocked.status_code==409
+    # Listing models triggers a provider-verified refresh; the mocked
+    # refresh response carries the scope, which fills the stored scopes in.
+    class RefreshResponse:
+        is_error=False
+        def json(self): return {"access_token":"a"*30,"refresh_token":"r"*30,"expires_in":3600,"scope":REQUIRED_SCOPE}
+    class ModelsResponse:
+        is_error=False
+        def json(self): return {"models":[{"slug":"visible","display_name":"Visible","visibility":"list"}]}
+    class ChatGPTClient:
+        async def post(self,*args,**kwargs): return RefreshResponse()
+        async def get(self,*args,**kwargs): return ModelsResponse()
+        async def aclose(self): return None
+    monkeypatch.setattr(chatgpt_subscription.httpx,"AsyncClient",lambda **kwargs:ChatGPTClient())
+    models=client.get("/model-connections/chatgpt/models",headers=auth(first))
+    assert models.status_code==200 and models.json()["models"]==[{"id":"visible","name":"Visible"}]
+    assert client.get("/model-connections/chatgpt",headers=auth(first)).json()["scope_authorized"] is True
     own=client.post("/agents",headers=auth(first),json={"name":"Nomi","provider":"chatgpt_subscription","model":"visible"})
     paid_fallback=client.post("/agents",headers=auth(first),json={"name":"Bad","provider":"chatgpt_subscription","model":"visible","api_key":"sk-never"})
     other=client.post("/agents",headers=auth(second),json={"name":"Other","provider":"chatgpt_subscription","model":"visible"})

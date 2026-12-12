@@ -782,7 +782,10 @@ def test_owner_can_authorize_members_to_add_and_remove_their_own_agents(client):
     assert client.post("/groups/invites/accept",headers=auth(other),json={"invite_token":invitation["invite_token"]}).status_code==200
     other_agent=client.post(f"/groups/{group['id']}/agents/new",headers=auth(other),json={"name":"OtherHelper","provider":"mock"}).json()
     assert client.delete(f"/groups/{group['id']}/agents/{other_agent['id']}",headers=auth(member)).status_code==403
-    assert client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":other_agent["id"],"proactive_enabled":True}).status_code==200
+    # F-22 intentional change: re-activating/reconfiguring an existing link
+    # now needs room owner AND agent owner, so the room owner can no longer
+    # reconfigure another member's agent (was 200 before the fix).
+    assert client.post(f"/groups/{group['id']}/agents",headers=auth(owner),json={"agent_id":other_agent["id"],"proactive_enabled":True}).status_code==403
     assert client.delete(f"/groups/{group['id']}/agents/{created.json()['id']}",headers=auth(member)).status_code==200
 
 def test_agent_can_be_deleted_only_by_its_owner(client):
