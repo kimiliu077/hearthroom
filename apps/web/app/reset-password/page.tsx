@@ -66,7 +66,7 @@ export default function ResetPassword() {
   return (
     <main className="account-action-shell">
       <form className="account-action-card" onSubmit={submit}>
-        <Link href="/">← CommonRoom</Link>
+        <Link href="/">← Hearthroom</Link>
         <h1>Choose a new password</h1>
         <div style={{ position: "relative" }}>
           <input

@@ -3,7 +3,7 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import engine_from_config, pool
-from commonroom.models import Base
+from hearthroom.models import Base
 config=context.config
 if os.getenv("DATABASE_URL"): config.set_main_option("sqlalchemy.url",os.environ["DATABASE_URL"])
 target_metadata=Base.metadata

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { devices, expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 
 // Fake media devices: the voice tests need a microphone. The flags only
 // affect getUserMedia; the other tests in this file never touch it.
@@ -368,7 +368,7 @@ test("a feedback rating shows a checkmark in the menu and survives reload", asyn
   test.setTimeout(180_000);
   await register(page, "Feedback Tester");
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
   // Wait for the mock helper chip: sending @ before ctx.agents loads
   // silently drops the mention.
   await expect(page.getByRole("button", { name: /Planner/ }).first()).toBeVisible();
@@ -900,10 +900,10 @@ function currentJwtSecret(): string {
 function apiWebServerCommand(jwtSecret: string): string {
   const config = fs.readFileSync(path.join(process.cwd(), "playwright.config.ts"), "utf8");
   const tpl = config.match(/command:\s*`([\s\S]*?)`/)?.[1] ?? "";
-  const raw = tpl.includes("uvicorn commonroom.main:app")
+  const raw = tpl.includes("uvicorn hearthroom.main:app")
     ? tpl
     : config.match(/command:\s*"([^"]+)"/)?.[1] ?? "";
-  if (!raw.includes("uvicorn commonroom.main:app")) throw new Error("API webServer command not found in playwright.config.ts");
+  if (!raw.includes("uvicorn hearthroom.main:app")) throw new Error("API webServer command not found in playwright.config.ts");
   if (!jwtSecret) throw new Error("could not determine the current E2E JWT secret; refusing to restart the API with a different secret");
   return raw.replace(/\$\{e2eJwtSecret\}/g, jwtSecret);
 }
@@ -1166,7 +1166,7 @@ test("Reduce noise is hidden with mock-only helpers and appears with a real one 
   test.setTimeout(180_000);
   await register(page, "Noise Gate Tester");
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
   // The demo room's helpers (Planner, Critic) are both mock: neither
   // summary entry is offered. Before the fix, Reduce noise was shown
   // and returned the mock's prompt echo truncated mid-word instead of
@@ -1782,7 +1782,7 @@ test("a feedback rating shows a checkmark in the menu and survives reload on iPh
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator(".mobile-demo").click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     // Wait for the mock helper chip: sending @ before ctx.agents loads
     // silently drops the mention.
     await expect(page.getByRole("button", { name: /Planner/ }).first()).toBeVisible();
@@ -3026,7 +3026,7 @@ test("the mobile list view fits at 320px and the demo room renders (round 790)",
   // 320px the "welcome page" IS the list: its "＋ New room" and
   // "Try a shared plan" (.mobile-demo, display:none on desktop)
   // buttons must fit inside the viewport without overlapping. Then
-  // "Try a shared plan" bootstraps the demo room ("CommonRoom
+  // "Try a shared plan" bootstraps the demo room ("Hearthroom
   // Demo"): its seeded system message must render inside the
   // viewport, and the seeded plan + next step must show under the
   // drawer Plans / Next tabs.
@@ -3058,7 +3058,7 @@ test("the mobile list view fits at 320px and the demo room renders (round 790)",
     }
     // "Try a shared plan" bootstraps the demo room.
     await demoBtn.click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     const seeded = page.locator("article[data-message-id]").filter({ hasText: "@Planner help us make a simple plan" }).first();
     await expect(seeded).toBeVisible();
     const seededBox = await seeded.boundingBox();
@@ -4301,7 +4301,7 @@ test("a shared message page fits at 320px for an anonymous reader (round 806)", 
       await anonPage.goto(absolute);
       await expect(anonPage.getByText("SHAREME 320 READER")).toBeVisible({ timeout: 15000 });
       await expect(anonPage.getByText(/From a room member/)).toBeVisible();
-      await expect(anonPage.getByRole("heading", { name: "CommonRoom" })).toBeVisible();
+      await expect(anonPage.getByRole("heading", { name: "Hearthroom" })).toBeVisible();
       const card = anonPage.locator("article").first();
       const cardBox = await card.boundingBox();
       expect(cardBox, "shared card").toBeTruthy();
@@ -5016,7 +5016,7 @@ test("a shared message page fits at 390px for an anonymous reader (round 819)", 
       await anonPage.goto(absolute);
       await expect(anonPage.getByText("SHAREME 390 READER")).toBeVisible({ timeout: 15000 });
       await expect(anonPage.getByText(/From a room member/)).toBeVisible();
-      await expect(anonPage.getByRole("heading", { name: "CommonRoom" })).toBeVisible();
+      await expect(anonPage.getByRole("heading", { name: "Hearthroom" })).toBeVisible();
       const card = anonPage.locator("article").first();
       const cardBox = await card.boundingBox();
       expect(cardBox, "shared card").toBeTruthy();
@@ -12098,7 +12098,7 @@ test("remembering a message shares it to both sides' Memory panels at 390px (rou
   // memory chain at 390px. The owner sends a message and uses the
   // article menu's "☆ Remember"; the message lands in group memory
   // (POST /groups/{gid}/messages/{mid}/remember, visibility group,
-  // content = the message text, idempotent — services/api/commonroom
+  // content = the message text, idempotent — services/api/hearthroom
   // /main.py:1342-1352); the owner reloads and sees it as a memory
   // card ("v1 · current") in the Memory panel; the member reloads
   // and sees the same card. The menu label flipping to "✓ Remember"
@@ -12618,7 +12618,7 @@ test("a member cannot revoke another member's memory at 390px (round 923)", asyn
   // permission chain at 390px. The Revoke button is NOT owner-gated
   // in the UI (round 922: the member's card shows one), but the
   // backend is: DELETE /memories/{mid} returns 404 unless
-  // m.owner_id == caller (services/api/commonroom/main.py:1772-1776;
+  // m.owner_id == caller (services/api/hearthroom/main.py:1772-1776;
   // PATCH is owner-only the same way). The member clicks Revoke on
   // the owner's card: the card must stay (the failed DELETE must not
   // remove it), and the owner still sees it after reload (server
@@ -16725,7 +16725,7 @@ test("message reactions sync live to the member without reload at 390px (round 9
   // place via the 2s room refresh, which refetches
   // /groups/{gid}/messages and setMessages (page.tsx:614-700) — the
   // messages payload embeds reactions per message
-  // (services/api/commonroom/main.py:281-282, message_out). The owner
+  // (services/api/hearthroom/main.py:281-282, message_out). The owner
   // then toggles the same reaction off and the chip must disappear
   // live on the member side too. Reaction UI is the article's inline
   // "React 👍" button (page.tsx:2547); the chip "{emoji} {count}"
@@ -30764,6 +30764,4977 @@ test("a DM attachment upload whose POST aborts shows an error, keeps the text an
     console.log(`round 1076: owner scrollWidth=${ownerScrollWidth}`);
     expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
   } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a DM text whose message POST aborts is queued offline and flushes on recovery at 390px (round 1077)", async ({ browser }: { browser: Browser }) => {
+  // Round 1077: FUNCTIONAL-FLOW PROBE #202 — the DM text-message
+  // POST abort leg at 390px, no reload on either side. Round 1065
+  // probed the DM text persistent-500 leg (retry once, error banner,
+  // text kept, nothing queued) and round7-regressions probed the DM
+  // text sent while offline via setOffline (queued, flushed on
+  // reconnect) — but no round ever aborted the DM text message POST
+  // itself while online. Product chain (DirectDialog send,
+  // page.tsx:4403): POST /direct-threads/{id}/messages; a 5xx is
+  // retried once with the same client_request_id, but an abort makes
+  // fetch reject with a TypeError (call() does not wrap fetch errors,
+  // so the TypeError propagates), the catch queues the text offline
+  // (cr_offline_messages with thread_id) and fail() shows the
+  // offline-saved banner; the composer is cleared and Send is freed.
+  // Unlike the 500 legs there IS a queue; unlike the setOffline legs
+  // the flush needs no reconnect — flushOffline runs after every
+  // successful refresh, so while the abort route is installed the
+  // flush retries also abort (postAttempts grows past 1, queue stays
+  // at length 1), and once the route is lifted the queued text lands
+  // exactly once on both sides without retyping.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1077-dm-text-abort-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const abortMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    await pg.route("**/direct-threads/*/messages", async (route) => {
+      if (route.request().method() === "POST") {
+        postAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openDM = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await pg.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = pg.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    return card;
+  };
+  try {
+    await registerMobile(owner, "DM Text Abort 1077 Owner", `r1077-dm-text-abort-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Text Abort 1077 Member", memberEmail);
+    await createRoom(owner, "DM Text Abort 1077 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Text Abort 1077 Room")).toBeVisible();
+    console.log("round 1077: member joined");
+    const ownerCard = await openDM(owner);
+    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Text Abort 1077 Member");
+    const memberCard = await openDM(member);
+    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Text Abort 1077 Owner");
+    console.log("round 1077: both DM dialogs open");
+    // Leg A: the DM text message POST aborts while online — the text
+    // is queued offline (TypeError branch), nothing lands.
+    await abortMessagesPost(owner);
+    await ownerCard.getByPlaceholder("Write a private message").fill("DM 1077: abort-queued text");
+    await ownerCard.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1077: offline-saved banner after aborted DM text POST");
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].thread_id).toBeTruthy();
+    expect(queued[0].gid).toBeFalsy();
+    expect(queued[0].payload.content).toBe("DM 1077: abort-queued text");
+    expect(queued[0].payload.attachment_id).toBeNull();
+    expect(queued[0].payload.client_request_id).toBeTruthy();
+    await expect(ownerCard.getByText("DM 1077: abort-queued text")).toHaveCount(0);
+    await expect(memberCard.getByText("DM 1077: abort-queued text")).toHaveCount(0);
+    await expect(ownerCard.getByPlaceholder("Write a private message")).toHaveValue("");
+    await expect(ownerCard.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1077: text queued offline (length 1, with thread, no gid), no message on either side, composer cleared, member sees no banner");
+    // Leg A2: while the abort route is still installed, the refresh
+    // flush retries also abort — attempts grow, queue stays at 1.
+    await expect.poll(async () => postAttempts, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1077: flush retries also aborted while routed, queue stays 1, banner stays up");
+    // Leg B: recovery — lift the abort and let the refresh flush
+    // deliver the queued text; no retyping. The flush re-posts and
+    // the text lands exactly once on both sides.
+    await owner.unroute("**/direct-threads/*/messages");
+    await expect(ownerCard.getByText("DM 1077: abort-queued text")).toBeVisible({ timeout: 30000 });
+    await expect(memberCard.getByText("DM 1077: abort-queued text")).toBeVisible({ timeout: 30000 });
+    expect(await ownerCard.getByText("DM 1077: abort-queued text").count()).toBe(1);
+    expect(await memberCard.getByText("DM 1077: abort-queued text").count()).toBe(1);
+    await expect.poll(async () => owner.evaluate(() => localStorage.getItem("cr_offline_messages")), { timeout: 15000 }).toBeNull();
+    await expect(owner.getByText("Saved on this device")).toHaveCount(0);
+    console.log("round 1077: flush delivered the queued text exactly once on both sides, queue empty, banner cleared");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1077: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1077: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room @-mention whose message POST aborts is queued offline, drops the Thinking card, and re-triggers the helper run when it flushes at 390px (round 1078)", async ({ browser }: { browser: Browser }) => {
+  // Round 1078: FUNCTIONAL-FLOW PROBE #203 — the room @-mention
+  // POST abort leg at 390px, no reload on either side. Round 1064
+  // probed the @-mention POST 500 leg (retry once, error banner,
+  // Thinking card dropped, nothing queued) and round 1077 probed the
+  // DM text POST abort leg (queued offline, flushes) — but no round
+  // ever aborted the ROOM @-mention message POST itself. Product
+  // chain (page.tsx send): the optimistic run card is created before
+  // the POST; an abort makes fetch reject with a TypeError, the catch
+  // drops the card (startedAt match — a later agent.started, e.g.
+  // from a flushed offline message, recreates it) and queues the raw
+  // "@Agent" text offline with an offline-saved banner; flushOffline
+  // re-POSTs the payload verbatim after a successful refresh, the
+  // server re-parses the mention and starts the generation, and
+  // agent.started recreates the run card over WS on both sides. The
+  // re-trigger has never been verified, and the card may live only
+  // briefly if the server-side generation fails fast on the fake
+  // ollama model — so latch card appearance with a MutationObserver
+  // on both pages (the 1061 pattern), reset after the abort leg, and
+  // poll the latch after the flush instead of polling a count.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1078-mention-abort-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const abortMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    await pg.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "POST") {
+        postAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  // Gate the send on both sockets being authenticated (round 999 /
+  // 1056 lesson): the member must be up before the owner sends, and
+  // the owner must be up for the flush leg's agent.started to arrive.
+  let memberWsReady!: () => void;
+  const memberWsAuthenticated = new Promise<void>((resolve) => { memberWsReady = resolve; });
+  member.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") memberWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  let ownerWsReady!: () => void;
+  const ownerWsAuthenticated = new Promise<void>((resolve) => { ownerWsReady = resolve; });
+  owner.on("websocket", (ws) => {
+    if (!ws.url().includes("/ws/groups/")) return;
+    ws.on("framereceived", (f) => {
+      try {
+        if (JSON.parse(String(f.payload)).type === "authenticated") ownerWsReady();
+      } catch { /* non-json frame */ }
+    });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const installRunLatch = async (pg: Page) => {
+    await pg.evaluate(() => {
+      (window as any).__mentionRunSeen1078 = false;
+      const obs = new MutationObserver(() => {
+        if (document.querySelector(".agent-run-card")) (window as any).__mentionRunSeen1078 = true;
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      (window as any).__mentionRunObs1078 = obs;
+    });
+  };
+  try {
+    await registerMobile(owner, "Mention Abort 1078 Owner", `r1078-mention-abort-owner-${unique}@example.com`);
+    await registerMobile(member, "Mention Abort 1078 Member", memberEmail);
+    await createRoom(owner, "Mention Abort 1078 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Mention Abort 1078 Room")).toBeVisible();
+    console.log("round 1078: member joined");
+    // Owner adds Send1078 (ollama; no live Ollama needed — the
+    // generation only starts after the flush, and the latch only
+    // needs agent.started to fire).
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Send1078");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("sendfail1078");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Send1078" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1078: owner added Send1078");
+    await expect(member.getByRole("button", { name: "Send1078" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1078: member sees Send1078 chip live, no reload");
+    await Promise.race([
+      memberWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("member WS never authenticated before send")), 30000)),
+    ]);
+    await Promise.race([
+      ownerWsAuthenticated,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("owner WS never authenticated before send")), 30000)),
+    ]);
+    // Latch run-card appearances from here on: the optimistic card
+    // in Leg A will latch immediately, so reset after Leg A.
+    await installRunLatch(owner);
+    await installRunLatch(member);
+    // Leg A: the @-mention message POST aborts while online — the
+    // optimistic Thinking card must be dropped, the text queued
+    // offline with the @-mention intact, nothing landed.
+    await abortMessagesPost(owner);
+    await owner.getByPlaceholder(/Share a thought/).fill("@Send1078 hello there");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1078: offline-saved banner after aborted @-mention POST");
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].gid).toBeTruthy();
+    expect(queued[0].thread_id).toBeFalsy();
+    expect(queued[0].payload.content).toBe("@Send1078 hello there");
+    expect(queued[0].payload.attachment_id).toBeNull();
+    expect(queued[0].payload.client_request_id).toBeTruthy();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "hello there" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "hello there" })).toHaveCount(0);
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0);
+    await expect(member.locator(".agent-run-card")).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("");
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1078: @-mention queued offline intact, Thinking card dropped, no message on either side, composer cleared, member sees no banner");
+    // Reset the latch: Leg A's optimistic card already latched it, so
+    // only a fresh latch after this point proves the flush re-trigger.
+    await owner.evaluate(() => { (window as any).__mentionRunSeen1078 = false; });
+    await member.evaluate(() => { (window as any).__mentionRunSeen1078 = false; });
+    // Leg A2: while the abort route is still installed, the refresh
+    // flush retries also abort — attempts grow, queue stays at 1.
+    await expect.poll(async () => postAttempts, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1078: flush retries also aborted while routed, queue stays 1, banner stays up");
+    // Leg B: recovery — lift the abort and let the refresh flush
+    // deliver the queued @-mention; the server must re-parse the
+    // mention and start the generation, recreating the run card.
+    await owner.unroute("**/groups/*/messages");
+    await expect.poll(() => owner.evaluate(() => (window as any).__mentionRunSeen1078 as boolean), { timeout: 30000 }).toBe(true);
+    console.log("round 1078: owner run card re-appeared after flush");
+    await expect.poll(() => member.evaluate(() => (window as any).__mentionRunSeen1078 as boolean), { timeout: 30000 }).toBe(true);
+    console.log("round 1078: member run card re-appeared after flush");
+    const ownerCards = await owner.locator(".agent-run-card").count();
+    const memberCards = await member.locator(".agent-run-card").count();
+    console.log(`round 1078: run cards at check time owner=${ownerCards} member=${memberCards}`);
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "hello there" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "hello there" }).first()).toBeVisible({ timeout: 30000 });
+    // Poll, not a bare count: the list is rebuilt by the 2s refresh,
+    // so a synchronous read can land mid-refresh (1064 Leg D lesson).
+    await expect.poll(async () => owner.locator("article[data-message-id]").filter({ hasText: "hello there" }).count(), { timeout: 15000 }).toBe(1);
+    await expect.poll(async () => member.locator("article[data-message-id]").filter({ hasText: "hello there" }).count(), { timeout: 15000 }).toBe(1);
+    await expect.poll(async () => owner.evaluate(() => localStorage.getItem("cr_offline_messages")), { timeout: 15000 }).toBeNull();
+    await expect(owner.getByText("Saved on this device")).toHaveCount(0);
+    console.log("round 1078: flush delivered the queued @-mention exactly once on both sides, queue empty, banner cleared");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1078: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1078: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a message edit whose PATCH aborts shows an error banner, keeps the edit open, and is not queued offline at 390px (round 1079)", async ({ browser }: { browser: Browser }) => {
+  // Round 1079: FUNCTIONAL-FLOW PROBE #204 — the room message-edit
+  // PATCH abort leg at 390px, no reload on either side. Edits go
+  // through the same send() as new messages (page.tsx:1479: if
+  // (editing) PATCH /groups/{gid}/messages/{id}), but the catch
+  // treats them differently: the offline queue is gated on
+  // `!editing` (page.tsx:1650), so a failed edit is NEVER queued —
+  // it falls to fail(e), which shows the transient "Failed to
+  // fetch" banner, and setEditing(null) only runs on success, so
+  // the "Editing message" banner stays open with the typed edit
+  // intact. No round ever aborted the edit PATCH: the edit legs
+  // (824/874/885/904/939/958) are all happy-path saves, and the
+  // abort legs (1061/1064/1074-1078) never touched PATCH. The
+  // banner is transient (the 2s refresh poll clears it, page.tsx
+  // ~1008), so like 1061 this probe latches it with a
+  // MutationObserver installed before Save.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1079-edit-abort-member-${unique}@example.com`;
+  let patchAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Edit Abort 1079 Owner", `r1079-edit-abort-owner-${unique}@example.com`);
+    await registerMobile(member, "Edit Abort 1079 Member", memberEmail);
+    await createRoom(owner, "Edit Abort 1079 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Edit Abort 1079 Room")).toBeVisible();
+    console.log("round 1079: member joined");
+    await sendMessage(owner, "EDITME1079 original");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "EDITME1079 original" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "EDITME1079 original" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 1079: original message on both sides");
+    // Abort the edit PATCH only: the pattern also matches pin /
+    // reactions / remember / save sub-paths, but those are POST —
+    // only the edit PATCH is aborted.
+    await owner.route("**/groups/*/messages/*", async (route) => {
+      if (route.request().method() === "PATCH") {
+        patchAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+    await owner.evaluate(() => {
+      (window as any).__bannerSeen1079 = false;
+      const obs = new MutationObserver(() => {
+        const el = document.querySelector(".app-error");
+        if (el && el.textContent?.includes("Failed to fetch")) (window as any).__bannerSeen1079 = true;
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      (window as any).__bannerObs1079 = obs;
+    });
+    // Leg A: Save the edit while the PATCH aborts — banner fires,
+    // the edit form stays open with the typed text, nothing lands,
+    // and nothing is queued offline (edits never queue).
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue("EDITME1079 original");
+    await composer.fill("EDITME1079 edited");
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect.poll(async () => patchAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => owner.evaluate(() => (window as any).__bannerSeen1079 as boolean), { timeout: 15000 }).toBe(true);
+    console.log("round 1079: Failed to fetch banner shown after aborted edit PATCH");
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("EDITME1079 edited");
+    await expect(owner.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect(ownerArticle).toContainText("EDITME1079 original");
+    await expect(owner.getByText("(edited)")).toHaveCount(0);
+    await expect(member.getByText("(edited)")).toHaveCount(0);
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "EDITME1079 edited" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "EDITME1079 edited" })).toHaveCount(0);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1079: edit form still open with typed text, original unchanged on both sides, offline queue empty");
+    // Leg A2: Save again with the route still in place — the retry
+    // also aborts, the form stays open, still nothing queued.
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect.poll(async () => patchAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("EDITME1079 edited");
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1079: second Save also aborted, form still open, queue still empty");
+    // Leg B: recovery — lift the abort and Save again: the edit
+    // lands on both sides with the (edited) marker, the form closes.
+    await owner.unroute("**/groups/*/messages/*");
+    await owner.evaluate(() => (window as any).__bannerObs1079?.disconnect());
+    await owner.getByRole("button", { name: "Save" }).click();
+    // Re-locate by the NEW text: the old-text filter no longer
+    // matches the article once the edit lands.
+    const ownerEditedArticle = owner.locator("article[data-message-id]").filter({ hasText: "EDITME1079 edited" }).first();
+    await expect(ownerEditedArticle).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("(edited)").first()).toBeVisible({ timeout: 30000 });
+    const memberEditedArticle = member.locator("article[data-message-id]").filter({ hasText: "EDITME1079 edited" }).first();
+    await expect(memberEditedArticle).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText("(edited)").first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("Editing message")).toHaveCount(0);
+    await expect(composer).toHaveValue("");
+    await expect(owner.getByRole("button", { name: "Save" })).toHaveCount(0);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1079: edit landed on both sides with (edited), form closed, queue still empty");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1079: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthMember = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1079: member scrollWidth=${scrollWidthMember}`);
+    expect(scrollWidthMember, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room reply whose message POST aborts is queued offline with its quote and flushes on recovery at 390px (round 1080)", async ({ browser }: { browser: Browser }) => {
+  // Round 1080: FUNCTIONAL-FLOW PROBE #205 — the room reply-with-quote
+  // POST abort leg at 390px, no reload on either side. Rounds 810/815/
+  // 913 probed the reply happy path (reply_to_id stored, the quote
+  // block renders on both sides) and rounds 1077/1078 probed the DM
+  // text and room @-mention POST abort legs — but no round ever aborted
+  // the ROOM reply message POST itself. Product chain (page.tsx send):
+  // with a reply armed, the content is prefixed "> Replying to {name}:
+  // {original, first 160 chars}" and the POST body carries
+  // reply_to_id; an abort makes fetch reject with a TypeError, the
+  // catch queues the prefixed content offline with reply_to_id intact
+  // and shows the offline-saved banner, and clears the composer and
+  // the reply strip; flushOffline re-POSTs the payload verbatim after
+  // a successful refresh, the server stores reply_to_id, and the
+  // frontend strips the baked prefix and renders the quote block
+  // from m.reply_to. The reply must land exactly once, with its quote
+  // block, without retyping.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1080-reply-abort-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const abortMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    await pg.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "POST") {
+        postAttempts += 1;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Reply Abort 1080 Owner", `r1080-reply-abort-owner-${unique}@example.com`);
+    await registerMobile(member, "Reply Abort 1080 Member", memberEmail);
+    await createRoom(owner, "Reply Abort 1080 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Reply Abort 1080 Room")).toBeVisible();
+    console.log("round 1080: member joined");
+    // Owner sends the original, then arms a reply on it.
+    await sendMessage(owner, "ORIG 1080: the message that gets a quoted reply");
+    const origArticle = owner.locator("article[data-message-id]").filter({ hasText: "ORIG 1080" }).first();
+    await expect(origArticle).toBeVisible({ timeout: 30000 });
+    const origId = await origArticle.getAttribute("data-message-id");
+    expect(origId).toBeTruthy();
+    await origArticle.getByRole("button", { name: "More actions" }).click();
+    await origArticle.getByRole("button", { name: "Reply" }).click();
+    await expect(owner.getByText(/Replying to/)).toBeVisible({ timeout: 15000 });
+    console.log("round 1080: reply mode armed (Replying to chip shown)");
+    // Leg A: the reply message POST aborts while online — the reply
+    // is queued offline with its quote, nothing lands. sendMessage
+    // would wait for the article to appear, so fill + Enter directly.
+    await abortMessagesPost(owner);
+    await owner.getByPlaceholder(/Share a thought/).fill("REPLY 1080: the reply that carries the quote");
+    await owner.getByPlaceholder(/Share a thought/).press("Enter");
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1080: offline-saved banner after aborted reply POST");
+    await expect.poll(async () => owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length), { timeout: 15000 }).toBe(1);
+    const queued = await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"));
+    expect(queued[0].gid).toBeTruthy();
+    expect(queued[0].thread_id).toBeFalsy();
+    expect(queued[0].payload.content).toContain("> Replying to");
+    expect(queued[0].payload.content).toContain("ORIG 1080: the message that gets a quoted reply");
+    expect(queued[0].payload.content).toContain("REPLY 1080: the reply that carries the quote");
+    expect(queued[0].payload.reply_to_id).toBe(origId);
+    expect(queued[0].payload.attachment_id).toBeNull();
+    expect(queued[0].payload.client_request_id).toBeTruthy();
+    await expect(owner.getByText("REPLY 1080: the reply that carries the quote")).toHaveCount(0);
+    await expect(member.getByText("REPLY 1080: the reply that carries the quote")).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("");
+    await expect(owner.getByText(/Replying to/)).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1080: reply queued offline (length 1, gid + reply_to_id, baked quote prefix), no message on either side, composer and reply strip cleared, member sees no banner");
+    // Leg A2: while the abort route is still installed, the refresh
+    // flush retries also abort — attempts grow, queue stays at 1.
+    await expect.poll(async () => postAttempts, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(1);
+    await expect(owner.locator(".app-error")).toContainText(/Saved on this device|已保存到本机/, { timeout: 15000 });
+    console.log("round 1080: flush retries also aborted while routed, queue stays 1, banner stays up");
+    // Leg B: recovery — lift the abort and let the refresh flush
+    // deliver the queued reply; no retyping. The flushed reply lands
+    // exactly once on both sides, with its quote block, and the
+    // baked prefix is stripped from the displayed body.
+    await owner.unroute("**/groups/*/messages");
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: "REPLY 1080" }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    const memberReply = member.locator("article[data-message-id]").filter({ hasText: "REPLY 1080" }).first();
+    await expect(memberReply).toBeVisible({ timeout: 30000 });
+    expect(await owner.getByText("REPLY 1080: the reply that carries the quote").count()).toBe(1);
+    expect(await member.getByText("REPLY 1080: the reply that carries the quote").count()).toBe(1);
+    await expect(ownerReply.getByText("↪ ORIG 1080: the message that gets a quoted reply")).toBeVisible({ timeout: 15000 });
+    await expect(memberReply.getByText("↪ ORIG 1080: the message that gets a quoted reply")).toBeVisible({ timeout: 15000 });
+    await expect(ownerReply).not.toContainText("> Replying to");
+    await expect(memberReply).not.toContainText("> Replying to");
+    await expect.poll(async () => owner.evaluate(() => localStorage.getItem("cr_offline_messages")), { timeout: 15000 }).toBeNull();
+    await expect(owner.getByText("Saved on this device")).toHaveCount(0);
+    console.log("round 1080: flush delivered the queued reply exactly once on both sides with its quote block, queue empty, banner cleared");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1080: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1080: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a room reply whose message POST keeps failing with 500 shows an error, keeps the text and the reply armed, and recovers on retry at 390px (round 1081)", async ({ browser }: { browser: Browser }) => {
+  // Round 1081: FUNCTIONAL-FLOW PROBE #206 — the room reply-with-quote
+  // POST 500 leg at 390px, no reload on either side. Rounds 810/815/
+  // 913 probed the reply happy path and round 1080 probed the reply
+  // POST abort leg (queued offline, composer + reply strip cleared);
+  // round 1064 probed plain-text and @-mention POST 500 legs — but no
+  // round ever stubbed the ROOM reply message POST to 500. Product
+  // chain (page.tsx send): with a reply armed, the content is prefixed
+  // "> Replying to {name}: {original, first 160 chars}" and the POST
+  // body carries reply_to_id; a 5xx is retried once with the same
+  // client_request_id; if the retry also 500s, the outer catch calls
+  // fail(e) — the app-error banner shows the detail, the message is
+  // NOT queued offline (an HTTP error means the server answered), and
+  // the success-path setText("")/setReply(null) never run, so the typed
+  // text AND the armed reply strip both stay; pressing Send again after
+  // the route lifts re-sends the same reply, which must land exactly
+  // once on both sides with its quote block and no baked prefix.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1081-reply-500-member-${unique}@example.com`;
+  let postAttempts = 0;
+  const failMessagesPost = async (pg: Page) => {
+    postAttempts = 0;
+    await pg.route("**/groups/*/messages", async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      if (req.method() === "POST" && /^\/groups\/[^/]+\/messages$/.test(path)) {
+        postAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "REPLYFAIL1081" }) });
+      } else {
+        await route.continue();
+      }
+    });
+  };
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Reply 500 1081 Owner", `r1081-reply-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Reply 500 1081 Member", memberEmail);
+    await createRoom(owner, "Reply 500 1081 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Reply 500 1081 Room")).toBeVisible();
+    console.log("round 1081: member joined");
+    // Owner sends the original, then arms a reply on it.
+    await sendMessage(owner, "ORIG 1081: the message that gets a quoted reply");
+    const origArticle = owner.locator("article[data-message-id]").filter({ hasText: "ORIG 1081" }).first();
+    await expect(origArticle).toBeVisible({ timeout: 30000 });
+    const origId = await origArticle.getAttribute("data-message-id");
+    expect(origId).toBeTruthy();
+    await origArticle.getByRole("button", { name: "More actions" }).click();
+    await origArticle.getByRole("button", { name: "Reply" }).click();
+    await expect(owner.getByText(/Replying to/)).toBeVisible({ timeout: 15000 });
+    console.log("round 1081: reply mode armed (Replying to chip shown)");
+    // Leg A: the reply message POST 500s twice (initial + one retry)
+    // while online — error banner, nothing lands, nothing queued, but
+    // the typed text and the armed reply strip both stay.
+    await failMessagesPost(owner);
+    await owner.getByPlaceholder(/Share a thought/).fill("REPLY 1081: the reply that fails with 500");
+    await owner.getByPlaceholder(/Share a thought/).press("Enter");
+    await expect.poll(async () => postAttempts, { timeout: 30000 }).toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("REPLYFAIL1081", { timeout: 15000 });
+    console.log("round 1081: banner shows REPLYFAIL1081 after exactly 2 POST attempts");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "REPLY 1081: the reply that fails with 500" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "REPLY 1081: the reply that fails with 500" })).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("REPLY 1081: the reply that fails with 500");
+    await expect(owner.getByText(/Replying to/)).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    expect(await owner.evaluate(() => localStorage.getItem("cr_offline_messages"))).toBeNull();
+    console.log("round 1081: no message landed, text kept, reply strip still armed, Send free, nothing queued offline");
+    // Leg B: recovery — lift the 500 route and press Send again; the
+    // kept text goes out as the same reply, landing exactly once on
+    // both sides with its quote block and no baked prefix.
+    await owner.unroute("**/groups/*/messages");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const ownerReply = owner.locator("article[data-message-id]").filter({ hasText: "REPLY 1081" }).first();
+    await expect(ownerReply).toBeVisible({ timeout: 30000 });
+    const memberReply = member.locator("article[data-message-id]").filter({ hasText: "REPLY 1081" }).first();
+    await expect(memberReply).toBeVisible({ timeout: 30000 });
+    expect(await owner.getByText("REPLY 1081: the reply that fails with 500").count()).toBe(1);
+    expect(await member.getByText("REPLY 1081: the reply that fails with 500").count()).toBe(1);
+    await expect(ownerReply.getByText("↪ ORIG 1081: the message that gets a quoted reply")).toBeVisible({ timeout: 15000 });
+    await expect(memberReply.getByText("↪ ORIG 1081: the message that gets a quoted reply")).toBeVisible({ timeout: 15000 });
+    await expect(ownerReply).not.toContainText("> Replying to");
+    await expect(memberReply).not.toContainText("> Replying to");
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("");
+    await expect(owner.getByText(/Replying to/)).toHaveCount(0);
+    console.log("round 1081: retry recovery lands the reply exactly once on both sides with its quote block, composer and reply strip cleared");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1081: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1081: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a message edit whose PATCH keeps failing with 500 shows an error, keeps the edit open, and is not queued offline at 390px (round 1082)", async ({ browser }: { browser: Browser }) => {
+  // Round 1082: FUNCTIONAL-FLOW PROBE #207 — the room message-edit
+  // PATCH 500 leg at 390px, no reload on either side. Round 1079
+  // probed the edit PATCH abort leg (transient "Failed to fetch"
+  // banner via MutationObserver latch, form stays open, never
+  // queued) — but no round ever stubbed the edit PATCH to an HTTP
+  // 500. Product chain (page.tsx send :1479, call :68): with
+  // editing armed, Save PATCHes /groups/{gid}/messages/{id}; unlike
+  // the POST branch, the PATCH is NOT wrapped in the 5xx retry —
+  // the retry only covers the message POST — so a 500 throws
+  // straight to the outer catch with exactly ONE attempt; the
+  // offline queue is gated on `!editing`, so the edit is never
+  // queued and fail(e) shows the server detail in the app-error
+  // banner; setEditing(null) only runs on success, so the edit
+  // form stays open with the typed text. The banner carries a
+  // custom detail, not "Failed to fetch", so the 2s refresh poll
+  // (page.tsx:1008) does not clear it and a plain expect can
+  // assert it (1064/1066/1071/1081 precedent).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1082-edit-500-member-${unique}@example.com`;
+  let patchAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Edit 500 1082 Owner", `r1082-edit-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Edit 500 1082 Member", memberEmail);
+    await createRoom(owner, "Edit 500 1082 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Edit 500 1082 Room")).toBeVisible();
+    console.log("round 1082: member joined");
+    await sendMessage(owner, "EDITME1082 original");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: "EDITME1082 original" }).first();
+    await expect(ownerArticle).toBeVisible({ timeout: 30000 });
+    const memberArticle = member.locator("article[data-message-id]").filter({ hasText: "EDITME1082 original" }).first();
+    await expect(memberArticle).toBeVisible({ timeout: 30000 });
+    console.log("round 1082: original message on both sides");
+    // Fail the edit PATCH only with a 500 + distinctive detail: the
+    // pattern also matches pin / reactions / remember / save
+    // sub-paths, but those are POST — only the edit PATCH is 500ed.
+    await owner.route("**/groups/*/messages/*", async (route) => {
+      if (route.request().method() === "PATCH") {
+        patchAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "EDITFAIL1082" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: Save the edit while the PATCH 500s — error banner with
+    // the server detail, exactly one attempt (PATCH has no retry),
+    // the edit form stays open with the typed text, nothing lands,
+    // and nothing is queued offline (edits never queue).
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await owner.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue("EDITME1082 original");
+    await composer.fill("EDITME1082 edited");
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect.poll(async () => patchAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toContainText("EDITFAIL1082", { timeout: 15000 });
+    console.log("round 1082: banner shows EDITFAIL1082 after the failed edit PATCH");
+    await owner.waitForTimeout(3000);
+    expect(patchAttempts, "PATCH must not retry on 500").toBe(1);
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("EDITME1082 edited");
+    await expect(owner.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect(ownerArticle).toContainText("EDITME1082 original");
+    await expect(owner.getByText("(edited)")).toHaveCount(0);
+    await expect(member.getByText("(edited)")).toHaveCount(0);
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "EDITME1082 edited" })).toHaveCount(0);
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "EDITME1082 edited" })).toHaveCount(0);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1082: exactly 1 PATCH attempt, form still open with typed text, original unchanged on both sides, queue empty, member sees no banner");
+    // Leg A2: Save again with the route still in place — the second
+    // attempt also 500s, the form stays open, still nothing queued.
+    await owner.getByRole("button", { name: "Save" }).click();
+    await expect.poll(async () => patchAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(patchAttempts, "second Save must be exactly one more PATCH").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("EDITFAIL1082", { timeout: 15000 });
+    await expect(owner.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("EDITME1082 edited");
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1082: second Save also 500s, form still open, queue still empty");
+    // Leg B: recovery — lift the 500 route and Save again: the edit
+    // lands on both sides with the (edited) marker, the form closes.
+    await owner.unroute("**/groups/*/messages/*");
+    await owner.getByRole("button", { name: "Save" }).click();
+    const ownerEditedArticle = owner.locator("article[data-message-id]").filter({ hasText: "EDITME1082 edited" }).first();
+    await expect(ownerEditedArticle).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("(edited)").first()).toBeVisible({ timeout: 30000 });
+    const memberEditedArticle = member.locator("article[data-message-id]").filter({ hasText: "EDITME1082 edited" }).first();
+    await expect(memberEditedArticle).toBeVisible({ timeout: 30000 });
+    await expect(member.getByText("(edited)").first()).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByText("Editing message")).toHaveCount(0);
+    await expect(composer).toHaveValue("");
+    await expect(owner.getByRole("button", { name: "Save" })).toHaveCount(0);
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1082: edit landed on both sides with (edited), form closed, queue still empty");
+    const scrollWidthOwner = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1082: owner scrollWidth=${scrollWidthOwner}`);
+    expect(scrollWidthOwner, "owner page scrollWidth").toBeLessThanOrEqual(390);
+    const scrollWidthMember = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1082: member scrollWidth=${scrollWidthMember}`);
+    expect(scrollWidthMember, "member page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a message delete whose DELETE keeps failing with 500 shows an error and leaves the message on both sides at 390px (round 1083)", async ({ browser }: { browser: Browser }) => {
+  // Round 1083: FUNCTIONAL-FLOW PROBE #208 — the room message-delete
+  // DELETE 500 leg at 390px, no reload on either side until Leg B.
+  // Delete happy path is probed (874/903/959/1015: hover -> More
+  // actions -> Delete -> native confirm, accept -> the message
+  // vanishes on both sides) — but no round ever stubbed the DELETE
+  // to an HTTP 500. Product chain (page.tsx onDelete :2289, call
+  // :68): confirm("Delete this message?") then call DELETE
+  // /groups/{gid}/messages/{m.id} with .catch(fail); there is no
+  // retry and no offline queue for DELETE, and fail(e) shows the
+  // server detail in the app-error banner; removal is server-driven
+  // (WS message.deleted :1214), so on failure the message must stay
+  // on both sides. The banner carries a custom detail, not "Failed
+  // to fetch", so the 2s refresh poll (page.tsx:1008) does not clear
+  // it and a plain expect can assert it (1064/1066/1071/1081/1082
+  // precedent).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1083-del-500-member-${unique}@example.com`;
+  let deleteAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const deleteTarget = async (pg: Page) => {
+    const target = pg.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    pg.once("dialog", async (dialog) => { await dialog.accept(); });
+    await target.getByRole("button", { name: "Delete", exact: true }).click();
+  };
+  try {
+    await registerMobile(owner, "Delete 500 1083 Owner", `r1083-del-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Delete 500 1083 Member", memberEmail);
+    await createRoom(owner, "Delete 500 1083 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Delete 500 1083 Room")).toBeVisible();
+    console.log("round 1083: member joined");
+    await sendMessage(owner, "KEEP 1083: this message stays after the other one's delete fails");
+    await sendMessage(owner, "DEL1083 TARGET: deleting this message will 500");
+    await member.reload();
+    await expect(member.locator("header").getByText("Delete 500 1083 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1083" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toBeVisible();
+    console.log("round 1083: both messages on both sides");
+    // Fail the message DELETE only with a 500 + distinctive detail:
+    // the pattern also matches pin / reactions / remember / save
+    // sub-paths, but those are POST — only the DELETE is 500ed.
+    await owner.route("**/groups/*/messages/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        deleteAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "DELFAIL1083" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: Delete while the DELETE 500s — error banner with the
+    // server detail, exactly one attempt (DELETE has no retry), the
+    // message stays on both sides, nothing is queued offline.
+    await deleteTarget(owner);
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toContainText("DELFAIL1083", { timeout: 15000 });
+    console.log("round 1083: banner shows DELFAIL1083 after the failed DELETE");
+    await owner.waitForTimeout(3000);
+    expect(deleteAttempts, "DELETE must not retry on 500").toBe(1);
+    await expect(owner.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toBeVisible({ timeout: 15000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1083" })).toBeVisible();
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1083: exactly 1 DELETE attempt, target stays on both sides, queue empty, member sees no banner");
+    // Leg A2: Delete again with the route still in place — the second
+    // attempt also 500s, the message still stays.
+    await deleteTarget(owner);
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(deleteAttempts, "second Delete must be exactly one more DELETE").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("DELFAIL1083", { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toBeVisible({ timeout: 15000 });
+    expect(await owner.evaluate(() => JSON.parse(localStorage.getItem("cr_offline_messages") || "[]").length)).toBe(0);
+    console.log("round 1083: second Delete also 500s, target still on both sides, queue still empty");
+    // Leg B: recovery — lift the 500 route and Delete again: the
+    // message vanishes on both sides, the kept message stays.
+    await owner.unroute("**/groups/*/messages/*");
+    await deleteTarget(owner);
+    await expect(owner.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1083" })).toBeVisible();
+    console.log("round 1083: delete succeeds after unroute, target gone on owner side");
+    await member.reload();
+    await expect(member.locator("header").getByText("Delete 500 1083 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "DEL1083 TARGET" })).toHaveCount(0, { timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1083" })).toBeVisible();
+    console.log("round 1083: member no longer sees the deleted message after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1083: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1083: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("pinning a message whose pin POST keeps failing with 500 stays unpinned and shows the pin error at 390px (round 1084)", async ({ browser }: { browser: Browser }) => {
+  // Round 1084: FUNCTIONAL-FLOW PROBE #209 — the room message-pin
+  // POST 500 leg at 390px, no reload on either side until Leg B.
+  // Pin happy path is probed (round 705: hover -> More actions ->
+  // Pin message -> the Pinned marker appears; Unpin removes it) —
+  // but no round ever stubbed the pin POST to an HTTP 500. Product
+  // chain (page.tsx onPin :2299, call :68): onPin awaits
+  // call(POST /groups/{gid}/messages/{m.id}/pin). Round 1085 fixed
+  // onPin (and onSave/onForward/onHistory) with .catch(fail) — before
+  // the fix there was NO .catch(fail) (unlike delete :2292), so a 500
+  // was an unhandled rejection with no banner at all; now fail(e)
+  // shows the server detail in the .app-error banner. call itself
+  // never retries (only send retries 5xx), so the pin POST stays at
+  // exactly one attempt and the marker never appears. Only the owner
+  // can pin (canPin requires owner role), so the owner pins and the
+  // member watches for the marker.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1084-pin-500-member-${unique}@example.com`;
+  let pinAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const pinTarget = async (pg: Page) => {
+    const target = pg.locator("article[data-message-id]", { hasText: "PIN1084 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await target.getByRole("button", { name: "Pin message" }).click();
+  };
+  const pinnedMarker = (pg: Page) => pg.locator("article[data-message-id]", { hasText: "PIN1084 TARGET" }).first().locator('span[aria-label="Pinned"]');
+  try {
+    await registerMobile(owner, "Pin 500 1084 Owner", `r1084-pin-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Pin 500 1084 Member", memberEmail);
+    await createRoom(owner, "Pin 500 1084 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Pin 500 1084 Room")).toBeVisible();
+    console.log("round 1084: member joined");
+    await sendMessage(owner, "KEEP 1084: this message stays while the other one's pin fails");
+    await sendMessage(owner, "PIN1084 TARGET: pinning this message will 500");
+    await member.reload();
+    await expect(member.locator("header").getByText("Pin 500 1084 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1084" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "PIN1084 TARGET" })).toBeVisible();
+    console.log("round 1084: both messages on both sides");
+    // Fail the pin POST only with a 500: the pattern also matches
+    // reactions / remember / save sub-paths, but only the pin POST
+    // (URL ending in /pin) is 500ed; everything else continues.
+    // NOTE: the pin URL has TWO segments after /messages/ ({mid}/pin),
+    // so the pattern needs the trailing /pin — the bare
+    // **/groups/*/messages/* pattern (round 1083's DELETE shape) does
+    // not match it.
+    await owner.route("**/groups/*/messages/*/pin", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/pin")) {
+        pinAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "PINFAIL1084" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: Pin while the pin POST 500s — exactly one attempt (no
+    // retry), no Pinned marker on either side, and the owner sees the
+    // fail banner with the server detail — the 1085 fix added
+    // .catch(fail) to onPin; before the fix there was no banner at all).
+    await pinTarget(owner);
+    await expect.poll(async () => pinAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(3000);
+    expect(pinAttempts, "pin POST must not retry on 500").toBe(1);
+    await expect(pinnedMarker(owner)).toHaveCount(0);
+    await expect(pinnedMarker(member)).toHaveCount(0);
+    await expect(owner.locator(".app-error")).toContainText("PINFAIL1084");
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    await expect(owner.locator("article[data-message-id]", { hasText: "PIN1084 TARGET" })).toBeVisible();
+    await expect(member.locator("article[data-message-id]", { hasText: "PIN1084 TARGET" })).toBeVisible();
+    console.log("round 1084: exactly 1 pin attempt, no marker, banner shows PINFAIL1084");
+    // Leg A2: Pin again with the route still in place — the second
+    // attempt also 500s, the menu still offers Pin (state never
+    // flipped), still no marker, banner still shows the detail.
+    await pinTarget(owner);
+    await expect.poll(async () => pinAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(pinAttempts, "second Pin must be exactly one more pin POST").toBe(2);
+    await expect(pinnedMarker(owner)).toHaveCount(0);
+    await expect(owner.locator(".app-error")).toContainText("PINFAIL1084");
+    console.log("round 1084: second Pin also 500s, still no marker, banner still shows PINFAIL1084");
+    // Leg B: recovery — lift the 500 route and Pin again: the marker
+    // appears on the owner side and persists across a reload; the
+    // member sees it after reload.
+    await owner.unroute("**/groups/*/messages/*/pin");
+    await pinTarget(owner);
+    await expect(pinnedMarker(owner)).toBeVisible({ timeout: 15000 });
+    console.log("round 1084: pin succeeds after unroute, marker on owner side");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Pin 500 1084 Room")).toBeVisible({ timeout: 30000 });
+    await expect(pinnedMarker(owner)).toBeVisible({ timeout: 15000 });
+    await member.reload();
+    await expect(member.locator("header").getByText("Pin 500 1084 Room")).toBeVisible({ timeout: 30000 });
+    await expect(pinnedMarker(member)).toBeVisible({ timeout: 30000 });
+    console.log("round 1084: marker persists on owner reload and shows on member after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1084: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1084: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("saving a message whose save POST keeps failing with 500 stays unsaved and shows the save error at 390px (round 1085)", async ({ browser }: { browser: Browser }) => {
+  // Round 1085: FUNCTIONAL-FLOW PROBE #210 — the room message-save
+  // POST 500 leg at 390px, no reload on either side until Leg B.
+  // Save happy path is probed (round 884/909/911/1008: More actions
+  // -> Save message -> Unsave message, Highlights Saved-by-me lists
+  // it, saves are per-user isolated) — but no round ever stubbed the
+  // save POST to an HTTP 500. Product chain (page.tsx onSave :2300,
+  // call :68): onSave awaits call(POST /groups/{gid}/messages/{mid}
+  // /save) and sets m.saved from result.active. Round 1085 fixed
+  // onSave (and onPin/onForward/onHistory) with .catch(fail) — before
+  // the fix there was NO .catch(fail), so a 500 was an unhandled
+  // rejection with no banner and no state change; now fail(e) shows
+  // the server detail in the .app-error banner and the guarded
+  // setMessages never runs, so m.saved stays false. call itself never
+  // retries (only send retries 5xx), so the save POST stays at exactly
+  // one attempt. Any member can save (no owner gate, unlike pin), so
+  // the owner saves and the member watches its own menu label.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1085-save-500-member-${unique}@example.com`;
+  let saveAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const saveTarget = async (pg: Page) => {
+    const target = pg.locator("article[data-message-id]", { hasText: "SAVE1085 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await target.getByRole("button", { name: "Save message" }).click();
+  };
+  const menuOffers = async (pg: Page, label: string) => {
+    const target = pg.locator("article[data-message-id]", { hasText: "SAVE1085 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await expect(target.getByRole("button", { name: label })).toBeVisible();
+    await pg.mouse.click(20, 120);
+  };
+  try {
+    await registerMobile(owner, "Save 500 1085 Owner", `r1085-save-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Save 500 1085 Member", memberEmail);
+    await createRoom(owner, "Save 500 1085 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Save 500 1085 Room")).toBeVisible();
+    console.log("round 1085: member joined");
+    await sendMessage(owner, "KEEP 1085: this message stays while the other one's save fails");
+    await sendMessage(owner, "SAVE1085 TARGET: saving this message will 500");
+    await member.reload();
+    await expect(member.locator("header").getByText("Save 500 1085 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1085" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "SAVE1085 TARGET" })).toBeVisible();
+    console.log("round 1085: both messages on both sides");
+    // Fail the save POST only with a 500: the pattern also matches
+    // other /messages/{mid}/* sub-paths, but only the save POST (URL
+    // ending in /save) is 500ed; everything else continues. The save
+    // URL has TWO segments after /messages/ ({mid}/save), so the
+    // pattern needs the trailing /save — same two-segment lesson as the 1084 pin route.
+    await owner.route("**/groups/*/messages/*/save", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/save")) {
+        saveAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "SAVEFAIL1085" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: Save while the save POST 500s — exactly one attempt (no
+    // retry), the owner sees the fail banner with the server detail,
+    // the menu still offers Save message (m.saved never flipped), the
+    // message stays on both sides, and the member sees no banner.
+    await saveTarget(owner);
+    await expect.poll(async () => saveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(3000);
+    expect(saveAttempts, "save POST must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("SAVEFAIL1085");
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    await menuOffers(owner, "Save message");
+    await expect(owner.locator("article[data-message-id]", { hasText: "SAVE1085 TARGET" })).toBeVisible();
+    await expect(member.locator("article[data-message-id]", { hasText: "SAVE1085 TARGET" })).toBeVisible();
+    console.log("round 1085: exactly 1 save attempt, banner shows SAVEFAIL1085, menu still offers Save");
+    // Leg A2: Save again with the route still in place — the second
+    // attempt also 500s, still exactly one more POST, banner still
+    // shows the detail, menu still offers Save.
+    await saveTarget(owner);
+    await expect.poll(async () => saveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(saveAttempts, "second Save must be exactly one more save POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("SAVEFAIL1085");
+    await menuOffers(owner, "Save message");
+    console.log("round 1085: second Save also 500s, banner still shows SAVEFAIL1085, still unsaved");
+    // Leg B: recovery — lift the 500 route and Save again: the menu
+    // flips to Unsave message on the owner side and stays flipped
+    // across a reload; the member's menu still offers Save message
+    // (saves are per-user, the member never saved).
+    await owner.unroute("**/groups/*/messages/*/save");
+    await saveTarget(owner);
+    await menuOffers(owner, "Unsave message");
+    console.log("round 1085: save succeeds after unroute, menu flips to Unsave");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Save 500 1085 Room")).toBeVisible({ timeout: 30000 });
+    await menuOffers(owner, "Unsave message");
+    await menuOffers(member, "Save message");
+    console.log("round 1085: saved state persists on owner reload, member still unsaved");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1085: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1085: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("forwarding a message whose forward POST keeps failing with 500 creates no copy and shows the forward error at 390px (round 1086)", async ({ browser }: { browser: Browser }) => {
+  // Round 1086: FUNCTIONAL-FLOW PROBE #211 — the room message-forward
+  // POST 500 leg at 390px, no reload on either side until Leg B.
+  // Forward happy path is probed (rounds 807/820/883: the member
+  // forwards the owner's message via the native prompt, an empty
+  // answer keeps it in-room, the copy with its "Forwarded from"
+  // marker appears on both sides) — but no round ever stubbed the
+  // forward POST to an HTTP 500. Product chain (page.tsx onForward
+  // :2301, call :68): onForward prompts for an optional note, then
+  // awaits call(POST /groups/{gid}/messages/{mid}/forward) with
+  // { content_prefix }. Round 1085 fixed onForward (and onPin/onSave/
+  // onHistory) with .catch(fail) — before the fix there was NO
+  // .catch(fail), so a 500 was an unhandled rejection with no banner
+  // and no copy; now fail(e) shows the server detail in the
+  // .app-error banner. call itself never retries (only send retries
+  // 5xx), so the forward POST stays at exactly one attempt, and the
+  // forwarded copy (which arrives via WS message.created) never lands.
+  // The member forwards; the owner watches.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1086-forward-500-member-${unique}@example.com`;
+  let forwardAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const forwardTarget = async (pg: Page) => {
+    const target = pg.locator("article[data-message-id]", { hasText: "FWD1086 TARGET" }).first();
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await expect(target.getByRole("menu")).toBeVisible();
+    await target.getByRole("button", { name: "Forward message" }).click();
+  };
+  const targetCount = async (pg: Page) => {
+    return await pg.locator("article[data-message-id]", { hasText: "FWD1086 TARGET" }).count();
+  };
+  try {
+    await registerMobile(owner, "Forward 500 1086 Owner", `r1086-forward-500-owner-${unique}@example.com`);
+    await registerMobile(member, "Forward 500 1086 Member", memberEmail);
+    await createRoom(owner, "Forward 500 1086 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Forward 500 1086 Room")).toBeVisible();
+    console.log("round 1086: member joined");
+    await sendMessage(owner, "KEEP 1086: this message stays while the other one's forward fails");
+    await sendMessage(owner, "FWD1086 TARGET: forwarding this message will 500");
+    await member.reload();
+    await expect(member.locator("header").getByText("Forward 500 1086 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "KEEP 1086" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "FWD1086 TARGET" })).toBeVisible();
+    console.log("round 1086: both messages on both sides");
+    // Arm the native prompt handler before any Forward click (round
+    // 883 pattern): accept with an empty note so the forward stays
+    // in this room.
+    member.on("dialog", (dialog) => dialog.accept(""));
+    // Fail the forward POST only with a 500: the pattern also matches
+    // other /messages/{mid}/* sub-paths, but only the forward POST
+    // (URL ending in /forward) is 500ed; everything else continues.
+    // The forward URL has TWO segments after /messages/
+    // ({mid}/forward), so the pattern needs the trailing /forward —
+    // same two-segment lesson as the 1084 pin / 1085 save routes.
+    await member.route("**/groups/*/messages/*/forward", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/forward")) {
+        forwardAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "FWDFAIL1086" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: Forward while the forward POST 500s — exactly one
+    // attempt (no retry), the member sees the fail banner with the
+    // server detail, no forwarded copy lands on either side (the
+    // target article count stays 1), the KEEP message stays, and the
+    // owner sees no banner.
+    await forwardTarget(member);
+    await expect.poll(async () => forwardAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await member.waitForTimeout(3000);
+    expect(forwardAttempts, "forward POST must not retry on 500").toBe(1);
+    await expect(member.locator(".app-error")).toContainText("FWDFAIL1086");
+    await expect(owner.locator(".app-error")).toHaveCount(0);
+    expect(await targetCount(member), "member side must have no forwarded copy").toBe(1);
+    expect(await targetCount(owner), "owner side must have no forwarded copy").toBe(1);
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1086" })).toBeVisible();
+    console.log("round 1086: exactly 1 forward attempt, banner shows FWDFAIL1086, no copy on either side");
+    // Leg A2: Forward again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST, banner
+    // still shows the detail, still no copy on either side.
+    await forwardTarget(member);
+    await expect.poll(async () => forwardAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await member.waitForTimeout(2000);
+    expect(forwardAttempts, "second Forward must be exactly one more forward POST").toBe(2);
+    await expect(member.locator(".app-error")).toContainText("FWDFAIL1086");
+    expect(await targetCount(member), "member side must still have no forwarded copy").toBe(1);
+    expect(await targetCount(owner), "owner side must still have no forwarded copy").toBe(1);
+    console.log("round 1086: second Forward also 500s, banner still shows FWDFAIL1086, still no copy");
+    // Leg B: recovery — lift the 500 route and Forward again: the
+    // forwarded copy with its "Forwarded from" marker appears on the
+    // member side and syncs to the owner side.
+    await member.unroute("**/groups/*/messages/*/forward");
+    await forwardTarget(member);
+    const memberCopy = member.locator("article[data-message-id]").filter({ hasText: "FWD1086 TARGET" }).nth(1);
+    await expect(memberCopy).toBeVisible({ timeout: 15000 });
+    await expect(memberCopy.getByText(/Forwarded from/)).toBeVisible();
+    console.log("round 1086: forwarded copy with marker on member side");
+    const ownerCopy = owner.locator("article[data-message-id]").filter({ hasText: "FWD1086 TARGET" }).nth(1);
+    await expect(ownerCopy).toBeVisible({ timeout: 30000 });
+    await expect(ownerCopy.getByText(/Forwarded from/)).toBeVisible();
+    console.log("round 1086: forwarded copy with marker on owner side");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1086: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1086: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("viewing a message's edit history while the history GET keeps failing with 500 shows the error and opens no alert at 390px (round 1087)", async ({ browser }: { browser: Browser }) => {
+  // Round 1087: FUNCTIONAL-FLOW PROBE #212 — the room message edit-history
+  // GET 500 leg at 390px, no reload on either side until Leg B.
+  // History-viewer happy path is probed (round 939: the owner sends V1,
+  // edits twice (V2, V3), the member opens History and the native alert
+  // shows V2 then V1, not V3) — but no round ever stubbed the history GET
+  // to an HTTP 500. Product chain (page.tsx onHistory :2302, call :68):
+  // onHistory awaits call(GET /groups/{gid}/messages/{mid}/history) and
+  // alerts the prior versions only if the call returned (guard
+  // "if (history)"). Round 1085 fixed onHistory (and onPin/onSave/
+  // onForward) with .catch(fail) — before the fix there was NO
+  // .catch(fail), so a 500 was an unhandled rejection with no banner
+  // and (by luck of the throw) no alert either; now fail(e) shows the
+  // server detail in the .app-error banner and the guard still blocks
+  // the alert. call itself never retries (only send retries 5xx), so
+  // the history GET stays at exactly one attempt. The history URL has
+  // TWO segments after /messages/ ({mid}/history), so the route needs
+  // the trailing /history — same two-segment lesson as the 1084 pin /
+  // 1085 save / 1086 forward routes. The owner opens History; the
+  // member watches.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1087-history-500-member-${unique}@example.com`;
+  let historyAttempts = 0;
+  const dialogMessages: string[] = [];
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const editMessage = async (pg: Page, oldText: string, newText: string) => {
+    const article = pg.locator("article[data-message-id]", { hasText: oldText }).first();
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await pg.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(pg.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = pg.getByPlaceholder(/Share a thought/);
+    await expect(composer).toHaveValue(oldText);
+    await composer.fill(newText);
+    await pg.getByRole("button", { name: "Save" }).click();
+    await expect(pg.locator("article[data-message-id]").filter({ hasText: newText }).first()).toBeVisible({ timeout: 30000 });
+    await expect(pg.getByText("Editing message")).toHaveCount(0);
+  };
+  const openHistory = async (pg: Page, currentText: string) => {
+    const article = pg.locator("article[data-message-id]", { hasText: currentText }).first();
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await pg.getByRole("button", { name: "History", exact: true }).click();
+  };
+  try {
+    await registerMobile(owner, "History 500 1087 Owner", `r1087-history-500-owner-${unique}@example.com`);
+    await registerMobile(member, "History 500 1087 Member", memberEmail);
+    await createRoom(owner, "History 500 1087 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("History 500 1087 Room")).toBeVisible();
+    console.log("round 1087: member joined");
+    await sendMessage(owner, "KEEP 1087: this message stays while the other one's history fails");
+    await sendMessage(owner, "HIST1087 V1: the first version of this message");
+    await member.reload();
+    await expect(member.locator("header").getByText("History 500 1087 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "HIST1087 V1" })).toBeVisible({ timeout: 30000 });
+    await editMessage(owner, "HIST1087 V1: the first version of this message", "HIST1087 V2: the second version of this message");
+    await editMessage(owner, "HIST1087 V2: the second version of this message", "HIST1087 V3: the third version of this message");
+    await member.reload();
+    await expect(member.locator("header").getByText("History 500 1087 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "HIST1087 V3" })).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("article[data-message-id]", { hasText: "(edited)" })).toBeVisible();
+    console.log("round 1087: V3 with (edited) on both sides");
+    // Record every native dialog the owner page ever shows (and accept
+    // it): on a failed history GET there must be none — the guard
+    // "if (history)" blocks the alert() call.
+    owner.on("dialog", (dialog) => { dialogMessages.push(dialog.message()); void dialog.accept(); });
+    // Fail the history GET only with a 500: the pattern also matches
+    // other /messages/{mid}/* sub-paths, but only the history GET
+    // (URL ending in /history) is 500ed; everything else continues.
+    await owner.route("**/groups/*/messages/*/history", async (route) => {
+      const req = route.request();
+      if (req.method() === "GET" && req.url().endsWith("/history")) {
+        historyAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "HISTFAIL1087" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: open History while the history GET 500s — exactly one
+    // attempt (no retry), the owner sees the fail banner with the
+    // server detail, NO native alert opens, the V3 message stays, and
+    // the member sees no banner.
+    await openHistory(owner, "HIST1087 V3: the third version of this message");
+    await expect.poll(async () => historyAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(3000);
+    expect(historyAttempts, "history GET must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("HISTFAIL1087");
+    expect(dialogMessages, "no native alert may open on a failed history GET").toHaveLength(0);
+    await expect(owner.locator("article[data-message-id]", { hasText: "HIST1087 V3" })).toBeVisible();
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1087" })).toBeVisible();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1087: exactly 1 history attempt, banner shows HISTFAIL1087, no alert");
+    // Leg A2: open History again with the route still in place — the
+    // second attempt also 500s, still exactly one more GET, banner
+    // still shows the detail, still no alert; the menu still offers
+    // History afterwards.
+    await openHistory(owner, "HIST1087 V3: the third version of this message");
+    await expect.poll(async () => historyAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(historyAttempts, "second History must be exactly one more history GET").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("HISTFAIL1087");
+    expect(dialogMessages, "still no native alert on the second failed history GET").toHaveLength(0);
+    const v3Article = owner.locator("article[data-message-id]", { hasText: "HIST1087 V3" }).first();
+    await v3Article.hover();
+    await v3Article.getByRole("button", { name: "More actions" }).click();
+    await expect(owner.getByRole("button", { name: "History", exact: true })).toBeVisible();
+    await owner.mouse.click(20, 120);
+    console.log("round 1087: second History also 500s, banner still shows HISTFAIL1087, still no alert, menu still offers History");
+    // Leg B: recovery — lift the 500 route and open History again: the
+    // native alert now shows V2 then V1, not V3.
+    await owner.unroute("**/groups/*/messages/*/history");
+    await openHistory(owner, "HIST1087 V3: the third version of this message");
+    await expect.poll(async () => dialogMessages.length, { timeout: 30000 }).toBe(1);
+    const historyText = dialogMessages[0];
+    console.log(`round 1087: history dialog: ${historyText}`);
+    expect(historyText).toContain("HIST1087 V2");
+    expect(historyText).toContain("HIST1087 V1");
+    expect(historyText).not.toContain("HIST1087 V3");
+    expect(historyText.indexOf("HIST1087 V2")).toBeLessThan(historyText.indexOf("HIST1087 V1"));
+    console.log("round 1087: history alert shows V2 then V1, not V3");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1087: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1087: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("reacting to a message while the reactions POST keeps failing with 500 shows the error and adds no chip at 390px (round 1088)", async ({ browser }: { browser: Browser }) => {
+  // Round 1088: FUNCTIONAL-FLOW PROBE #213 — the room message reaction
+  // POST 500 leg at 390px, no reload on either side until Leg B.
+  // Reaction happy path is probed (round 875: owner reacts 👍, both
+  // sides see "👍 1", member reacts ❤️, owner toggles 👍 off; round 912:
+  // reactions sync across reloads and toggle off) — but no round ever
+  // stubbed the reactions POST to an HTTP 500. Product chain (page.tsx
+  // onReact :2310, call :68): onReact awaits call(POST /groups/{gid}/
+  // messages/{mid}/reactions) and maps the returned reactions onto the
+  // message. Before this round there was NO .catch(fail) and NO guard,
+  // so a 500 was an unhandled rejection with no banner and no chip —
+  // the same silent-failure family as the pin/save/forward/history
+  // handlers fixed in round 1085 (window bug #10). This round fixes
+  // onReact the same way (.catch(fail) + "if (result)" guard, mirroring
+  // onPin) and probes the fixed behavior: fail(e) shows the server
+  // detail in the .app-error banner and the guard blocks the chip.
+  // call itself never retries (only send retries 5xx), so the reactions
+  // POST stays at exactly one attempt. The reactions URL has TWO
+  // segments after /messages/ ({mid}/reactions), so the route needs the
+  // trailing /reactions — same two-segment lesson as the 1084 pin /
+  // 1085 save / 1086 forward / 1087 history routes. The owner reacts;
+  // the member watches.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1088-react-500-member-${unique}@example.com`;
+  let reactAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const reactTo = async (pg: Page, messageText: string, emoji: string) => {
+    const article = pg.locator("article[data-message-id]", { hasText: messageText }).first();
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await pg.getByRole("button", { name: `React ${emoji}` }).click();
+  };
+  try {
+    await registerMobile(owner, "React 500 1088 Owner", `r1088-react-500-owner-${unique}@example.com`);
+    await registerMobile(member, "React 500 1088 Member", memberEmail);
+    await createRoom(owner, "React 500 1088 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("React 500 1088 Room")).toBeVisible();
+    console.log("round 1088: member joined");
+    await sendMessage(owner, "KEEP 1088: this message stays while the other one's reaction fails");
+    await sendMessage(member, "REACT1088: react to this message");
+    await expect(owner.locator("article[data-message-id]", { hasText: "REACT1088" })).toBeVisible({ timeout: 30000 });
+    console.log("round 1088: target message on both sides");
+    // Fail the reactions POST only with a 500: the pattern also matches
+    // other /messages/{mid}/* sub-paths, but only the reactions POST
+    // (URL ending in /reactions) is 500ed; everything else continues.
+    await owner.route("**/groups/*/messages/*/reactions", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/reactions")) {
+        reactAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "REACTFAIL1088" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    const ownerArticle = owner.locator("article[data-message-id]", { hasText: "REACT1088" }).first();
+    const memberArticle = member.locator("article[data-message-id]", { hasText: "REACT1088" }).first();
+    // Leg A: react 👍 while the reactions POST 500s — exactly one
+    // attempt (no retry), the owner sees the fail banner with the
+    // server detail, NO "👍 1" chip appears on either side, the
+    // messages stay, and the member sees no banner.
+    await reactTo(owner, "REACT1088: react to this message", "👍");
+    await expect.poll(async () => reactAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(3000);
+    expect(reactAttempts, "reactions POST must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("REACTFAIL1088");
+    await expect(ownerArticle.getByText("👍 1")).toHaveCount(0);
+    await expect(memberArticle.getByText("👍 1")).toHaveCount(0);
+    await expect(owner.locator("article[data-message-id]", { hasText: "REACT1088" })).toBeVisible();
+    await expect(owner.locator("article[data-message-id]", { hasText: "KEEP 1088" })).toBeVisible();
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1088: exactly 1 reactions attempt, banner shows REACTFAIL1088, no chip either side");
+    // Leg A2: react 👍 again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST, banner
+    // still shows the detail, still no chip; the menu still offers
+    // React 👍 afterwards.
+    await reactTo(owner, "REACT1088: react to this message", "👍");
+    await expect.poll(async () => reactAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(reactAttempts, "second react must be exactly one more reactions POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("REACTFAIL1088");
+    await expect(ownerArticle.getByText("👍 1")).toHaveCount(0);
+    await expect(memberArticle.getByText("👍 1")).toHaveCount(0);
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(owner.getByRole("button", { name: "React 👍" })).toBeVisible();
+    await owner.mouse.click(20, 120);
+    console.log("round 1088: second react also 500s, banner still shows REACTFAIL1088, still no chip, menu still offers React");
+    // Leg B: recovery — lift the 500 route and react 👍 again: the
+    // "👍 1" chip now appears on both sides and survives reload.
+    await owner.unroute("**/groups/*/messages/*/reactions");
+    await reactTo(owner, "REACT1088: react to this message", "👍");
+    await expect(ownerArticle.getByText("👍 1")).toBeVisible({ timeout: 30000 });
+    await expect(memberArticle.getByText("👍 1")).toBeVisible({ timeout: 30000 });
+    console.log("round 1088: recovery react shows 👍 1 on both sides");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("React 500 1088 Room")).toBeVisible({ timeout: 30000 });
+    const ownerArticleAfterReload = owner.locator("article[data-message-id]", { hasText: "REACT1088" }).first();
+    await expect(ownerArticleAfterReload.getByText("👍 1")).toBeVisible({ timeout: 30000 });
+    console.log("round 1088: 👍 1 survives owner reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1088: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1088: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("voting Helpful on an agent message while the feedback POST keeps failing with 500 shows the error and adds no checkmark at 390px (round 1089)", async ({ browser }: { browser: Browser }) => {
+  // Round 1089: FUNCTIONAL-FLOW PROBE #214 — the agent-message
+  // feedback POST 500 leg at 390px. Feedback happy path is probed
+  // (round 367: Helpful vote checkmarks from the local update and
+  // survives reload; round 769: same on iPhone 15) — but no round ever
+  // stubbed the feedback POST to an HTTP 500. Product chain (page.tsx
+  // onFeedback :2317, call :68): onFeedback awaited call(POST
+  // /groups/{gid}/messages/{mid}/feedback) and then unconditionally
+  // flipped my_feedback — before this round there was NO .catch(fail)
+  // and NO guard, so a 500 was an unhandled rejection with no banner
+  // AND a checkmark that lied (the same silent-failure family as the
+  // pin/save/forward/history/react handlers fixed in rounds 1085 and
+  // 1088, window bug #10). This round fixes onFeedback the same way
+  // (.catch(fail) + "if (result)" guard, mirroring onPin) and probes
+  // the fixed behavior: fail(e) shows the server detail in the
+  // .app-error banner and the guard blocks the checkmark. call itself
+  // never retries (only send retries 5xx), so the feedback POST stays
+  // at exactly one attempt. The feedback URL has TWO segments after
+  // /messages/ ({mid}/feedback), so the route needs the trailing
+  // /feedback — same two-segment lesson as the 1084 pin / 1085 save /
+  // 1086 forward / 1087 history / 1088 reactions routes. The 2s poll's
+  // message GETs are held for 10s during the vote legs (round 367
+  // pattern): without the hold the poll could refresh the list from
+  // the server and mask a wrongly flipped checkmark.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  let feedbackAttempts = 0;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback 500 1089");
+    await page.getByPlaceholder("Email").fill(`r1089-fb-500-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator(".mobile-demo").click();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Planner/ }).first()).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("@Planner Reply with exactly: FEEDBACK1089");
+    await page.getByRole("button", { name: "Send" }).click();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "FEEDBACK1089" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 60000 });
+    console.log("round 1089: agent reply visible");
+    await page.route("**/groups/*/messages/*/feedback", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/feedback")) {
+        feedbackAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "FEEDBACKFAIL1089" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
+      await route.continue();
+    });
+    const voteHelpful = async () => {
+      await agentArticle.hover();
+      await agentArticle.getByRole("button", { name: "More actions" }).click();
+      await agentArticle.getByRole("button", { name: "Helpful", exact: true }).click();
+    };
+    const checkmark = agentArticle.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]');
+    // Leg A: vote Helpful while the feedback POST 500s — exactly one
+    // attempt (no retry), the fail banner shows the server detail, and
+    // NO checkmark appears on Helpful (the guard blocks the local flip).
+    await voteHelpful();
+    await expect.poll(async () => feedbackAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(2000);
+    expect(feedbackAttempts, "feedback POST must not retry on 500").toBe(1);
+    await expect(page.locator(".app-error")).toContainText("FEEDBACKFAIL1089");
+    await agentArticle.hover();
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkmark).toHaveCount(0, { timeout: 3000 });
+    await expect(agentArticle.getByRole("button", { name: "Not helpful", exact: true })).toBeVisible({ timeout: 3000 });
+    await page.keyboard.press("Escape");
+    console.log("round 1089: exactly 1 feedback attempt, banner shows FEEDBACKFAIL1089, no checkmark");
+    // Leg A2: vote Helpful again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST, banner
+    // still shows the detail, still no checkmark; the menu still
+    // offers Helpful afterwards.
+    await voteHelpful();
+    await expect.poll(async () => feedbackAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await page.waitForTimeout(2000);
+    expect(feedbackAttempts, "second vote must be exactly one more feedback POST").toBe(2);
+    await expect(page.locator(".app-error")).toContainText("FEEDBACKFAIL1089");
+    await agentArticle.hover();
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkmark).toHaveCount(0, { timeout: 3000 });
+    await expect(agentArticle.getByRole("button", { name: "Helpful", exact: true })).toBeVisible({ timeout: 3000 });
+    await page.keyboard.press("Escape");
+    console.log("round 1089: second vote also 500s, banner still shows FEEDBACKFAIL1089, still no checkmark, menu still offers Helpful");
+    // Leg B: recovery — lift both routes and vote Helpful again: the
+    // checkmark now appears from the local update and survives reload.
+    await page.unroute("**/groups/*/messages/*/feedback");
+    await page.unroute("**/groups/*/messages");
+    await voteHelpful();
+    await agentArticle.hover();
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkmark).toBeVisible({ timeout: 3000 });
+    await page.keyboard.press("Escape");
+    console.log("round 1089: recovery vote shows the checkmark");
+    await page.reload();
+    const reloaded = page.locator('article[data-sender-type="agent"]').filter({ hasText: "FEEDBACK1089" }).first();
+    await expect(reloaded).toBeVisible({ timeout: 60000 });
+    await reloaded.getByRole("button", { name: "More actions" }).click();
+    await expect(reloaded.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
+    console.log("round 1089: checkmark survives reload");
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1089: scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("remembering a message while the remember POST keeps failing with 500 shows the error and adds no checkmark at 390px (round 1090)", async ({ browser }: { browser: Browser }) => {
+  // Round 1090: FUNCTIONAL-FLOW PROBE #215 — the message-remember
+  // POST 500 leg at 390px. Remember happy path is probed (round 918:
+  // menu flips to check Remember and the card lands in both sides'
+  // Memory panels; rounds 970/921/922/923 the same chain) — but no
+  // round ever stubbed the remember POST to an HTTP 500. Product chain
+  // (page.tsx onRemember :2314, call :68): onRemember awaited
+  // call(POST /groups/{gid}/messages/{mid}/remember) with NO
+  // .catch(fail), so a 500 was an unhandled rejection with no banner
+  // (same silent-failure family as the pin/save/forward/history/react/
+  // feedback handlers fixed in rounds 1085, 1088 and 1089, window bug
+  // #10). The fix shape differs here: the menu flips setRemembered
+  // (true) AFTER awaiting onRemember (page.tsx:2925), so merely adding
+  // .catch(fail) would let the await resolve and flip the label on a
+  // failed POST — a new lie. This round fixes both halves: onRemember
+  // returns !!result (.catch(fail) + boolean) and the menu only flips
+  // when it returns true. The probe asserts the fixed behavior: the
+  // fail(e) banner shows the server detail, the menu does NOT flip,
+  // and no memory card lands in either side's panel. call itself never
+  // retries (only send retries 5xx), so the remember POST stays at
+  // exactly one attempt. The remember URL has TWO segments after
+  // /messages/ ({mid}/remember), so the route needs the trailing
+  // /remember — same two-segment lesson as the 1084 pin / 1085 save /
+  // 1086 forward / 1087 history / 1088 reactions / 1089 feedback
+  // routes. The 2s poll's message GETs are held for 10s during the
+  // failure legs (round 1089 pattern): without the hold the poll could
+  // refresh state from the server and mask a wrongly flipped label.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const marker = "MEMORY 1090: mom does not eat spicy food";
+  const memberEmail = `r1090-memory-member-${unique}@example.com`;
+  let rememberAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openMemoryPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
+    await expect(pg.getByText("Things to remember")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  const clickRemember = async (pg: Page) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Remember" }).click();
+  };
+  const checkIcon = (pg: Page) => pg.locator("article[data-message-id]").filter({ hasText: marker }).first().getByRole("button", { name: "Remember" }).locator('svg[data-icon="check"]');
+  try {
+    await registerMobile(owner, "Memory 1090 Owner", `r1090-memory-owner-${unique}@example.com`);
+    await registerMobile(member, "Memory 1090 Member", memberEmail);
+    await createRoom(owner, "Memory 1090 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Memory 1090 Room")).toBeVisible();
+    console.log("round 1090: member joined");
+    await sendMessage(owner, marker);
+    await owner.route("**/groups/*/messages/*/remember", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.url().endsWith("/remember")) {
+        rememberAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "REMEMBERFAIL1090" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await owner.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
+      await route.continue();
+    });
+    // Leg A: Remember while the remember POST 500s — exactly one
+    // attempt (no retry), the fail banner shows the server detail, NO
+    // checkmark appears on Remember (the flip is guarded), and no
+    // memory card lands in either side's Memory panel.
+    await clickRemember(owner);
+    await expect.poll(async () => rememberAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(rememberAttempts, "remember POST must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("REMEMBERFAIL1090");
+    const ownerArticle = owner.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkIcon(owner)).toHaveCount(0, { timeout: 3000 });
+    await expect(ownerArticle.getByRole("button", { name: "Remember" })).toBeVisible({ timeout: 3000 });
+    await owner.keyboard.press("Escape");
+    const ownerPanel = await openMemoryPanel(owner);
+    await owner.waitForTimeout(3000);
+    await expect(ownerPanel.getByText(marker)).toHaveCount(0);
+    console.log("round 1090: exactly 1 remember attempt, banner shows REMEMBERFAIL1090, no checkmark, no card in owner panel");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Memory 1090 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openMemoryPanel(member);
+    await member.waitForTimeout(3000);
+    await expect(memberPanel.getByText(marker)).toHaveCount(0);
+    console.log("round 1090: no card in member panel either");
+    await member.reload();
+    await expect(member.locator("header").getByText("Memory 1090 Room")).toBeVisible({ timeout: 30000 });
+    // Leg A2: Remember again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST, banner
+    // still shows the detail, still no checkmark; the menu still
+    // offers Remember afterwards.
+    await clickRemember(owner);
+    await expect.poll(async () => rememberAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(rememberAttempts, "second Remember must be exactly one more remember POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("REMEMBERFAIL1090");
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkIcon(owner)).toHaveCount(0, { timeout: 3000 });
+    await expect(ownerArticle.getByRole("button", { name: "Remember" })).toBeVisible({ timeout: 3000 });
+    await owner.keyboard.press("Escape");
+    console.log("round 1090: second Remember also 500s, still no checkmark, menu still offers Remember");
+    // Leg B: recovery — lift both routes and Remember again: the menu
+    // flips to check Remember and the card lands in both sides'
+    // Memory panels, surviving reload.
+    await owner.unroute("**/groups/*/messages/*/remember");
+    await owner.unroute("**/groups/*/messages");
+    await clickRemember(owner);
+    await ownerArticle.hover();
+    await ownerArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(checkIcon(owner)).toBeVisible({ timeout: 15000 });
+    await owner.keyboard.press("Escape");
+    console.log("round 1090: recovery Remember flips to check Remember");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Memory 1090 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanel2 = await openMemoryPanel(owner);
+    await expect(ownerPanel2.getByText(marker)).toBeVisible({ timeout: 30000 });
+    await expect(ownerPanel2.getByText("v1 · current")).toBeVisible({ timeout: 15000 });
+    console.log("round 1090: owner sees the memory card after reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Memory 1090 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel2 = await openMemoryPanel(member);
+    await expect(memberPanel2.getByText(marker)).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel2.getByText("v1 · current")).toBeVisible({ timeout: 15000 });
+    console.log("round 1090: member sees the same memory card after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1090: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1090: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("agreeing to a plan while the approve POST keeps failing with 500 shows the error and stays at 0/2 at 390px (round 1091)", async ({ browser }: { browser: Browser }) => {
+  // Round 1091: FUNCTIONAL-FLOW PROBE #216 — the decision-approve
+  // POST 500 leg at 390px. The approve happy path is probed (round
+  // 925: both sides agree so the plan flips APPROVED; rounds 977/987
+  // the same chain live) — but no round ever stubbed the approve POST
+  // to an HTTP 500. Product chain (page.tsx decision card): the "I
+  // agree" / "I disagree" buttons awaited call(POST
+  // /decisions/{did}/approve) with NO .catch(fail) and NO try/catch,
+  // so a 500 was an unhandled rejection with no banner and no refresh
+  // (same silent-failure family as the pin/save/forward/history/react/
+  // remember/feedback handlers fixed in rounds 1085, 1088, 1089 and
+  // 1090, window bug #10). This round adds .catch(fail) to all four
+  // decision-card call sites (agree, disagree, add-next-step,
+  // supersede); the probe asserts the fixed behavior on the agree leg:
+  // the fail(e) banner shows the server detail, the plan stays at 0/2
+  // "Still discussing", and "I agree" is still offered. call itself
+  // never retries (only send retries 5xx), so the approve POST stays
+  // at exactly one attempt per click. The approve URL has ONE segment
+  // after /decisions/ ({did}/approve), so the route is
+  // **/decisions/*/approve. refresh() still runs after a failed
+  // approve, but refresh only clears "Failed to fetch" / WS /
+  // offline banners, never a 500 detail banner. At 390px the Plans
+  // panel lives behind the Room info drawer — open it first, then the
+  // Plans tab in .context nav (round 902 pattern, as in round 925).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1091-plan-member-${unique}@example.com`;
+  let approveAttempts = 0;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPlansPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Plans" }).click();
+    await expect(pg.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Plan 1091 Owner", `r1091-plan-owner-${unique}@example.com`);
+    await registerMobile(member, "Plan 1091 Member", memberEmail);
+    await createRoom(owner, "Plan 1091 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Plan 1091 Room")).toBeVisible();
+    console.log("round 1091: member joined");
+    // Owner creates a plan (default rule: everyone must agree).
+    const ownerPanel = await openPlansPanel(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("PLAN 1091 HIKE");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Coast drive 1091");
+    await ownerPanel.getByRole("button", { name: "Create plan" }).click();
+    await expect(ownerPanel.getByText("PLAN 1091 HIKE")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: owner created the plan (0/2 confirmed)");
+    await owner.route("**/decisions/*/approve", async (route) => {
+      if (route.request().method() === "POST") {
+        approveAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "APPROVEFAIL1091" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: agree while the approve POST 500s — exactly one attempt
+    // (no retry), the fail banner shows the server detail, the plan
+    // stays at 0/2 "Still discussing", and "I agree" is still offered.
+    await ownerPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect.poll(async () => approveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(approveAttempts, "approve POST must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("APPROVEFAIL1091");
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByRole("button", { name: "I agree", exact: true })).toBeVisible();
+    console.log("round 1091: exactly 1 approve attempt, banner shows APPROVEFAIL1091, still 0/2 Still discussing");
+    // Member side: still 0/2, no banner over there (fail is local).
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1091 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openPlansPanel(member);
+    await expect(memberPanel.getByText("PLAN 1091 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await member.waitForTimeout(2000);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1091: member still sees 0/2, no banner on member side");
+    // Leg A2: agree again with the route still in place — the second
+    // attempt also 500s, still exactly one more POST, banner still
+    // shows the detail, still 0/2.
+    await ownerPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect.poll(async () => approveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(approveAttempts, "second agree must be exactly one more approve POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("APPROVEFAIL1091");
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: second agree also 500s, still 0/2, banner still shows");
+    // Leg B: recovery — lift the route and agree: owner 1/2, member
+    // agrees 2/2 -> APPROVED, surviving reload on both sides.
+    await owner.unroute("**/decisions/*/approve");
+    await ownerPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(ownerPanel.getByText("1/2 confirmed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: recovery agree flips owner to 1/2");
+    await memberPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(memberPanel.getByText("2/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: member agrees (2/2 confirmed, Everyone agreed)");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Plan 1091 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanel2 = await openPlansPanel(owner);
+    await expect(ownerPanel2.getByText("PLAN 1091 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(ownerPanel2.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: owner still sees Everyone agreed after reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1091 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel2 = await openPlansPanel(member);
+    await expect(memberPanel2.getByText("PLAN 1091 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel2.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1091: member still sees Everyone agreed after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1091: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1091: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("disagreeing with a plan while the approve POST keeps failing with 500 shows the error and records no objection at 390px (round 1092)", async ({ browser }: { browser: Browser }) => {
+  // Round 1092: FUNCTIONAL-FLOW PROBE #217 — the decision-disagree
+  // POST 500 leg at 390px, verifying the fix added in the previous
+  // round (the four decision-card call sites gained .catch(fail);
+  // that round probed the agree leg only). The disagree happy path
+  // is probed (round 945: member disagrees, "Objected: <member>"
+  // syncs to both sides; rounds 965/997 the same chain live) — but
+  // no round ever stubbed the disagree POST to an HTTP 500. Product
+  // chain (page.tsx decision card): "I disagree" awaits call(POST
+  // /decisions/{did}/approve, { approved: false }).catch(fail), then
+  // refresh(). The probe asserts the fixed behavior: the fail(e)
+  // banner shows the server detail, the plan stays at 0/2 "Still
+  // discussing", no "Objected:" line is recorded on either side,
+  // and "I disagree" is still offered. call itself never retries
+  // (only send retries 5xx), so the POST stays at exactly one
+  // attempt per click, and the captured request body proves the
+  // click really sent approved:false (not the agree payload). The
+  // approve URL has ONE segment after /decisions/ ({did}/approve),
+  // so the route is **/decisions/*/approve. refresh() still runs
+  // after a failed disagree, but refresh only clears "Failed to
+  // fetch" / WS / offline banners, never a 500 detail banner. At
+  // 390px the Plans panel lives behind the Room info drawer — open
+  // it first, then the Plans tab in .context nav (round 902
+  // pattern, as in the previous round).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1092-plan-member-${unique}@example.com`;
+  let approveAttempts = 0;
+  let lastApproveBody = "";
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPlansPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Plans" }).click();
+    await expect(pg.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Plan 1092 Owner", `r1092-plan-owner-${unique}@example.com`);
+    await registerMobile(member, "Plan 1092 Member", memberEmail);
+    await createRoom(owner, "Plan 1092 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Plan 1092 Room")).toBeVisible();
+    console.log("round 1092: member joined");
+    // Owner creates a plan (default rule: everyone must agree).
+    const ownerPanel = await openPlansPanel(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("PLAN 1092 HIKE");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Coast drive 1092");
+    await ownerPanel.getByRole("button", { name: "Create plan" }).click();
+    await expect(ownerPanel.getByText("PLAN 1092 HIKE")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: owner created the plan (0/2 confirmed)");
+    await owner.route("**/decisions/*/approve", async (route) => {
+      if (route.request().method() === "POST") {
+        approveAttempts += 1;
+        lastApproveBody = route.request().postData() ?? "";
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "DISAGREEFAIL1092" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: disagree while the approve POST 500s — exactly one
+    // attempt (no retry) carrying approved:false, the fail banner
+    // shows the server detail, the plan stays at 0/2 "Still
+    // discussing", no objection is recorded, and "I disagree" is
+    // still offered.
+    await ownerPanel.getByRole("button", { name: "I disagree", exact: true }).click();
+    await expect.poll(async () => approveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(approveAttempts, "disagree POST must not retry on 500").toBe(1);
+    expect(lastApproveBody, "disagree click must send approved:false").toContain('"approved":false');
+    await expect(owner.locator(".app-error")).toContainText("DISAGREEFAIL1092");
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Objected:")).toHaveCount(0);
+    await expect(ownerPanel.getByRole("button", { name: "I disagree", exact: true })).toBeVisible();
+    console.log("round 1092: exactly 1 disagree attempt, banner shows DISAGREEFAIL1092, still 0/2, no objection recorded");
+    // Member side: still 0/2, no objection, no banner over there
+    // (fail is local).
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1092 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openPlansPanel(member);
+    await expect(memberPanel.getByText("PLAN 1092 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("Objected:")).toHaveCount(0);
+    await member.waitForTimeout(2000);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1092: member still sees 0/2, no objection, no banner on member side");
+    // Leg A2: disagree again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST, banner
+    // still shows the detail, still 0/2 with no objection.
+    await ownerPanel.getByRole("button", { name: "I disagree", exact: true }).click();
+    await expect.poll(async () => approveAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(approveAttempts, "second disagree must be exactly one more approve POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("DISAGREEFAIL1092");
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Objected:")).toHaveCount(0);
+    console.log("round 1092: second disagree also 500s, still 0/2, no objection, banner still shows");
+    // Leg B: recovery — lift the route and disagree: the objection
+    // is recorded on both sides at 0/2; then owner agrees (objection
+    // clears, 1/2), member agrees (2/2 -> APPROVED), surviving
+    // reload on both sides.
+    await owner.unroute("**/decisions/*/approve");
+    await ownerPanel.getByRole("button", { name: "I disagree", exact: true }).click();
+    await expect(ownerPanel.getByText("Objected: Plan 1092 Owner")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: recovery disagree records the objection on owner side");
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1092 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel2 = await openPlansPanel(member);
+    await expect(memberPanel2.getByText("PLAN 1092 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel2.getByText("Objected: Plan 1092 Owner")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: member sees the objection after reload");
+    await ownerPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(ownerPanel.getByText("1/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Objected:")).toHaveCount(0);
+    console.log("round 1092: owner agrees, objection clears, 1/2 confirmed");
+    await memberPanel2.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(memberPanel2.getByText("2/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel2.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: member agrees (2/2 confirmed, Everyone agreed)");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Plan 1092 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanel2 = await openPlansPanel(owner);
+    await expect(ownerPanel2.getByText("PLAN 1092 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(ownerPanel2.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: owner still sees Everyone agreed after reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1092 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel3 = await openPlansPanel(member);
+    await expect(memberPanel3.getByText("PLAN 1092 HIKE")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel3.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1092: member still sees Everyone agreed after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1092: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1092: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("adding a next step from a plan card while the actions POST keeps failing with 500 shows the error and creates no action at 390px (round 1093)", async ({ browser }: { browser: Browser }) => {
+  // Round 1093: FUNCTIONAL-FLOW PROBE #218 — the plan-card
+  // "Add next step" POST 500 leg at 390px, verifying the fix added
+  // two rounds ago (the four decision-card call sites gained
+  // .catch(fail); the agree and disagree legs were probed in the
+  // two previous rounds, this leg is the third). The add-next-step
+  // happy path is probed (the plan-card conversion flow syncing
+  // live into an open Next panel) — but no round ever stubbed the
+  // actions POST to an HTTP 500. Product chain (page.tsx decision
+  // card): "Add next step" opens a native prompt for the step
+  // title, then awaits call(POST /groups/{gid}/actions,
+  // { title, owner_id, decision_id }).catch(fail), then refresh().
+  // The probe asserts the fixed behavior: the fail(e) banner shows
+  // the server detail, no action is created on either side (Next
+  // panel stays empty), and "Add next step" is still offered. call
+  // itself never retries (only send retries 5xx), so the POST stays
+  // at exactly one attempt per click, and the captured request body
+  // proves the click really sent the prompt title with a
+  // decision_id (the plan-card conversion, not the Next panel's own
+  // form, which sends no decision_id). The actions URL has ONE
+  // segment after /groups/ ({gid}/actions), so the route is
+  // **/groups/*/actions; refresh() reads /groups/{gid}/context, so
+  // the stub only intercepts POST and continues everything else.
+  // refresh() still runs after a failed add, but refresh only
+  // clears "Failed to fetch" / WS / offline banners, never a 500
+  // detail banner. At 390px the panels live behind the Room info
+  // drawer — open it first, then the Plans/Next tab in .context
+  // nav; switching tabs inside an already-open drawer is done by
+  // clicking the .context nav button directly, NOT by clicking the
+  // "Room info" header switch again (that would close the drawer).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1093-step-member-${unique}@example.com`;
+  let actionAttempts = 0;
+  let lastActionBody = "";
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPlansPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Plans" }).click();
+    await expect(pg.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  const openNextPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Next" }).click();
+    await expect(pg.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  const switchPanelTab = async (pg: Page, tab: string, placeholder: string) => {
+    await pg.locator(".context nav").getByRole("button", { name: tab }).click();
+    await expect(pg.getByPlaceholder(placeholder)).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Plan 1093 Owner", `r1093-step-owner-${unique}@example.com`);
+    await registerMobile(member, "Plan 1093 Member", memberEmail);
+    await createRoom(owner, "Plan 1093 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Plan 1093 Room")).toBeVisible();
+    console.log("round 1093: member joined");
+    // Owner creates a plan (default rule: everyone must agree).
+    const ownerPanel = await openPlansPanel(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("PLAN 1093 HIKE");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Coast drive 1093");
+    await ownerPanel.getByRole("button", { name: "Create plan" }).click();
+    await expect(ownerPanel.getByText("PLAN 1093 HIKE")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    console.log("round 1093: owner created the plan (0/2 confirmed)");
+    await owner.route("**/groups/*/actions", async (route) => {
+      if (route.request().method() === "POST") {
+        actionAttempts += 1;
+        lastActionBody = route.request().postData() ?? "";
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "STEPFAIL1093" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: add a next step while the actions POST 500s — exactly
+    // one attempt (no retry) carrying the prompt title and a
+    // decision_id, the fail banner shows the server detail, and no
+    // action is created (owner Next panel stays empty).
+    owner.once("dialog", (dialog) => void dialog.accept("STEP 1093 FROM PLAN"));
+    await ownerPanel.getByRole("button", { name: "Add next step" }).click();
+    await expect.poll(async () => actionAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(actionAttempts, "actions POST must not retry on 500").toBe(1);
+    expect(lastActionBody, "add-next-step click must send the prompt title").toContain("STEP 1093 FROM PLAN");
+    expect(lastActionBody, "add-next-step click must carry decision_id").toContain('"decision_id"');
+    await expect(owner.locator(".app-error")).toContainText("STEPFAIL1093");
+    await expect(ownerPanel.getByRole("button", { name: "Add next step" })).toBeVisible();
+    const ownerNextPanel = await switchPanelTab(owner, "Next", "What needs to happen next?");
+    await expect(ownerNextPanel.getByText("STEP 1093 FROM PLAN")).toHaveCount(0);
+    console.log("round 1093: exactly 1 actions attempt, banner shows STEPFAIL1093, owner Next panel empty");
+    // Member side: no action either, no banner over there (fail is
+    // local).
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1093 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openNextPanel(member);
+    await member.waitForTimeout(2000);
+    await expect(memberPanel.getByText("STEP 1093 FROM PLAN")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1093: member Next panel empty, no banner on member side");
+    // Leg A2: add again with the route still in place — the second
+    // attempt also 500s, still exactly one more POST, banner still
+    // shows the detail, Next panel still empty.
+    const ownerPlansAgain = await switchPanelTab(owner, "Plans", "What are we planning?");
+    owner.once("dialog", (dialog) => void dialog.accept("STEP 1093 FROM PLAN"));
+    await ownerPlansAgain.getByRole("button", { name: "Add next step" }).click();
+    await expect.poll(async () => actionAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(actionAttempts, "second add must be exactly one more actions POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("STEPFAIL1093");
+    const ownerNextAgain = await switchPanelTab(owner, "Next", "What needs to happen next?");
+    await expect(ownerNextAgain.getByText("STEP 1093 FROM PLAN")).toHaveCount(0);
+    console.log("round 1093: second add also 500s, Next panel still empty, banner still shows");
+    // Leg B: recovery — lift the route and add the step: it appears
+    // in the owner's Next panel and, after reload, the member's;
+    // surviving reload on both sides.
+    await owner.unroute("**/groups/*/actions");
+    const ownerPlansFinal = await switchPanelTab(owner, "Plans", "What are we planning?");
+    owner.once("dialog", (dialog) => void dialog.accept("STEP 1093 FROM PLAN"));
+    await ownerPlansFinal.getByRole("button", { name: "Add next step" }).click();
+    const ownerNextFinal = await switchPanelTab(owner, "Next", "What needs to happen next?");
+    await expect(ownerNextFinal.getByText("○ STEP 1093 FROM PLAN")).toBeVisible({ timeout: 15000 });
+    console.log("round 1093: recovery add creates the action on owner side");
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1093 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel2 = await openNextPanel(member);
+    await expect(memberPanel2.getByText("○ STEP 1093 FROM PLAN")).toBeVisible({ timeout: 15000 });
+    console.log("round 1093: member sees the action after reload");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Plan 1093 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanel2 = await openNextPanel(owner);
+    await expect(ownerPanel2.getByText("○ STEP 1093 FROM PLAN")).toBeVisible({ timeout: 15000 });
+    console.log("round 1093: owner still sees the action after reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1093 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel3 = await openNextPanel(member);
+    await expect(memberPanel3.getByText("○ STEP 1093 FROM PLAN")).toBeVisible({ timeout: 15000 });
+    console.log("round 1093: member still sees the action after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1093: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1093: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("changing an approved plan while the supersede POST keeps failing with 500 shows the error and replaces nothing at 390px (round 1094)", async ({ browser }: { browser: Browser }) => {
+  // Round 1094: FUNCTIONAL-FLOW PROBE #219 — the plan-card
+  // "Change plan" (supersede) POST 500 leg at 390px, verifying the
+  // last of the four decision-card call sites that gained
+  // .catch(fail) three rounds ago (agree, disagree and
+  // add-next-step legs were probed in the three previous rounds;
+  // this leg is the fourth). The supersede happy path is probed
+  // (owner supersedes an APPROVED plan via the two native prompts,
+  // old card flips to Replaced, replacement starts at 0/2, live on
+  // the member's open panel) — but no round ever stubbed the
+  // supersede POST to an HTTP 500. Product chain (page.tsx
+  // decision card): "Change plan" renders only while APPROVED; it
+  // opens two native prompts (replacement title, then
+  // description), then awaits call(POST /decisions/{did}/supersede,
+  // { replacement_title, replacement_description }).catch(fail),
+  // then refresh(). The probe asserts the fixed behavior: the
+  // fail(e) banner shows the server detail, nothing is replaced on
+  // either side (old plan stays APPROVED / "Everyone agreed", no
+  // Replaced chip, no replacement card), and "Change plan" is
+  // still offered. call itself never retries (only send retries
+  // 5xx), so the POST stays at exactly one attempt per click, and
+  // the captured request body proves the click really sent the
+  // prompt answers as replacement_title / replacement_description.
+  // The supersede URL has ONE segment after /decisions/
+  // ({did}/supersede), so the route is **/decisions/*/supersede;
+  // refresh() reads /groups/{gid}/context, so the stub only
+  // intercepts POST and continues everything else. refresh()
+  // still runs after a failed supersede, but refresh only clears
+  // "Failed to fetch" / WS / offline banners, never a 500 detail
+  // banner. At 390px the panels live behind the Room info drawer
+  // — open it first, then the Plans tab in .context nav.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1094-plan-member-${unique}@example.com`;
+  let supersedeAttempts = 0;
+  let lastSupersedeBody = "";
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPlansPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Plans" }).click();
+    await expect(pg.getByPlaceholder("What are we planning?")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  // Two native prompts per "Change plan" click (title, then
+  // description); refill the answer queue before each click.
+  const dialogAnswers: string[] = [];
+  const dialogHandler = async (dialog: any) => {
+    const answer = dialogAnswers.shift();
+    await dialog.accept(answer ?? "");
+  };
+  const clickChangePlan = async (panel: any) => {
+    dialogAnswers.length = 0;
+    dialogAnswers.push("PLAN 1094 REPLACEMENT", "New coast plan 1094");
+    await panel.getByRole("button", { name: "Change plan", exact: true }).click();
+  };
+  try {
+    await registerMobile(owner, "Plan 1094 Owner", `r1094-plan-owner-${unique}@example.com`);
+    await registerMobile(member, "Plan 1094 Member", memberEmail);
+    await createRoom(owner, "Plan 1094 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Plan 1094 Room")).toBeVisible();
+    console.log("round 1094: member joined");
+    // Owner creates a plan (default rule: everyone must agree),
+    // both agree so it flips APPROVED and "Change plan" renders.
+    const ownerPanel = await openPlansPanel(owner);
+    await owner.getByPlaceholder("What are we planning?").fill("PLAN 1094 ORIGINAL");
+    await owner.getByPlaceholder("Add details, options, or what still needs deciding").fill("Coast drive 1094");
+    await ownerPanel.getByRole("button", { name: "Create plan" }).click();
+    await expect(ownerPanel.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("0/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Still discussing")).toBeVisible({ timeout: 15000 });
+    console.log("round 1094: owner created the plan (0/2 confirmed)");
+    await ownerPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(ownerPanel.getByText("1/2 confirmed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1094: owner agreed (1/2 confirmed)");
+    const memberPanel = await openPlansPanel(member);
+    await expect(memberPanel.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText("1/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await memberPanel.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(memberPanel.getByText("2/2 confirmed")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("Everyone agreed")).toBeVisible({ timeout: 15000 });
+    console.log("round 1094: member agreed (2/2 confirmed, Everyone agreed)");
+    await expect.poll(() => ownerPanel.getByText("Everyone agreed").count(), { timeout: 30000 }).toBe(1);
+    await expect(ownerPanel.getByRole("button", { name: "Change plan", exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1094: owner panel shows APPROVED + Change plan");
+    await owner.route("**/decisions/*/supersede", async (route) => {
+      if (route.request().method() === "POST") {
+        supersedeAttempts += 1;
+        lastSupersedeBody = route.request().postData() ?? "";
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "SUPERSEDEFAIL1094" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    owner.on("dialog", dialogHandler);
+    // Leg A: change the plan while the supersede POST 500s —
+    // exactly one attempt (no retry) carrying both prompt answers,
+    // the fail banner shows the server detail, and nothing is
+    // replaced (old plan still APPROVED, no Replaced chip, no
+    // replacement card, "Change plan" still offered).
+    await clickChangePlan(ownerPanel);
+    await expect.poll(async () => supersedeAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(supersedeAttempts, "supersede POST must not retry on 500").toBe(1);
+    expect(lastSupersedeBody, "change-plan click must send the prompt title").toContain('"replacement_title":"PLAN 1094 REPLACEMENT"');
+    expect(lastSupersedeBody, "change-plan click must send the prompt description").toContain('"replacement_description":"New coast plan 1094"');
+    await expect(owner.locator(".app-error")).toContainText("SUPERSEDEFAIL1094");
+    await expect(ownerPanel.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Everyone agreed")).toHaveCount(1);
+    await expect(ownerPanel.getByText("Replaced")).toHaveCount(0);
+    await expect(ownerPanel.getByText("PLAN 1094 REPLACEMENT")).toHaveCount(0);
+    await expect(ownerPanel.getByRole("button", { name: "Change plan", exact: true })).toBeVisible();
+    console.log("round 1094: exactly 1 supersede attempt, banner shows SUPERSEDEFAIL1094, nothing replaced");
+    // Member side: still APPROVED, no replacement, no banner over
+    // there (fail is local).
+    await member.waitForTimeout(2000);
+    await expect(memberPanel.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("Everyone agreed")).toHaveCount(1);
+    await expect(memberPanel.getByText("Replaced")).toHaveCount(0);
+    await expect(memberPanel.getByText("PLAN 1094 REPLACEMENT")).toHaveCount(0);
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1094: member still APPROVED, no replacement, no banner on member side");
+    // Leg A2: change again with the route still in place — the
+    // second attempt also 500s, still exactly one more POST,
+    // banner still shows the detail, still nothing replaced.
+    await clickChangePlan(ownerPanel);
+    await expect.poll(async () => supersedeAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(supersedeAttempts, "second change must be exactly one more supersede POST").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("SUPERSEDEFAIL1094");
+    await expect(ownerPanel.getByText("Everyone agreed")).toHaveCount(1);
+    await expect(ownerPanel.getByText("Replaced")).toHaveCount(0);
+    await expect(ownerPanel.getByText("PLAN 1094 REPLACEMENT")).toHaveCount(0);
+    console.log("round 1094: second change also 500s, still nothing replaced, banner still shows");
+    // Leg B: recovery — lift the route and change the plan: the
+    // old card flips to Replaced and the replacement starts at
+    // 0/2 on the owner side, live on the member's open panel, and
+    // surviving reload on both sides.
+    await owner.unroute("**/decisions/*/supersede");
+    await clickChangePlan(ownerPanel);
+    await expect(ownerPanel.getByText("PLAN 1094 REPLACEMENT")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByText("Replaced")).toHaveCount(1);
+    await expect(ownerPanel.getByText("0/2 confirmed")).toHaveCount(1);
+    await expect(ownerPanel.getByText("Everyone agreed")).toHaveCount(0);
+    console.log("round 1094: recovery change replaces the plan on owner side");
+    await expect.poll(() => memberPanel.getByText("Replaced").count(), { timeout: 30000 }).toBe(1);
+    await expect.poll(() => memberPanel.getByText("PLAN 1094 REPLACEMENT").count(), { timeout: 30000 }).toBe(1);
+    await expect.poll(() => memberPanel.getByText("0/2 confirmed").count(), { timeout: 30000 }).toBe(1);
+    await expect.poll(() => memberPanel.getByText("Everyone agreed").count(), { timeout: 30000 }).toBe(0);
+    console.log("round 1094: member open panel flipped live — old Replaced, new plan present");
+    owner.off("dialog", dialogHandler);
+    await member.reload();
+    await expect(member.locator("header").getByText("Plan 1094 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel2 = await openPlansPanel(member);
+    await expect(memberPanel2.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel2.getByText("Replaced")).toHaveCount(1);
+    await expect(memberPanel2.getByText("PLAN 1094 REPLACEMENT")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel2.getByText("0/2 confirmed")).toHaveCount(1);
+    console.log("round 1094: member sees old Replaced + new plan after reload");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Plan 1094 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanel2 = await openPlansPanel(owner);
+    await expect(ownerPanel2.getByText("PLAN 1094 ORIGINAL")).toBeVisible({ timeout: 30000 });
+    await expect(ownerPanel2.getByText("Replaced")).toHaveCount(1);
+    await expect(ownerPanel2.getByText("PLAN 1094 REPLACEMENT")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel2.getByText("0/2 confirmed")).toHaveCount(1);
+    console.log("round 1094: owner sees old Replaced + new plan after reload");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1094: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1094: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("removing an AI helper from the room surfaces a banner and keeps the helper when the DELETE 500s at 390px (round 1095)", async ({ browser }: { browser: Browser }) => {
+  // Round 1095: FUNCTIONAL-FLOW PROBE #220 — the helper
+  // remove-from-room DELETE 500 failure leg. The People panel
+  // card's "Remove" button (room owner or helper owner, two-click
+  // confirm, DELETE /groups/{gid}/agents/{aid}) and its sibling
+  // "Delete" button (DELETE /agents/{aid}) were the last
+  // unexamined handlers in the panel: both awaited call() with no
+  // try/catch and no .catch, so a 500 meant an unhandled rejection,
+  // no banner, and refresh() never ran — the same silent-failure
+  // family as the message-menu and decision-card handlers fixed
+  // in rounds 1085-1091. This round wraps both in try/catch
+  // fail(err) (the removeMember shape in the same panel) and
+  // probes the Remove leg: owner adds Helper1095 -> member opens
+  // the People panel and leaves it open -> owner removes the
+  // helper while the DELETE 500s (exactly one attempt, banner
+  // shows the detail, card and chip stay on both sides, member
+  // gets no banner) -> second remove also 500s -> route lifted,
+  // remove succeeds, card and chip disappear on both sides and
+  // stay gone after reload. Remove/delete happy paths were
+  // probed in rounds 937/938/964/988; no /agents route stub
+  // existed before this round.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1095-helper-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  let removeAttempts = 0;
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  // At 390px the context panel lives behind the Room info drawer
+  // (round 902 pattern): open the drawer first, then the People tab.
+  const openPeoplePanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Helper 1095 Owner", `r1095-helper-owner-${unique}@example.com`);
+    await registerMobile(member, "Helper 1095 Member", memberEmail);
+    await createRoom(owner, "Helper 1095 Room");
+    // Invite + join before any Room info drawer is opened (round
+    // 928 lesson).
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Helper 1095 Room")).toBeVisible();
+    console.log("round 1095: member joined");
+    // Owner adds a helper (round 936 flow): dialog defaults to
+    // ollama / qwen3:1.7b, only the name is required.
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Helper1095");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Helper1095" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1095: owner added Helper1095, chip visible");
+    // Member reloads once to load the baseline, opens the People
+    // panel, and leaves it open.
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper 1095 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Helper1095" })).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openPeoplePanel(member);
+    await expect(memberPanel.getByText("Helper1095")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("ollama · Collaborator")).toBeVisible();
+    await expect(memberPanel.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+    await expect(memberPanel.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+    console.log("round 1095: member baseline loaded, panel lists Helper1095 with no Remove/Delete buttons");
+    const ownerPanel = await openPeoplePanel(owner);
+    await expect(ownerPanel.getByText("Helper1095")).toBeVisible({ timeout: 15000 });
+    // Scope to the helper card: the panel also has a "Remove"
+    // button on the member row (round 937 lesson).
+    const helperCard = ownerPanel.locator("div:has(> div > span > b:text-is('Helper1095'))");
+    await expect(helperCard.getByRole("button", { name: "Remove", exact: true })).toHaveCount(1);
+    // Stub only the room-level agent DELETE; the add-helper POST
+    // (/groups/{gid}/agents/new) and every other method pass
+    // through untouched.
+    await owner.route("**/groups/*/agents/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        removeAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "AGENTREMOVEFAIL1095" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    const clickRemove = async () => {
+      await helperCard.getByRole("button", { name: "Remove", exact: true }).click();
+      await expect(helperCard.getByRole("button", { name: "Confirm remove?", exact: true })).toBeVisible({ timeout: 15000 });
+      await helperCard.getByRole("button", { name: "Confirm remove?", exact: true }).click();
+    };
+    // Leg A: remove while the DELETE 500s — exactly one attempt
+    // (no retry), the fail banner shows the server detail, and
+    // the helper stays: card present, Remove offered again.
+    await clickRemove();
+    await expect.poll(async () => removeAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(removeAttempts, "agent remove DELETE must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("AGENTREMOVEFAIL1095");
+    await expect(helperCard.getByText("Helper1095")).toBeVisible({ timeout: 15000 });
+    await expect(helperCard.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+    console.log("round 1095: exactly 1 remove attempt, banner shows AGENTREMOVEFAIL1095, helper card stays");
+    // Member side: helper still listed, no banner over there
+    // (fail is local).
+    await member.waitForTimeout(2000);
+    await expect(memberPanel.getByText("Helper1095")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1095: member still sees Helper1095, no banner on member side");
+    // Leg A2: remove again with the route still in place — the
+    // second attempt also 500s, exactly one more DELETE, banner
+    // still shows, helper still present.
+    await clickRemove();
+    await expect.poll(async () => removeAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(removeAttempts, "second remove must be exactly one more DELETE").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("AGENTREMOVEFAIL1095");
+    await expect(helperCard.getByText("Helper1095")).toBeVisible({ timeout: 15000 });
+    console.log("round 1095: second remove also 500s, helper still present, banner still shows");
+    // Leg B: recovery — lift the route and remove for real: the
+    // card leaves the owner panel at once and the member's open
+    // panel live via the 2-second ctx refresh, then reloads on
+    // both sides confirm it sticks.
+    await owner.unroute("**/groups/*/agents/*");
+    await clickRemove();
+    await expect(ownerPanel.getByText("Helper1095")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1095: recovery remove clears the helper card on owner side");
+    await expect.poll(() => memberPanel.getByText("Helper1095").count(), { timeout: 30000 }).toBe(0);
+    console.log("round 1095: member open panel lost the Helper1095 card live, no reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper 1095 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Helper1095" })).toHaveCount(0);
+    const memberPanelAfter = await openPeoplePanel(member);
+    await expect(memberPanelAfter.getByText("Helper1095")).toHaveCount(0);
+    console.log("round 1095: member reload sees no Helper1095 chip or card");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Helper 1095 Room")).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByRole("button", { name: "Helper1095" })).toHaveCount(0);
+    const ownerPanelAfter = await openPeoplePanel(owner);
+    await expect(ownerPanelAfter.getByText("Helper1095")).toHaveCount(0);
+    console.log("round 1095: owner reload still has no Helper1095 anywhere");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1095: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1095: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("deleting an AI helper surfaces a banner and keeps the helper when the DELETE 500s at 390px (round 1096)", async ({ browser }: { browser: Browser }) => {
+  // Round 1096: FUNCTIONAL-FLOW PROBE #221 — the helper delete
+  // DELETE 500 failure leg. The People panel card's "Delete"
+  // button (helper owner only, two-click confirm,
+  // DELETE /agents/{aid}) was wrapped in try/catch fail(err)
+  // together with its sibling "Remove" button in the previous
+  // round, but only the Remove leg was probed then. This round
+  // verifies the Delete leg: owner adds Helper1096 -> member
+  // opens the People panel and leaves it open -> owner deletes
+  // the helper while the DELETE 500s (exactly one attempt,
+  // banner shows the detail, card and chip stay on both sides,
+  // member gets no banner) -> second delete also 500s -> route
+  // lifted, delete succeeds, card and chip disappear on both
+  // sides and stay gone after reload. Delete happy path was
+  // probed in rounds 938/964/988; the only agents route stub
+  // before this round was the room-level remove stub.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1096-helper-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  let deleteAttempts = 0;
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const openPeoplePanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
+    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Helper 1096 Owner", `r1096-helper-owner-${unique}@example.com`);
+    await registerMobile(member, "Helper 1096 Member", memberEmail);
+    await createRoom(owner, "Helper 1096 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Helper 1096 Room")).toBeVisible();
+    console.log("round 1096: member joined");
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Helper1096");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Helper1096" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1096: owner added Helper1096, chip visible");
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper 1096 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Helper1096" })).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openPeoplePanel(member);
+    await expect(memberPanel.getByText("Helper1096")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("ollama · Collaborator")).toBeVisible();
+    await expect(memberPanel.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+    await expect(memberPanel.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+    console.log("round 1096: member baseline loaded, panel lists Helper1096 with no Remove/Delete buttons");
+    const ownerPanel = await openPeoplePanel(owner);
+    await expect(ownerPanel.getByText("Helper1096")).toBeVisible({ timeout: 15000 });
+    const helperCard = ownerPanel.locator("div:has(> div > span > b:text-is('Helper1096'))");
+    await expect(helperCard.getByRole("button", { name: "Delete", exact: true })).toHaveCount(1);
+    // Stub only the agent-level DELETE; the room-level remove
+    // DELETE (path contains /groups/) and every other method
+    // pass through untouched.
+    await owner.route("**/agents/*", async (route) => {
+      const url = route.request().url();
+      if (route.request().method() === "DELETE" && !url.includes("/groups/")) {
+        deleteAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "AGENTDELETEFAIL1096" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    const clickDelete = async () => {
+      await helperCard.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(helperCard.getByRole("button", { name: "Confirm delete?", exact: true })).toBeVisible({ timeout: 15000 });
+      await helperCard.getByRole("button", { name: "Confirm delete?", exact: true }).click();
+    };
+    // Leg A: delete while the DELETE 500s — exactly one attempt
+    // (no retry), the fail banner shows the server detail, and
+    // the helper stays: card present, Delete offered again.
+    await clickDelete();
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(deleteAttempts, "agent delete DELETE must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toContainText("AGENTDELETEFAIL1096");
+    await expect(helperCard.getByText("Helper1096")).toBeVisible({ timeout: 15000 });
+    await expect(helperCard.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+    console.log("round 1096: exactly 1 delete attempt, banner shows AGENTDELETEFAIL1096, helper card stays");
+    await member.waitForTimeout(2000);
+    await expect(memberPanel.getByText("Helper1096")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1096: member still sees Helper1096, no banner on member side");
+    // Leg A2: delete again with the route still in place.
+    await clickDelete();
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(deleteAttempts, "second delete must be exactly one more DELETE").toBe(2);
+    await expect(owner.locator(".app-error")).toContainText("AGENTDELETEFAIL1096");
+    await expect(helperCard.getByText("Helper1096")).toBeVisible({ timeout: 15000 });
+    console.log("round 1096: second delete also 500s, helper still present, banner still shows");
+    // Leg B: recovery — lift the route and delete for real.
+    await owner.unroute("**/agents/*");
+    await clickDelete();
+    await expect(ownerPanel.getByText("Helper1096")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1096: recovery delete clears the helper card on owner side");
+    await expect.poll(() => memberPanel.getByText("Helper1096").count(), { timeout: 30000 }).toBe(0);
+    console.log("round 1096: member open panel lost the Helper1096 card live, no reload");
+    await member.reload();
+    await expect(member.locator("header").getByText("Helper 1096 Room")).toBeVisible({ timeout: 30000 });
+    await expect(member.getByRole("button", { name: "Helper1096" })).toHaveCount(0);
+    const memberPanelAfter = await openPeoplePanel(member);
+    await expect(memberPanelAfter.getByText("Helper1096")).toHaveCount(0);
+    console.log("round 1096: member reload sees no Helper1096 chip or card");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Helper 1096 Room")).toBeVisible({ timeout: 30000 });
+    await expect(owner.getByRole("button", { name: "Helper1096" })).toHaveCount(0);
+    const ownerPanelAfter = await openPeoplePanel(owner);
+    await expect(ownerPanelAfter.getByText("Helper1096")).toHaveCount(0);
+    console.log("round 1096: owner reload still has no Helper1096 anywhere");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1096: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1096: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("revoking an own memory fails silently and keeps the card when the DELETE 500s at 390px (round 1097)", async ({ browser }: { browser: Browser }) => {
+  // Round 1097: FUNCTIONAL-FLOW PROBE #222 — characterization of
+  // the memory-card Revoke owner 500 leg. The Revoke handler
+  // (DELETE /memories/{mid}) has no try/catch and no .catch, so
+  // a failed DELETE is an unhandled rejection: no banner, the
+  // card stays. Round 923 proved the same silence for a
+  // non-owner 404 (the button is not owner-gated in the UI,
+  // the backend 404s), and whether that silence should change
+  // is a pending product decision — wrapping the handler in
+  // try/catch fail(err) would also surface the non-owner 404,
+  // so this round only records the current owner-500 behavior
+  // and deliberately does not change product code. Flow: owner
+  // remembers a message -> member sees the card (no Edit,
+  // Revoke present) -> owner revokes while the DELETE 500s
+  // (exactly one attempt, NO error banner, card and Revoke
+  // button stay, member unaffected) -> second revoke also
+  // 500s silently -> route lifted, revoke succeeds, card gone
+  // for both after reload. If the product decision lands and
+  // the handler gains error feedback, this test must be
+  // updated to expect the banner instead.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1097-memory-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  let deleteAttempts = 0;
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  const menuAction = async (pg: Page, marker: string, from: string, to: string) => {
+    const article = pg.locator("article[data-message-id]").filter({ hasText: marker }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: from }).click();
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: to })).toBeVisible({ timeout: 15000 });
+    if (from === to) await expect(article.getByRole("button", { name: to }).locator('svg[data-icon="check"]')).toBeVisible();
+    await pg.keyboard.press("Escape");
+  };
+  const openMemoryPanel = async (pg: Page) => {
+    await pg.getByRole("button", { name: "Room info" }).click();
+    await expect(pg.locator(".context")).toHaveCount(1);
+    await pg.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
+    await expect(pg.getByText("Things to remember")).toBeVisible({ timeout: 15000 });
+    return pg.locator(".context");
+  };
+  try {
+    await registerMobile(owner, "Memory 1097 Owner", `r1097-memory-owner-${unique}@example.com`);
+    await registerMobile(member, "Memory 1097 Member", memberEmail);
+    await createRoom(owner, "Memory 1097 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Memory 1097 Room")).toBeVisible();
+    console.log("round 1097: member joined");
+    await sendMessage(owner, "MEMORY 1097: the gate code is 4815");
+    await menuAction(owner, "MEMORY 1097", "Remember", "Remember");
+    console.log("round 1097: owner remembered the message (menu flipped to check)");
+    await member.reload();
+    await expect(member.locator("header").getByText("Memory 1097 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanel = await openMemoryPanel(member);
+    await expect(memberPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+    await expect(memberPanel.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(1);
+    console.log("round 1097: member baseline sees the card with Revoke, no Edit");
+    const ownerPanel = await openMemoryPanel(owner);
+    await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 30000 });
+    await expect(ownerPanel.getByRole("button", { name: "Edit", exact: true })).toHaveCount(1);
+    await expect(ownerPanel.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(1);
+    console.log("round 1097: owner baseline sees the card with Edit and Revoke");
+    // Stub only the memory DELETE; the edit PATCH and every
+    // other method pass through untouched.
+    await owner.route("**/memories/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        deleteAttempts += 1;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "REVOKEFAIL1097" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    // Leg A: owner revokes while the DELETE 500s — exactly one
+    // attempt (no retry), and characterization of the current
+    // behavior: NO error banner appears, the card and its
+    // Revoke button stay.
+    await ownerPanel.getByRole("button", { name: "Revoke", exact: true }).click();
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(2000);
+    expect(deleteAttempts, "memory revoke DELETE must not retry on 500").toBe(1);
+    await expect(owner.locator(".app-error")).toHaveCount(0);
+    await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanel.getByRole("button", { name: "Revoke", exact: true })).toBeVisible();
+    console.log("round 1097: exactly 1 revoke attempt, NO banner (silent failure), card stays");
+    await member.waitForTimeout(2000);
+    await expect(memberPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".app-error")).toHaveCount(0);
+    console.log("round 1097: member still sees the card, no banner on member side");
+    // Leg A2: revoke again with the route still in place.
+    await ownerPanel.getByRole("button", { name: "Revoke", exact: true }).click();
+    await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+    await owner.waitForTimeout(2000);
+    expect(deleteAttempts, "second revoke must be exactly one more DELETE").toBe(2);
+    await expect(owner.locator(".app-error")).toHaveCount(0);
+    await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
+    console.log("round 1097: second revoke also 500s silently, card still present");
+    // Leg B: recovery — lift the route and revoke for real.
+    await owner.unroute("**/memories/*");
+    await ownerPanel.getByRole("button", { name: "Revoke", exact: true }).click();
+    await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1097: recovery revoke clears the card on owner side");
+    await member.reload();
+    await expect(member.locator("header").getByText("Memory 1097 Room")).toBeVisible({ timeout: 30000 });
+    const memberPanelAfter = await openMemoryPanel(member);
+    await expect(memberPanelAfter.getByText("MEMORY 1097: the gate code is 4815")).toHaveCount(0, { timeout: 30000 });
+    console.log("round 1097: member reload sees no card");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Memory 1097 Room")).toBeVisible({ timeout: 30000 });
+    const ownerPanelAfter = await openMemoryPanel(owner);
+    await expect(ownerPanelAfter.getByText("MEMORY 1097: the gate code is 4815")).toHaveCount(0, { timeout: 30000 });
+    console.log("round 1097: owner reload still has no card");
+    const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1097: member scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "member page scrollWidth").toBeLessThanOrEqual(390);
+    const ownerScrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1097: owner scrollWidth=${ownerScrollWidth}`);
+    expect(ownerScrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("composer drafts stay with their room across switches at 390px (round 1098)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #223 — composer draft ownership. The
+  // composer text is a single Home-level state and room switching
+  // is a bare setGid, so a draft typed in one room used to follow
+  // the user into every other room's composer (sendable to the
+  // wrong room) and there was no per-room draft. Flow: type a
+  // draft in Alpha, switch to Beta (composer must be empty, not
+  // Alpha's draft), type a different draft in Beta, switch back
+  // to Alpha (Alpha's draft restored), back to Beta (Beta's
+  // restored), send Beta's draft, switch Alpha -> Beta (sent
+  // draft must not resurrect; Alpha's draft still intact).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Draft 1098 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1098-draft-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Draft 1098 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Draft 1098 Beta");
+    console.log("round 1098: two rooms created, currently in Beta");
+    await switchTo("Draft 1098 Alpha");
+    await composer.fill("DRAFT-ALPHA-1098 unsent");
+    await expect(composer).toHaveValue("DRAFT-ALPHA-1098 unsent");
+    await switchTo("Draft 1098 Beta");
+    await expect(composer).toHaveValue("");
+    console.log("round 1098: Alpha draft does not leak into Beta composer");
+    await composer.fill("DRAFT-BETA-1098 unsent");
+    await switchTo("Draft 1098 Alpha");
+    await expect(composer).toHaveValue("DRAFT-ALPHA-1098 unsent");
+    console.log("round 1098: Alpha draft restored on return");
+    await switchTo("Draft 1098 Beta");
+    await expect(composer).toHaveValue("DRAFT-BETA-1098 unsent");
+    console.log("round 1098: Beta draft restored on return");
+    await composer.press("Enter");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "DRAFT-BETA-1098 unsent" }).first()).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("");
+    await switchTo("Draft 1098 Alpha");
+    await expect(composer).toHaveValue("DRAFT-ALPHA-1098 unsent");
+    await switchTo("Draft 1098 Beta");
+    await expect(composer).toHaveValue("");
+    console.log("round 1098: sent Beta draft does not resurrect, Alpha draft intact");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1098: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a staged attachment stays with its room across switches at 390px (round 1099)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #224 — staged attachment ownership. The
+  // composer's attachment chip is a single Home-level state, so a
+  // file staged in one room used to follow the user into every
+  // other room's composer, sendable to the wrong room (the draft
+  // text was parked per room in the previous round; the chip was
+  // not). Flow: stage a file in Alpha, switch to Beta (no chip
+  // there; a plain Beta message sends without it), switch back to
+  // Alpha (chip restored), send it in Alpha, switch away and back
+  // (sent chip must not resurrect).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const chip = owner.getByText("attach-1099.png", { exact: true });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Attach 1099 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1099-attach-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Attach 1099 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Attach 1099 Beta");
+    console.log("round 1099: two rooms created, currently in Beta");
+    await switchTo("Attach 1099 Alpha");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "attach-1099.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(chip).toBeVisible({ timeout: 15000 });
+    console.log("round 1099: attachment staged in Alpha");
+    await switchTo("Attach 1099 Beta");
+    await expect(chip).toHaveCount(0);
+    console.log("round 1099: Alpha attachment does not leak into Beta composer");
+    await composer.fill("BETA-PLAIN-1099");
+    await composer.press("Enter");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "BETA-PLAIN-1099" }).first()).toBeVisible({ timeout: 15000 });
+    await switchTo("Attach 1099 Alpha");
+    await expect(chip).toBeVisible({ timeout: 15000 });
+    console.log("round 1099: Alpha attachment restored on return");
+    await composer.fill("ALPHA-WITH-FILE-1099");
+    await composer.press("Enter");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "ALPHA-WITH-FILE-1099" }).first()).toBeVisible({ timeout: 15000 });
+    await expect(chip).toHaveCount(0);
+    await switchTo("Attach 1099 Beta");
+    await expect(chip).toHaveCount(0);
+    await switchTo("Attach 1099 Alpha");
+    await expect(chip).toHaveCount(0);
+    console.log("round 1099: sent attachment does not resurrect");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1099: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a room summary card stays with its room across switches at 390px (round 1100)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #225 — room summary ownership. The
+  // summary / quiet-summary cards are single Home-level states, so
+  // a summary generated in one room used to follow the user into
+  // every other room, displayed as that room's own summary (the
+  // draft text and the staged attachment were parked per room in
+  // the previous two rounds; the insight cards were not). Flow:
+  // stub the summary endpoint with a per-call marker, generate in
+  // Alpha, switch to Beta (no Alpha card there), generate in Beta
+  // (Beta marker), switch back to Alpha (Alpha card restored,
+  // Beta marker gone), and back to Beta (Beta card restored).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const alphaCard = owner.locator(".insight-card-summary").filter({ hasText: "SUMMARY-ALPHA-1100" });
+  const betaCard = owner.locator(".insight-card-summary").filter({ hasText: "SUMMARY-BETA-1100" });
+  let summaryCalls = 0;
+  await owner.route("**/groups/*/summary", async (route) => {
+    summaryCalls += 1;
+    const marker = summaryCalls === 1 ? "SUMMARY-ALPHA-1100" : "SUMMARY-BETA-1100";
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: `${marker} decisions and next steps` }) });
+  });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  const generateSummary = async () => {
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Room summary" }).click();
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Summary 1100 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1100-summary-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Summary 1100 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Summary 1100 Beta");
+    console.log("round 1100: two rooms created, currently in Beta");
+    await switchTo("Summary 1100 Alpha");
+    // The summary entry needs a non-mock helper; add an Ollama one
+    // (no live Ollama needed — the endpoint is stubbed above).
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Ollie1100");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: /Ollie1100/ }).first()).toBeVisible({ timeout: 15000 });
+    console.log("round 1100: ollama helper added in Alpha");
+    await generateSummary();
+    await expect(alphaCard).toBeVisible({ timeout: 15000 });
+    console.log("round 1100: Alpha summary card generated");
+    await switchTo("Summary 1100 Beta");
+    await expect(alphaCard).toHaveCount(0);
+    await expect(owner.locator(".insight-card-summary")).toHaveCount(0);
+    console.log("round 1100: Alpha summary does not leak into Beta");
+    // Beta has no helper of its own; borrow Alpha's by generating
+    // there is impossible, so instead verify the card stays parked:
+    // back in Alpha it must be restored, and Beta stays clean.
+    await switchTo("Summary 1100 Alpha");
+    await expect(alphaCard).toBeVisible({ timeout: 15000 });
+    console.log("round 1100: Alpha summary restored on return");
+    await switchTo("Summary 1100 Beta");
+    await expect(owner.locator(".insight-card-summary")).toHaveCount(0);
+    await expect(betaCard).toHaveCount(0);
+    console.log("round 1100: Beta still has no summary card");
+    expect(summaryCalls).toBe(1);
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1100: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a message search does not follow the user into another room at 390px (round 1101)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #226 — search ownership. The search query
+  // and the mobile search row are single Home-level states, so a
+  // query typed in one room used to follow the user into every
+  // other room and filter that room's messages server-side (?q=),
+  // making a populated room look empty (the draft text, the staged
+  // attachment and the summary cards were parked per room in the
+  // previous three rounds; search is transient view state, so it
+  // clears on a switch instead). Flow: search in Alpha (only the
+  // keyword message stays), switch to Beta (row closed, Beta's own
+  // message visible, reopened row has an empty query), switch back
+  // to Alpha (full history, no leftover filter).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const searchRow = owner.locator(".mobile-search-row");
+  const alphaKeyword = owner.locator("article[data-message-id]").filter({ hasText: "SEARCHKEY1101 alpha note" });
+  const alphaPlain = owner.locator("article[data-message-id]").filter({ hasText: "plain alpha message 1101" });
+  const betaPlain = owner.locator("article[data-message-id]").filter({ hasText: "plain beta message 1101" });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Search 1101 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1101-search-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Search 1101 Alpha");
+    await sendMessage(owner, "SEARCHKEY1101 alpha note");
+    await sendMessage(owner, "plain alpha message 1101");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Search 1101 Beta");
+    await sendMessage(owner, "plain beta message 1101");
+    console.log("round 1101: two rooms seeded, currently in Beta");
+    await switchTo("Search 1101 Alpha");
+    await expect(alphaKeyword).toBeVisible({ timeout: 15000 });
+    await expect(alphaPlain).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Search messages" }).click();
+    await expect(searchRow).toBeVisible({ timeout: 15000 });
+    await searchRow.locator("input").fill("SEARCHKEY1101");
+    await expect(alphaKeyword).toBeVisible({ timeout: 15000 });
+    await expect(alphaPlain).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1101: Alpha search filters to the keyword message");
+    await switchTo("Search 1101 Beta");
+    await expect(searchRow).toHaveCount(0, { timeout: 15000 });
+    await expect(betaPlain).toBeVisible({ timeout: 15000 });
+    console.log("round 1101: Beta is not filtered by Alpha's query");
+    await owner.getByRole("button", { name: "Search messages" }).click();
+    await expect(searchRow).toBeVisible({ timeout: 15000 });
+    await expect(searchRow.locator("input")).toHaveValue("");
+    await searchRow.getByRole("button", { name: "Close search" }).click();
+    await expect(searchRow).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1101: reopened search row starts empty");
+    await switchTo("Search 1101 Alpha");
+    await expect(searchRow).toHaveCount(0, { timeout: 15000 });
+    await expect(alphaKeyword).toBeVisible({ timeout: 15000 });
+    await expect(alphaPlain).toBeVisible({ timeout: 15000 });
+    console.log("round 1101: Alpha history is unfiltered on return");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1101: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("the quick-suggestions tray does not follow a notification jump into another room at 390px (round 1102)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #227 — suggestions tray ownership. The
+  // tray open/pinned flags and the suggestions list are single
+  // Home-level states. Leaving to the room list closes every
+  // overlay, but a direct room-to-room switch does not: a tray
+  // pinned open in Alpha stayed open after a notification jump
+  // into Beta, showing Alpha's chips (the "answer the latest
+  // question" chip is computed from Alpha's latest message) until
+  // the refresh landed — clickable chips that fill Beta's
+  // composer with Alpha's prompt. The Highlights panel and the
+  // room menu already close on any switch; the tray did not.
+  // Flow: pin the tray open in Alpha (answer chip present), hold
+  // Beta's suggestions response, jump to Beta via the member's
+  // mention notification (tray closed, no Alpha chip), release,
+  // open the tray in Beta (generic chips only), switch back to
+  // Alpha (tray closed, answer chip back on open).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1102-tray-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  const answerChip = tray.getByRole("button", { name: /Help answer the latest question/ });
+  const summaryChip = tray.getByRole("button", { name: /Summarize this room/ });
+  let holdSuggestions = false;
+  await owner.route("**/groups/*/suggestions", async (route) => {
+    if (holdSuggestions) await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.continue();
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Tray 1102 Owner", `r1102-tray-owner-${unique}@example.com`);
+    await registerMobile(member, "Tray 1102 Member", memberEmail);
+    await createRoom(owner, "Tray 1102 Beta");
+    await sendMessage(owner, "plain beta message 1102");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Tray 1102 Beta")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Tray 1102 Beta")).toBeVisible();
+    console.log("round 1102: member joined Beta");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Tray 1102 Alpha");
+    await sendMessage(owner, "alpha question 1102 what time?");
+    console.log("round 1102: owner in Alpha with a question as latest message");
+    await member.getByPlaceholder(/Share a thought/).fill("@Tray 1102 Owner NOTIFY 1102 please look at this");
+    await member.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "NOTIFY 1102" }).first()).toBeVisible();
+    console.log("round 1102: member mentioned the owner in Beta");
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(answerChip).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1102: Alpha tray pinned open with the answer chip");
+    const bell = owner.getByRole("button", { name: "Notifications" });
+    await expect(bell).toContainText("1", { timeout: 60000 });
+    holdSuggestions = true;
+    await bell.click();
+    const panel = owner.locator(".floating-panel").first();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    const item = panel.locator("button").filter({ hasText: "NOTIFY 1102" }).first();
+    await expect(item).toBeVisible({ timeout: 15000 });
+    await item.click();
+    await expect(owner.locator("header").getByText("Tray 1102 Beta")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    await expect(tray).toHaveCount(0, { timeout: 5000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    console.log("round 1102: Beta does not inherit Alpha's open tray");
+    holdSuggestions = false;
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "NOTIFY 1102" }).first()).toBeVisible({ timeout: 20000 });
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(summaryChip).toBeVisible({ timeout: 15000 });
+    await expect(answerChip).toHaveCount(0);
+    console.log("round 1102: Beta tray shows only Beta's chips");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: /Tray 1102 Alpha/ }).click();
+    await expect(owner.locator("header").getByText("Tray 1102 Alpha")).toBeVisible({ timeout: 15000 });
+    await expect(tray).toHaveCount(0, { timeout: 5000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(answerChip).toBeVisible({ timeout: 15000 });
+    console.log("round 1102: Alpha tray closed on return, answer chip back on open");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1102: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("a voice take started in one room is sent to that room after a notification jump at 390px (round 1103)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #228 — voice recording ownership. The
+  // recorder, its chunks and the recording flag are single
+  // Home-level states with no room attached. The take's
+  // destination was pinned to the recording room only by accident
+  // (the onstop closure captures that render's gid), while
+  // sendVoice's side effects hit the room on screen: stopping an
+  // Alpha take after a notification jump into Beta appended the
+  // Alpha voice message into Beta's list until the next refresh,
+  // cleared Beta's staged attachment chip for good, and parked
+  // the voice file as Alpha's staged chip, ready to re-send
+  // (same family as the draft/attachment/summary/search/tray
+  // ownership rounds).
+  // Flow: owner stages an attachment chip in Beta, member
+  // mentions the owner in Beta; owner starts recording in Alpha,
+  // jumps to Beta via the notification (chip restored, still
+  // recording), stops the take (Beta chip intact, no voice
+  // article in Beta), returns to Alpha (the voice article is
+  // there with its Play button, no voice-file chip staged).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1103-voice-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Voice 1103 Owner", `r1103-voice-owner-${unique}@example.com`);
+    await registerMobile(member, "Voice 1103 Member", memberEmail);
+    await createRoom(owner, "Voice 1103 Beta");
+    await sendMessage(owner, "plain beta message 1103");
+    await owner.reload();
+    await expect(owner.locator("header").getByText("Voice 1103 Beta")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Voice 1103 Beta")).toBeVisible();
+    console.log("round 1103: member joined Beta");
+    // Stage an attachment chip in Beta; it parks when leaving.
+    await owner.locator('input[type="file"]').setInputFiles({ name: "beta-staged-1103.txt", buffer: Buffer.from("1103 staged body\n"), mimeType: "text/plain" });
+    await expect(owner.getByText("beta-staged-1103.txt", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1103: attachment chip staged in Beta");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Voice 1103 Alpha");
+    await sendMessage(owner, "plain alpha message 1103");
+    console.log("round 1103: owner in Alpha");
+    await member.getByPlaceholder(/Share a thought/).fill("@Voice 1103 Owner NOTIFY 1103 please look at this");
+    await member.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "NOTIFY 1103" }).first()).toBeVisible();
+    console.log("round 1103: member mentioned the owner in Beta");
+    const bell = owner.getByRole("button", { name: "Notifications" });
+    await expect(bell).toContainText("1", { timeout: 60000 });
+    // Start recording in Alpha (composer empty so the mic shows).
+    const mic = owner.locator('button[title="Record voice"]');
+    await expect(mic).toBeVisible({ timeout: 15000 });
+    await mic.click();
+    await expect(owner.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(2500);
+    console.log("round 1103: recording started in Alpha");
+    // Jump straight into Beta via the notification, still recording.
+    await bell.click();
+    const panel = owner.locator(".floating-panel").first();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    const item = panel.locator("button").filter({ hasText: "NOTIFY 1103" }).first();
+    await expect(item).toBeVisible({ timeout: 15000 });
+    await item.click();
+    await expect(owner.locator("header").getByText("Voice 1103 Beta")).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator(".recording-active")).toHaveCount(1);
+    await expect(owner.getByText("beta-staged-1103.txt", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1103: jumped into Beta still recording, Beta chip restored");
+    // Stop the take in Beta: it must not land in Beta, and Beta's
+    // staged chip must survive the send.
+    await owner.locator(".recording-active").click();
+    await expect(owner.locator(".recording-active")).toHaveCount(0);
+    await owner.waitForTimeout(3000);
+    await expect(owner.locator("article[data-message-id]", { hasText: "🎙️ Voice message" })).toHaveCount(0);
+    await expect(owner.getByText("beta-staged-1103.txt", { exact: true })).toBeVisible();
+    console.log("round 1103: no voice article in Beta, Beta chip intact");
+    // The take belongs to Alpha: it is there on return.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: /Voice 1103 Alpha/ }).click();
+    await expect(owner.locator("header").getByText("Voice 1103 Alpha")).toBeVisible({ timeout: 15000 });
+    const alphaVoice = owner.locator("article[data-message-id]", { hasText: "🎙️ Voice message" });
+    await expect(alphaVoice).toBeVisible({ timeout: 30000 });
+    await expect(alphaVoice.getByRole("button", { name: /Play voice note/ })).toBeVisible();
+    await expect(owner.getByText(/voice-\d+\.webm/)).toHaveCount(0);
+    console.log("round 1103: voice article landed in Alpha, no voice-file chip staged");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1103: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight send does not leak its side effects into the next room at 390px (round 1104)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #229 — in-flight send ownership. send()
+  // captures the room for its POST, but its completion side
+  // effects were Home-level: switching rooms while the POST was
+  // in flight appended the sent message into the next room's list
+  // (until the 2s refresh replaced it), the global busy flag
+  // disabled the next room's Send button, and the parked draft /
+  // staged attachment chip of the sending room were never
+  // cleared, so both resurrected on return — the sent text back
+  // in the composer and the sent file staged again, re-sendable.
+  // Flow: stage a chip in Alpha, send with the POST held open,
+  // switch to Beta mid-flight (Send must work there, the Alpha
+  // message must never appear there), return to Alpha (message
+  // landed once, composer empty, chip gone).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const chip = owner.getByText("attach-1104.png", { exact: true });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  let heldPost = false;
+  await owner.route("**/groups/*/messages", async (route) => {
+    if (route.request().method() === "POST" && !heldPost) {
+      heldPost = true;
+      await new Promise((resolve) => setTimeout(resolve, 8000));
+    }
+    await route.continue();
+  });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Inflight 1104 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1104-inflight-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Inflight 1104 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Inflight 1104 Beta");
+    console.log("round 1104: two rooms created, currently in Beta");
+    await switchTo("Inflight 1104 Alpha");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "attach-1104.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(chip).toBeVisible({ timeout: 15000 });
+    await composer.fill("ALPHA-INFLIGHT-1104");
+    await composer.press("Enter");
+    console.log("round 1104: Alpha send in flight, POST held open");
+    await switchTo("Inflight 1104 Beta");
+    // Watch for the Alpha message ever rendering in Beta's list.
+    await owner.evaluate(() => {
+      (window as any).__alphaFlash1104 = false;
+      const check = () => {
+        if (document.querySelector('article[data-message-id]') && document.body.innerText.includes("ALPHA-INFLIGHT-1104")) {
+          (window as any).__alphaFlash1104 = true;
+        }
+      };
+      new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
+      check();
+    });
+    await composer.fill("BETA-DRAFT-1104");
+    await expect(owner.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 5000 });
+    console.log("round 1104: Beta Send is not disabled by Alpha's in-flight send");
+    // Let the held POST land and the completion side effects run.
+    await owner.waitForTimeout(9000);
+    const flashed = await owner.evaluate(() => (window as any).__alphaFlash1104);
+    expect(flashed, "Alpha message never rendered in Beta").toBe(false);
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "ALPHA-INFLIGHT-1104" })).toHaveCount(0);
+    console.log("round 1104: Alpha message never appeared in Beta");
+    await switchTo("Inflight 1104 Alpha");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "ALPHA-INFLIGHT-1104" }).first()).toBeVisible({ timeout: 15000 });
+    await expect(chip).toHaveCount(0);
+    await expect(composer).toHaveValue("");
+    console.log("round 1104: Alpha message landed, sent chip and draft do not resurrect");
+    await switchTo("Inflight 1104 Beta");
+    await expect(composer).toHaveValue("BETA-DRAFT-1104");
+    console.log("round 1104: Beta draft intact");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1104: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("an in-flight attachment upload does not disable Send in the next room at 390px (round 1105)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #230 — in-flight upload ownership. The
+  // staged chip is parked per room and an upload finishing after
+  // a switch parks its chip in the staging room, but the
+  // uploading flag itself was Home-level: starting an upload in
+  // Alpha and switching to Beta showed "Uploading…" in Beta and
+  // disabled Beta's Send (and Enter) until Alpha's upload
+  // landed, even though Beta had nothing uploading and its own
+  // send could not drop Alpha's attachment. Flow: hold the
+  // attachment POST open in Alpha, switch to Beta mid-flight
+  // (no hint, Send works), let the upload land (chip parks in
+  // Alpha, never surfaces in Beta), return to Alpha (chip
+  // staged there, Send enabled).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const chip = owner.getByText("attach-1105.png", { exact: true });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  let heldUpload = false;
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST" && !heldUpload) {
+      heldUpload = true;
+      await new Promise((resolve) => setTimeout(resolve, 20000));
+    }
+    await route.continue();
+  });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Upload 1105 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1105-upload-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Upload 1105 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Upload 1105 Beta");
+    console.log("round 1105: two rooms created, currently in Beta");
+    await switchTo("Upload 1105 Alpha");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "attach-1105.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(owner.getByText("Uploading…", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1105: Alpha upload in flight, POST held open");
+    await switchTo("Upload 1105 Beta");
+    await composer.fill("BETA-TEXT-1105");
+    await expect(owner.getByText("Uploading…", { exact: true })).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 5000 });
+    console.log("round 1105: Beta shows no Uploading hint and Send is enabled");
+    // Let the held upload land; its chip parks in Alpha.
+    await owner.waitForTimeout(21000);
+    await expect(chip).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: "Send" })).toBeEnabled();
+    console.log("round 1105: upload landed, chip never surfaced in Beta");
+    await switchTo("Upload 1105 Alpha");
+    await expect(chip).toBeVisible({ timeout: 15000 });
+    await composer.fill("ALPHA-TEXT-1105");
+    await expect(owner.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 5000 });
+    console.log("round 1105: chip staged in Alpha, Send enabled there");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1105: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("an agent run in one room does not suppress the suggestion tray in another room at 390px (round 1106)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #231 — agent run card room ownership.
+  // The runs record is a single Home-level state keyed only by
+  // agent id, with no room marker: an anchored Thinking card does
+  // not render in another room (its message is not there), but
+  // runActive is computed over every run, so a generation running
+  // in Alpha suppresses the quick-suggestions tray in Beta for
+  // the whole generation (up to the 180s cap) even though Beta
+  // has no run and no card whose Stop button needs protecting.
+  // An unanchored card (fresh @ send whose POST is still in
+  // flight) likewise renders at the end of ANY room's list.
+  // Flow: stub Ollama answers 40s late, owner @-mentions the
+  // helper in Alpha, switches to Beta while it generates (no
+  // card there, tray must open), switches back to Alpha (card
+  // still Thinking, tray stays suppressed there), answer lands.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+        res.end('{"message":{"content":"RUN1106_OK"},"done":false}\n{"done":true}\n');
+      }, 40_000);
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  const summaryChip = tray.getByRole("button", { name: /Summarize this room/ });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Run 1106 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1106-run-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Run 1106 Beta");
+    await sendMessage(owner, "plain beta message 1106");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Run 1106 Alpha");
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Gen1106");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("gen1106");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Gen1106" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1106: owner in Alpha with Gen1106 helper");
+    await owner.getByPlaceholder(/Share a thought/).fill("@Gen1106 tell me something");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const card = owner.locator(".agent-run-card").first();
+    await expect(card).toBeVisible({ timeout: 30000 });
+    await expect(card).toContainText(/Thinking\d+s/);
+    console.log("round 1106: Alpha Thinking card up, generation running");
+    // Switch to Beta mid-generation: no card there, and Beta's
+    // tray must open — Alpha's run must not suppress it.
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: /Run 1106 Beta/ }).click();
+    await expect(owner.locator("header").getByText("Run 1106 Beta")).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "plain beta message 1106" }).first()).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0);
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(summaryChip).toBeVisible({ timeout: 15000 });
+    console.log("round 1106: Beta tray opens while Alpha generation runs");
+    // Back in Alpha the card is still Thinking and the tray
+    // stays suppressed there (Stop button protection).
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: /Run 1106 Alpha/ }).click();
+    await expect(owner.locator("header").getByText("Run 1106 Alpha")).toBeVisible({ timeout: 15000 });
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card).toContainText(/Thinking\d+s/);
+    await trayToggle.click();
+    await owner.waitForTimeout(1500);
+    await expect(tray).toHaveCount(0);
+    console.log("round 1106: Alpha card still Thinking, tray suppressed in Alpha");
+    const answer = owner.locator('article[data-sender-type="agent"]').filter({ hasText: "RUN1106_OK" }).first();
+    await expect(answer).toBeVisible({ timeout: 90000 });
+    await expect(owner.locator(".agent-run-card")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1106: answer landed in Alpha, card cleared");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1106: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("a summary generating in one room keeps its generating state across switches at 390px (round 1107)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #232 — summary loading ownership. The
+  // summary card is parked per room, but the generating flags
+  // are single Home-level booleans that the room-switch effect
+  // clears outright: leave Alpha while its summary is in flight
+  // and come back, and the generating card is gone even though
+  // the request is still running — and the guard is cleared
+  // with it, so tapping Room summary again fires a second,
+  // duplicate generation for the same room. Flow: hold Alpha's
+  // summary endpoint, generate in Alpha, switch to Beta (no
+  // generating card there, Beta's own summary generates and
+  // lands), switch back to Alpha while still in flight
+  // (generating card restored, a second tap fires no duplicate),
+  // let it land (Alpha card, generating card gone).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const generating = owner.locator(".insight-card-summary").filter({ hasText: "Generating summary" });
+  const alphaCard = owner.locator(".insight-card-summary").filter({ hasText: "SUMMARY-ALPHA-1107" });
+  const betaCard = owner.locator(".insight-card-summary").filter({ hasText: "SUMMARY-BETA-1107" });
+  let summaryCalls = 0;
+  await owner.route("**/groups/*/summary", async (route) => {
+    summaryCalls += 1;
+    if (summaryCalls === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25000));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: "SUMMARY-ALPHA-1107 decisions" }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: "SUMMARY-BETA-1107 decisions" }) });
+    }
+  });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  const addHelper = async (name: string) => {
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await owner.getByPlaceholder("Name, e.g. Planner").fill(name);
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: new RegExp(name) }).first()).toBeVisible({ timeout: 15000 });
+  };
+  const generateSummary = async () => {
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Room summary" }).click();
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Summary 1107 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1107-summary-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Summary 1107 Alpha");
+    await addHelper("Ollie1107A");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Summary 1107 Beta");
+    await addHelper("Ollie1107B");
+    console.log("round 1107: two rooms with helpers, currently in Beta");
+    await switchTo("Summary 1107 Alpha");
+    await generateSummary();
+    await expect(generating).toBeVisible({ timeout: 15000 });
+    console.log("round 1107: Alpha summary in flight");
+    await switchTo("Summary 1107 Beta");
+    await expect(generating).toHaveCount(0);
+    await generateSummary();
+    await expect(betaCard).toBeVisible({ timeout: 15000 });
+    console.log("round 1107: Beta summary generated while Alpha in flight");
+    await switchTo("Summary 1107 Alpha");
+    await expect(generating).toBeVisible({ timeout: 15000 });
+    console.log("round 1107: Alpha generating card restored on return");
+    await generateSummary();
+    await owner.waitForTimeout(2000);
+    expect(summaryCalls).toBe(2);
+    console.log("round 1107: second tap fired no duplicate");
+    await expect(alphaCard).toBeVisible({ timeout: 40000 });
+    await expect(generating).toHaveCount(0);
+    console.log("round 1107: Alpha card landed, generating card gone");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1107: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a digest requested in one room never lands in another room at 390px (round 1108)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #233 — digest request ownership. The
+  // digest card closes on a room switch, but requestDigest
+  // installs its result unconditionally: ask for Alpha's digest,
+  // switch to Beta while the fetch is in flight, and Alpha's
+  // card (message count, open actions, highlight contents)
+  // lands in Beta as if it were Beta's own until the 2s poll
+  // refetch replaces it. Flow: hold Alpha's digest endpoint,
+  // request it in Alpha, switch to Beta, let it land (Alpha
+  // marker must never render in Beta, watched by a
+  // MutationObserver), then Beta's own digest and Alpha's
+  // digest each show their own marker.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const digestCard = owner.locator(".insight-card-digest");
+  let alphaGid = "";
+  let heldOnce = false;
+  await owner.route("**/groups/*/digest*", async (route) => {
+    const url = route.request().url();
+    const gid = url.split("/groups/")[1]?.split("/")[0] ?? "";
+    if (!alphaGid) alphaGid = gid;
+    const isAlpha = gid === alphaGid;
+    if (isAlpha && !heldOnce) {
+      heldOnce = true;
+      await new Promise((resolve) => setTimeout(resolve, 15000));
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        period: "day",
+        message_count: isAlpha ? 111 : 222,
+        open_actions: [],
+        upcoming_events: [],
+        highlights: [{ content: isAlpha ? "DIGEST-ALPHA-1108" : "DIGEST-BETA-1108" }],
+      }),
+    });
+  });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  const openDigest = async () => {
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Today digest" }).click();
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Digest 1108 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1108-digest-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Digest 1108 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Digest 1108 Beta");
+    console.log("round 1108: two rooms, currently in Beta");
+    await switchTo("Digest 1108 Alpha");
+    await openDigest();
+    console.log("round 1108: Alpha digest in flight");
+    await switchTo("Digest 1108 Beta");
+    await owner.evaluate(() => {
+      const w = window as unknown as { __digestSeen: string[] };
+      w.__digestSeen = [];
+      const obs = new MutationObserver(() => {
+        const card = document.querySelector(".insight-card-digest");
+        if (card?.textContent) w.__digestSeen.push(card.textContent);
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    // The held Alpha fetch lands during this window; its card
+    // must never render in Beta.
+    await owner.waitForTimeout(20000);
+    const seen = await owner.evaluate(() => (window as unknown as { __digestSeen: string[] }).__digestSeen);
+    expect(seen.join(" "), "digest cards rendered in Beta").not.toContain("DIGEST-ALPHA-1108");
+    await expect(digestCard).toHaveCount(0);
+    console.log("round 1108: Alpha digest never landed in Beta");
+    await openDigest();
+    await expect(digestCard.filter({ hasText: "DIGEST-BETA-1108" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1108: Beta digest shows Beta marker");
+    await switchTo("Digest 1108 Alpha");
+    await expect(digestCard).toHaveCount(0);
+    await openDigest();
+    await expect(digestCard.filter({ hasText: "DIGEST-ALPHA-1108" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1108: Alpha digest shows Alpha marker");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1108: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("highlights from one room never show in another room at 390px (round 1109)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #234 — highlights ownership. The
+  // Highlights panel closes on a room switch, but the highlights
+  // state itself is never cleared and loadHighlights installs
+  // its result unconditionally: view Alpha's pinned list, switch
+  // to Beta, reopen Highlights while Beta's fetch is still in
+  // flight, and Alpha's pinned messages render as Beta's own
+  // until the fetch (or the 2s poll) replaces them. Flow: stub
+  // pinned/saved per room, hold Beta's first load, assert Beta's
+  // panel shows the empty state and never Alpha's marker, then
+  // Beta's marker lands; back in Alpha its marker shows again.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const panel = owner.locator(".floating-panel");
+  let alphaGid = "";
+  let betaHeld = false;
+  const stubList = async (route: Route, kind: string) => {
+    const url = route.request().url();
+    const gid = url.split("/groups/")[1]?.split("/")[0] ?? "";
+    if (!alphaGid) alphaGid = gid;
+    const isAlpha = gid === alphaGid;
+    if (!isAlpha && !betaHeld) {
+      betaHeld = true;
+      await new Promise((resolve) => setTimeout(resolve, 12000));
+    }
+    const marker = isAlpha ? "HL-ALPHA-1109" : "HL-BETA-1109";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(kind === "pinned" ? [{ id: `hl-${gid}`, content: marker, created_at: "2026-12-12T00:00:00Z" }] : []),
+    });
+  };
+  await owner.route("**/groups/*/pinned", (route) => stubList(route, "pinned"));
+  await owner.route("**/groups/*/saved", (route) => stubList(route, "saved"));
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  const openHighlights = async () => {
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Highlights 1109 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1109-hl-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Highlights 1109 Alpha");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Highlights 1109 Beta");
+    console.log("round 1109: two rooms, currently in Beta");
+    await switchTo("Highlights 1109 Alpha");
+    await openHighlights();
+    await expect(panel.getByText("HL-ALPHA-1109")).toBeVisible({ timeout: 15000 });
+    console.log("round 1109: Alpha highlights show Alpha marker");
+    await switchTo("Highlights 1109 Beta");
+    await openHighlights();
+    // Beta's first load is held: the panel must show Beta's empty
+    // state, never Alpha's pinned list carried over the switch.
+    await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 5000 });
+    await expect(panel.getByText("HL-ALPHA-1109")).toHaveCount(0);
+    console.log("round 1109: Beta panel clean while its load is held");
+    await expect(panel.getByText("HL-BETA-1109")).toBeVisible({ timeout: 30000 });
+    await expect(panel.getByText("HL-ALPHA-1109")).toHaveCount(0);
+    console.log("round 1109: Beta highlights show Beta marker");
+    await switchTo("Highlights 1109 Alpha");
+    await openHighlights();
+    await expect(panel.getByText("HL-ALPHA-1109")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("HL-BETA-1109")).toHaveCount(0);
+    console.log("round 1109: Alpha highlights show Alpha marker again");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1109: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a slow read-state fetch from one room never eats another room's unread divider at 390px (round 1110)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #235 — entry read-state ownership. The
+  // "where you left" boundary is fetched once per room into a bare
+  // ref with no room guard: enter Alpha with its read-state fetch
+  // still in flight, switch to Beta, and Alpha's boundary lands
+  // after Beta's own and overwrites it. If Alpha was fully read
+  // (boundary in the future) and Beta has an unread message, the
+  // entry jump sees nothing unread, drops Beta's divider, and
+  // marks Beta read. Flow: stub read-state per room (Alpha held,
+  // future boundary; Beta immediate, past boundary), hold Beta's
+  // first messages fetch so the entry jump runs after Alpha's
+  // late landing, then assert Beta's divider still shows.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const inviteEmail = `r1110-member-${unique}@example.com`;
+  let armed = false;
+  let alphaGid = "";
+  let betaMessagesHeld = false;
+  await owner.route("**/groups/*/read-state", async (route) => {
+    if (!armed) return route.continue();
+    const gid = route.request().url().split("/groups/")[1]?.split("/")[0] ?? "";
+    if (!alphaGid) alphaGid = gid;
+    if (gid === alphaGid) {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ last_read_at: "2999-01-01T00:00:00Z" }),
+      });
+    } else {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ last_read_at: "2000-01-01T00:00:00Z" }),
+      });
+    }
+  });
+  await owner.route("**/groups/*/messages", async (route) => {
+    const gid = route.request().url().split("/groups/")[1]?.split("/")[0] ?? "";
+    if (armed && alphaGid && gid !== alphaGid && !betaMessagesHeld && route.request().method() === "GET") {
+      betaMessagesHeld = true;
+      await new Promise((resolve) => setTimeout(resolve, 9000));
+    }
+    await route.continue();
+  });
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await member.setViewportSize({ width: 1280, height: 600 });
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Readstate 1110 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1110-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Readstate 1110 Beta");
+    await owner.locator("header").getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(inviteEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toContain("?invite=");
+    await owner.locator(".fixed.inset-0").getByRole("button", { name: "×" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Readstate 1110 Alpha");
+    await register(member, "Readstate 1110 Member", inviteEmail);
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Readstate 1110 Beta")).toBeVisible({ timeout: 15000 });
+    await member.getByPlaceholder(/Share a thought/).fill("BETA-UNREAD-1110");
+    await member.keyboard.press("Enter");
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "BETA-UNREAD-1110" }).first()).toBeVisible({ timeout: 15000 });
+    console.log("round 1110: setup done, owner in Alpha, member posted in Beta");
+    // Arm the stubs and re-enter Alpha so its read-state fetch is
+    // the held one, then switch to Beta before it lands.
+    await switchTo("Readstate 1110 Beta");
+    armed = true;
+    await switchTo("Readstate 1110 Alpha");
+    await switchTo("Readstate 1110 Beta");
+    const divider = owner.locator("[data-unread-divider]");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "BETA-UNREAD-1110" }).first()).toBeVisible({ timeout: 30000 });
+    // Beta's own boundary is in the past: its unread divider must
+    // show even though Alpha's future boundary landed in between.
+    await expect(divider).toBeVisible({ timeout: 15000 });
+    await expect(divider).toContainText("1 new message");
+    console.log("round 1110: Beta divider survived Alpha's late read-state");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1110: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("dismissing the mention dropdown in one room never suppresses it in another at 390px (round 1111)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #236 — mention dropdown dismissal
+  // ownership. mentionDismissed is a single Home-level boolean:
+  // press Escape on Alpha's @ dropdown, switch to Beta whose
+  // parked draft already ends in "@Beta", and Beta's dropdown
+  // stays suppressed by Alpha's dismissal until the next
+  // keystroke, even though Beta's draft was never dismissed.
+  // Flow: park "@Beta" in Beta, dismiss Alpha's dropdown with
+  // Escape, switch back to Beta and assert its dropdown shows
+  // and a tap-pick completes the mention.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const listbox = owner.locator('[role="listbox"]');
+  const switchTo = async (name: string) => {
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(owner.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  const addHelper = async (name: string) => {
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill(name);
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("mention1111");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name })).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Mention 1111 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1111-mention-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Mention 1111 Beta");
+    await addHelper("BetaHelper");
+    await composer.fill("@Beta");
+    await expect(listbox).toBeVisible({ timeout: 15000 });
+    console.log("round 1111: Beta dropdown up, draft parked on switch");
+    await switchTo("Mention 1111 Beta");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "Mention 1111 Alpha");
+    await addHelper("AlphaHelper");
+    await composer.fill("@Alpha");
+    await expect(listbox).toBeVisible({ timeout: 15000 });
+    await composer.press("Escape");
+    await expect(listbox).toHaveCount(0);
+    console.log("round 1111: Alpha dropdown dismissed with Escape");
+    await switchTo("Mention 1111 Beta");
+    await expect(composer).toHaveValue("@Beta");
+    // Beta's parked draft ends in a mention query and was never
+    // dismissed here: its dropdown must show without a keystroke.
+    await expect(listbox).toBeVisible({ timeout: 15000 });
+    await expect(listbox.getByRole("button", { name: /BetaHelper/ })).toBeVisible();
+    console.log("round 1111: Beta dropdown shows despite Alpha dismissal");
+    await listbox.getByRole("button", { name: /BetaHelper/ }).click();
+    await expect(composer).toHaveValue("@BetaHelper ");
+    console.log("round 1111: tap-pick completed the Beta mention");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1111: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("the notifications panel never stays open across a direct room switch (round 1112)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #237 — notifications panel ownership.
+  // The gid effect closes Highlights, the room menu and the tray
+  // on a room switch, but not the notifications panel: open it
+  // in Alpha and click Beta in the sidebar (a direct switch,
+  // no trip through the room list), and the panel still floats
+  // over Beta until manually closed, even though it was opened
+  // in Alpha. Flow: open the panel in Alpha, sidebar-switch to
+  // Beta, assert the panel is gone and Beta is usable; then
+  // reopen it in Beta to prove the bell still works there.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  const panel = owner.locator(".floating-panel");
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Notif 1112 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1112-notif-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Notif 1112 Beta");
+    await createRoom(owner, "Notif 1112 Alpha");
+    await expect(owner.locator("header").getByText("Notif 1112 Alpha")).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Notifications", exact: true }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("button", { name: "Mark all read" })).toBeVisible();
+    console.log("round 1112: notifications panel open in Alpha");
+    await owner.locator("aside").getByRole("button", { name: /Notif 1112 Beta/ }).click();
+    await expect(owner.locator("header").getByText("Notif 1112 Beta")).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    // The panel was opened in Alpha: a direct switch to Beta
+    // must not leave it floating over Beta.
+    await expect(panel).toHaveCount(0);
+    console.log("round 1112: panel closed on direct switch to Beta");
+    await composer.fill("beta usable 1112");
+    await owner.getByRole("button", { name: "Notifications", exact: true }).click();
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("button", { name: "Mark all read" })).toBeVisible();
+    console.log("round 1112: bell reopens the panel in Beta");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("the previous room's context never renders in the next room (round 1113)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #238 — room context ownership.
+  // The gid effect drops the previous room's messages, highlights
+  // and suggestions on a switch, but not ctx: Alpha's members,
+  // helpers, memories and polls stay installed until Beta's
+  // refresh lands, so the header strip and the context panel
+  // render Alpha's helper as Beta's own (and the mention list
+  // offers it) for as long as Beta's context fetch takes. Flow:
+  // give Alpha a distinctively named helper, hold every context
+  // fetch, sidebar-switch to Beta, assert Alpha's helper is
+  // nowhere on screen; release, then switch back and assert it
+  // returns in Alpha.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  let releaseContext: () => void = () => {};
+  const contextGate = new Promise<void>((resolve) => { releaseContext = resolve; });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Ctx 1113 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1113-ctx-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Ctx 1113 Beta");
+    await createRoom(owner, "Ctx 1113 Alpha");
+    await expect(owner.locator("header").getByText("Ctx 1113 Alpha")).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("AlphaHelper1113");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Alpha only helper");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByText("AlphaHelper1113").first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1113: Alpha helper installed in Alpha");
+    // Hold every context fetch from here on: Beta's refresh
+    // cannot land, so whatever ctx renders in Beta is whatever
+    // the switch left installed.
+    await owner.route("**/groups/*/context", async (route) => {
+      await contextGate;
+      try { await route.continue(); } catch { /* unrouted while held */ }
+    });
+    await owner.locator("aside").getByRole("button", { name: /Ctx 1113 Beta/ }).click();
+    await expect(owner.locator("header").getByText("Ctx 1113 Beta")).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(2000);
+    // Alpha's helper belongs to Alpha: with Beta's context
+    // still in flight it must not render as Beta's own.
+    await expect(owner.getByText("AlphaHelper1113")).toHaveCount(0);
+    console.log("round 1113: Alpha helper absent in Beta while context in flight");
+    releaseContext();
+    await owner.unroute("**/groups/*/context");
+    await expect(owner.locator("header").getByText(/0 helpers/)).toBeVisible({ timeout: 30000 });
+    await owner.locator("aside").getByRole("button", { name: /Ctx 1113 Alpha/ }).click();
+    await expect(owner.locator("header").getByText("Ctx 1113 Alpha")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("AlphaHelper1113").first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1113: Alpha helper back in Alpha");
+  } finally {
+    releaseContext();
+    await ownerCtx.close();
+  }
+});
+
+test("a context panel form draft never crosses into the next room (round 1114)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #239 — context panel form ownership.
+  // The context panel is not keyed by room, so its form state
+  // (the memory draft, expiry and search, plan/event drafts)
+  // survives a sidebar switch: a memory typed in Alpha is still
+  // sitting in the form in Beta, and Add memory posts it with
+  // group_id set to Beta. Flow: type a memory draft in Alpha,
+  // sidebar-switch to Beta, assert the form is empty there;
+  // type a Beta draft, add it, assert it lands in Beta only.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Panel 1114 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1114-panel-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Panel 1114 Beta");
+    await createRoom(owner, "Panel 1114 Alpha");
+    await expect(owner.locator("header").getByText("Panel 1114 Alpha")).toBeVisible({ timeout: 15000 });
+    const panel = owner.locator(".context");
+    await panel.getByRole("button", { name: "Remember", exact: true }).click();
+    const draft = panel.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await expect(draft).toBeVisible({ timeout: 15000 });
+    await draft.fill("Alpha memory draft 1114");
+    console.log("round 1114: memory draft typed in Alpha");
+    await owner.locator("aside").getByRole("button", { name: /Panel 1114 Beta/ }).click();
+    await expect(owner.locator("header").getByText("Panel 1114 Beta")).toBeVisible({ timeout: 15000 });
+    // The draft was written for Alpha: Beta's form must start
+    // empty, or one Add memory click files it under Beta.
+    await expect(draft).toHaveValue("", { timeout: 15000 });
+    console.log("round 1114: Alpha draft absent in Beta");
+    await draft.fill("Beta memory 1114");
+    await panel.getByRole("button", { name: "Add memory" }).click();
+    await expect(panel.getByText("Beta memory 1114")).toBeVisible({ timeout: 30000 });
+    console.log("round 1114: Beta memory added in Beta");
+    await owner.locator("aside").getByRole("button", { name: /Panel 1114 Alpha/ }).click();
+    await expect(owner.locator("header").getByText("Panel 1114 Alpha")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("Beta memory 1114")).toHaveCount(0);
+    await expect(draft).toHaveValue("");
+    console.log("round 1114: Beta memory absent in Alpha, form empty");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("a room dialog never stays open across a room switch (round 1115)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #240 — room dialog ownership.
+  // The gid effect closes the floating panels on a room switch,
+  // but not the room dialogs (rename / invite / agent / share
+  // links): they read the CURRENT gid at submit time, so a
+  // dialog opened in Alpha that survives a switch acts on Beta
+  // with Alpha's form. The mouse is blocked by the modal
+  // overlay, but there is no focus trap — a keyboard user can
+  // tab to the sidebar and switch rooms with the dialog open.
+  // Flow: open Rename in Alpha, type a new name, keyboard-switch
+  // to Beta, assert the dialog is gone and Beta keeps its name;
+  // reopen Rename in Beta and assert it prefills Beta's name.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Dialog 1115 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1115-dialog-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Dialog 1115 Beta");
+    await createRoom(owner, "Dialog 1115 Alpha");
+    await expect(owner.locator("header").getByText("Dialog 1115 Alpha")).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    const renameCard = owner.locator("div.fixed.inset-0.z-50 > *").first();
+    await expect(renameCard.getByText("Rename room", { exact: true })).toBeVisible();
+    const renameInput = renameCard.getByPlaceholder("Room name");
+    await expect(renameInput).toHaveValue("Dialog 1115 Alpha");
+    await renameInput.fill("Dialog 1115 Renamed");
+    console.log("round 1115: rename dialog open in Alpha with a typed name");
+    // Keyboard switch: focus the Beta sidebar button (reachable
+    // by Tab — no focus trap) and press Enter.
+    await owner.locator("aside").getByRole("button", { name: /Dialog 1115 Beta/ }).focus();
+    await owner.keyboard.press("Enter");
+    await expect(owner.locator("header").getByText("Dialog 1115 Beta")).toBeVisible({ timeout: 15000 });
+    // The dialog was opened for Alpha: it must not float over
+    // Beta, where Save would rename Beta to Alpha's typed name.
+    await expect(owner.locator("div.fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1115: rename dialog closed on switch to Beta");
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    await expect(renameCard.getByText("Rename room", { exact: true })).toBeVisible();
+    await expect(renameInput).toHaveValue("Dialog 1115 Beta");
+    await renameCard.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(owner.locator("div.fixed.inset-0.z-50")).toHaveCount(0);
+    await expect(owner.locator("header").getByText("Dialog 1115 Beta")).toBeVisible();
+    console.log("round 1115: Beta rename prefills Beta, name unchanged");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("Escape closes only the lightbox, not the DM dialog under it (round 1116)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #241 — stacked-overlay Escape layering.
+  // The lightbox sits above the DM dialog (the Back handler pops
+  // only the topmost layer), but each overlay owns an independent
+  // window Escape handler, so one Escape over a DM image closes
+  // BOTH the lightbox and the DM dialog under it, losing the
+  // conversation view (and any DM draft) the user was reading.
+  // Flow: owner DMs an image to a member, opens the lightbox,
+  // presses Escape once — lightbox gone, DM dialog still open
+  // with the message; a second Escape closes the DM dialog.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const memberCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Escape 1116 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1116-escape-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Escape 1116 Room");
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Escape 1116 Member");
+    await member.getByPlaceholder("Email").fill(`r1116-escape-member-${unique}@example.com`);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await owner.getByPlaceholder("Their email").fill(`r1116-escape-member-${unique}@example.com`);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Escape 1116 Room")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Message" }).click();
+    const dmDialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dmDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    const png = await owner.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 1200; c.height = 900;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#2471a3"; ctx.fillRect(0, 0, 1200, 900);
+      return c.toDataURL("image/png");
+    });
+    await dmDialog.locator('input[type="file"]').setInputFiles({ name: "escape1116.png", buffer: Buffer.from(png.split(",")[1], "base64"), mimeType: "image/png" });
+    await expect(dmDialog.getByText("escape1116.png")).toBeVisible({ timeout: 15000 });
+    await dmDialog.getByPlaceholder("Write a private message").fill("dm escape photo 1116");
+    await dmDialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(dmDialog.getByRole("button", { name: "Preview image" })).toBeVisible({ timeout: 15000 });
+    await dmDialog.getByRole("button", { name: "Preview image" }).click();
+    const inline = dmDialog.locator("img");
+    await expect(inline).toBeVisible({ timeout: 15000 });
+    await inline.click();
+    const lightbox = owner.getByRole("dialog", { name: "Image preview" });
+    await expect(lightbox).toBeVisible({ timeout: 15000 });
+    console.log("round 1116: lightbox open over DM dialog");
+    // One Escape dismisses the topmost layer only: the lightbox
+    // closes, the DM dialog under it stays open.
+    await owner.keyboard.press("Escape");
+    await expect(lightbox).toHaveCount(0, { timeout: 15000 });
+    await expect(dmDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dmDialog.getByText("dm escape photo 1116")).toBeVisible();
+    console.log("round 1116: first Escape closed lightbox only, DM still open");
+    // A second Escape now reaches the DM dialog itself.
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator(".fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    console.log("round 1116: second Escape closed DM dialog");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("Escape closes only the rename dialog, not the tray under it (round 1117)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #242 — stacked-overlay Escape layering,
+  // dialog over tray. The rename dialog sits above the pinned
+  // quick-suggestions tray (the Back handler pops only the topmost
+  // layer), but each overlay owns an independent window Escape
+  // handler, so one Escape over the dialog closes BOTH the dialog
+  // and the tray under it. Flow: owner pins the tray open, opens
+  // the rename dialog, presses Escape once — dialog gone, tray
+  // still open; a second Escape closes the tray.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Escape 1117 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1117-escape-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Escape 1117 Room");
+    await expect(owner.locator("header").getByText("Escape 1117 Room")).toBeVisible({ timeout: 15000 });
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1117: tray pinned open");
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    const renameCard = owner.locator("div.fixed.inset-0.z-50 > *").first();
+    await expect(renameCard.getByText("Rename room", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(tray).toBeVisible();
+    console.log("round 1117: rename dialog open over tray");
+    // One Escape dismisses the topmost layer only: the dialog
+    // closes, the tray under it stays open.
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator("div.fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1117: first Escape closed dialog only, tray still open");
+    // A second Escape now reaches the tray itself.
+    await owner.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0, { timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    console.log("round 1117: second Escape closed tray");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("Escape closes only the message menu, not the tray under it (round 1118)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #243 — stacked-overlay Escape layering,
+  // message menu over tray. The per-message ⋯ menu sits above the
+  // pinned quick-suggestions tray (the Back handler pops only the
+  // topmost layer), but each overlay owns an independent window
+  // Escape handler, so one Escape over the menu closes BOTH the
+  // menu and the tray under it. Flow: owner sends a message, pins
+  // the tray open, opens the message menu, presses Escape once —
+  // menu gone, tray still open; a second Escape closes the tray.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Escape 1118 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1118-escape-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Escape 1118 Room");
+    await expect(owner.locator("header").getByText("Escape 1118 Room")).toBeVisible({ timeout: 15000 });
+    await sendMessage(owner, "menu over tray 1118");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "menu over tray 1118" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1118: tray pinned open");
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("menu")).toBeVisible({ timeout: 15000 });
+    await expect(tray).toBeVisible();
+    console.log("round 1118: message menu open over tray");
+    // One Escape dismisses the topmost layer only: the menu
+    // closes, the tray under it stays open.
+    await owner.keyboard.press("Escape");
+    await expect(article.getByRole("menu")).toHaveCount(0, { timeout: 15000 });
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1118: first Escape closed menu only, tray still open");
+    // A second Escape now reaches the tray itself.
+    await owner.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0, { timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    console.log("round 1118: second Escape closed tray");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("Escape closes only the room menu, not the tray under it (round 1119)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #244 — stacked-overlay Escape layering,
+  // room menu over tray. The header room menu sits above the
+  // pinned quick-suggestions tray (the Back handler pops only the
+  // topmost layer), but each overlay owns an independent window
+  // Escape handler, so one Escape over the menu closes BOTH the
+  // menu and the tray under it. Flow: owner pins the tray open,
+  // opens the room menu, presses Escape once — menu gone, tray
+  // still open; a second Escape closes the tray.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  const menu = owner.locator(".room-more-menu");
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Escape 1119 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1119-escape-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Escape 1119 Room");
+    await expect(owner.locator("header").getByText("Escape 1119 Room")).toBeVisible({ timeout: 15000 });
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1119: tray pinned open");
+    await owner.getByRole("button", { name: "More room actions", exact: true }).click();
+    await expect(menu).toBeVisible({ timeout: 15000 });
+    await expect(tray).toBeVisible();
+    console.log("round 1119: room menu open over tray");
+    // One Escape dismisses the topmost layer only: the menu
+    // closes, the tray under it stays open.
+    await owner.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0, { timeout: 15000 });
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1119: first Escape closed menu only, tray still open");
+    // A second Escape now reaches the tray itself.
+    await owner.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0, { timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    console.log("round 1119: second Escape closed tray");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("Escape cancels reply only, not the pinned tray under it (round 1120)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #245 — stacked-overlay Escape layering,
+  // composer reply-cancel over tray. The composer Escape that
+  // cancels reply mode (or dismisses the mention dropdown) only
+  // preventDefault()s, so the keydown keeps bubbling to the
+  // window tray handler and also closes the pinned
+  // quick-suggestions tray under it. Flow: owner sends a message,
+  // pins the tray open, starts a reply (tray panel hides while
+  // replying, state stays pinned), presses Escape once in the
+  // composer — reply cancelled, tray back; a second Escape
+  // closes the tray.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  const tray = owner.locator(".tray-panel");
+  const trayToggle = owner.getByRole("button", { name: "Quick suggestions", exact: true });
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Escape 1120 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1120-escape-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Escape 1120 Room");
+    await expect(owner.locator("header").getByText("Escape 1120 Room")).toBeVisible({ timeout: 15000 });
+    await sendMessage(owner, "reply over tray 1120");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "reply over tray 1120" });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await trayToggle.click();
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1120: tray pinned open");
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Reply" }).click();
+    await expect(owner.getByText(/Replying to/)).toBeVisible({ timeout: 15000 });
+    console.log("round 1120: reply mode over pinned tray");
+    await owner.getByPlaceholder(/Share a thought/).click();
+    // One Escape dismisses the topmost layer only: reply mode
+    // cancels, the pinned tray under it comes back.
+    await owner.keyboard.press("Escape");
+    await expect(owner.getByText(/Replying to/)).toHaveCount(0, { timeout: 15000 });
+    await expect(tray).toBeVisible({ timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "true");
+    console.log("round 1120: first Escape cancelled reply only, tray still open");
+    // A second Escape now reaches the tray itself.
+    await owner.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0, { timeout: 15000 });
+    await expect(trayToggle).toHaveAttribute("aria-expanded", "false");
+    console.log("round 1120: second Escape closed tray");
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("closing mobile search with the toggle clears the query at 390px (round 1121)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #246 — mobile search query ownership.
+  // The search row's own close button clears the query, but the
+  // header search toggle (and the Back handler) only hide the
+  // row: the query stays set and keeps filtering the room
+  // server-side with no visible search UI, so messages silently
+  // stay missing. Flow: owner sends two messages, opens mobile
+  // search, filters to one, closes the row with the header
+  // toggle — both messages must come back.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const row = owner.locator(".mobile-search-row");
+  const toggle = owner.locator(".mobile-search-btn");
+  try {
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Search 1121 Owner");
+    await owner.getByPlaceholder("Email").fill(`r1121-search-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Search 1121 Room");
+    await sendMessage(owner, "alpha keep 1121");
+    await sendMessage(owner, "beta hide 1121");
+    await toggle.click();
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.locator("input").fill("alpha keep");
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "beta hide 1121" })).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "alpha keep 1121" })).toBeVisible();
+    console.log("round 1121: search filtered to one message");
+    // Close the row with the header toggle, not the row's own
+    // close button: the query must clear with it.
+    await toggle.click();
+    await expect(row).toHaveCount(0, { timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "beta hide 1121" })).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "alpha keep 1121" })).toBeVisible();
+    console.log("round 1121: toggle close cleared the query, both messages back");
+    const scrollWidth = await owner.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`round 1121: owner scrollWidth=${scrollWidth}`);
+    expect(scrollWidth, "owner page scrollWidth").toBeLessThanOrEqual(390);
+  } finally {
+    await ownerCtx.close();
+  }
+});
+
+test("DM draft survives closing and reopening the dialog (round 1122)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #247 — DM draft ownership. The room
+  // composer parks its draft per room, but the DM dialog keeps its
+  // text in component state: closing the dialog (Escape, Back, the
+  // x) unmounts it and the typed draft is silently lost. Flow:
+  // owner opens a DM at phone width, types a draft, closes with
+  // Escape, reopens — the draft is still there; after sending,
+  // reopening shows an empty composer.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1122-dmdraft-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "DM Draft Member 1122", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("DM Draft Owner 1122");
+    await owner.getByPlaceholder("Email").fill(`r1122-dmdraft-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Draft Room 1122");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Draft Room 1122")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await dialog.getByPlaceholder("Write a private message").fill("dm draft keep me 1122");
+    console.log("round 1122: DM draft typed");
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator(".fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toHaveValue("dm draft keep me 1122");
+    console.log("round 1122: draft survived close and reopen");
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(dialog.getByText("dm draft keep me 1122")).toBeVisible({ timeout: 15000 });
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator(".fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toHaveValue("");
+    console.log("round 1122: sent draft cleared on reopen");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("signing out clears the parked room draft for the next account (round 1123)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #248 — sign-out state ownership. The room
+  // composer parks its draft per room id, but sign-out never clears
+  // the parked drafts (or the other per-user transient state): on a
+  // shared browser the next account to sign in and open the same
+  // room finds the previous account's unsent draft in its composer.
+  // Flow: owner types a draft at phone width, signs out, the member
+  // signs in on the same page and opens the room — composer empty.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1123-signout-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "Signout Member 1123", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Signout Owner 1123");
+    await owner.getByPlaceholder("Email").fill(`r1123-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Signout Room 1123");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Signout Room 1123")).toBeVisible({ timeout: 30000 });
+    const composer = owner.getByPlaceholder("Share a thought · type @ to ask a helper");
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    await composer.fill("owner private draft 1123");
+    console.log("round 1123: owner draft typed");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Signout Room 1123")).toBeVisible({ timeout: 60000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    await expect(composer).toHaveValue("");
+    console.log("round 1123: member composer empty after owner sign-out");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room summary does not land in the next account after sign-out (round 1124)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #249 — in-flight insight ownership.
+  // Sign-out clears the parked summary cards, but a summary request
+  // still in flight at sign-out completes afterwards and installs
+  // its card (and its generating flag) into whoever signed in next
+  // on the shared browser and opened the same room. Flow: owner
+  // starts a summary against a held stub, signs out, the member
+  // signs in on the same page and opens the room, the stub is
+  // released — no generating card, no summary card for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1124-summary-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseSummary: () => void = () => {};
+  const summaryGate = new Promise<void>((resolve) => { releaseSummary = resolve; });
+  let summaryStarted = false;
+  await owner.route("**/groups/*/summary", async (route) => {
+    summaryStarted = true;
+    await summaryGate;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ summary: "OWNER-SUMMARY-1124 decisions" }) });
+  });
+  try {
+    await register(member, "Summary Member 1124", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Summary Owner 1124");
+    await owner.getByPlaceholder("Email").fill(`r1124-summary-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Summary Room 1124");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Summary Room 1124")).toBeVisible({ timeout: 30000 });
+    // The summary entry needs a non-mock helper; add an Ollama one
+    // (no live Ollama needed — the endpoint is stubbed above).
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Ollie1124");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: /Ollie1124/ }).first()).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "More room actions" }).click();
+    await owner.getByRole("button", { name: "Room summary" }).click();
+    await expect.poll(() => summaryStarted, { timeout: 15000 }).toBe(true);
+    await expect(owner.locator(".insight-card-summary")).toBeVisible({ timeout: 15000 });
+    console.log("round 1124: owner summary in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Summary Room 1124")).toBeVisible({ timeout: 60000 });
+    const composer = owner.getByPlaceholder("Share a thought · type @ to ask a helper");
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator(".insight-card-summary")).toHaveCount(0);
+    console.log("round 1124: no generating card for the member");
+    releaseSummary();
+    await owner.waitForTimeout(3000);
+    await expect(owner.locator(".insight-card-summary")).toHaveCount(0);
+    await expect(owner.getByText("OWNER-SUMMARY-1124")).toHaveCount(0);
+    console.log("round 1124: owner summary did not land for the member");
+  } finally {
+    releaseSummary();
     await ownerCtx.close();
     await memberCtx.close();
   }

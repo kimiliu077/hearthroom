@@ -10,7 +10,7 @@ test("message actions show only ⋯ in the header, with Reply and 3 reactions in
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
 
   const article = page.locator("article[data-message-id]").first();
   await expect(article).toBeVisible();

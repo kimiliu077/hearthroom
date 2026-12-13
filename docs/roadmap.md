@@ -55,6 +55,6 @@ provider credentials for these checks.
   then repeat the security audit and close each item with evidence before production
   rollout.
 
-Audit record: `security-audit-skill` run `commonroom/run-1` on 2026-10-25. The
+Audit record: `security-audit-skill` run `hearthroom/run-1` on 2026-10-25. The
 generated detailed report remains outside the repository; this queue records its
 actionable findings without committing local audit artifacts or secrets.

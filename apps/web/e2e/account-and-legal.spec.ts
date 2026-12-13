@@ -33,7 +33,7 @@ test("registration requires terms and public legal pages are readable", async ({
   await expect(page.getByText("Make plans together")).not.toBeVisible();
   await page.getByRole("link", { name: "Privacy Policy" }).click();
   await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-  await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+  await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
   await page.goto("/terms");
   await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
   await page.goto("/data-deletion");
@@ -142,7 +142,7 @@ test("terms and public legal pages are readable at 390px (round 176)", async ({ 
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -179,7 +179,7 @@ test("terms and public legal pages are readable at 320px (round 196)", async ({ 
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -217,7 +217,7 @@ test("terms and public legal pages are readable on Pixel 6a (round 248)", async 
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -256,7 +256,7 @@ test("terms and public legal pages are readable on Galaxy S24 (round 431)", asyn
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -295,7 +295,7 @@ test("terms and public legal pages are readable on iPhone SE (round 432)", async
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -334,7 +334,7 @@ test("terms and public legal pages are readable on iPhone 14 (round 433)", async
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
@@ -375,7 +375,7 @@ test("terms and public legal pages are readable on Pixel 6 (round 434)", async (
     };
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
-    await expect(page.getByText("CommonRoom is not end-to-end encrypted.")).toBeVisible();
+    await expect(page.getByText("Hearthroom is not end-to-end encrypted.")).toBeVisible();
     await noOverflow();
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();

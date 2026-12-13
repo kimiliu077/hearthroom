@@ -12,7 +12,7 @@ test("a user attaches and chats with a real local Ollama agent", async ({ page }
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
 
   // The room now exposes a primary helper entry in the header and a second
   // contextual entry in the People panel. Target the primary room entry.

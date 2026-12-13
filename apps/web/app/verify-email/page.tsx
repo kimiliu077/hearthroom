@@ -33,7 +33,7 @@ export default function VerifyEmail(){
   },[]);
 
   return <main className="account-action-shell"><section className="account-action-card">
-    <Link href={verified?"/?mode=signin&verified=1":"/"}>← CommonRoom</Link>
+    <Link href={verified?"/?mode=signin&verified=1":"/"}>← Hearthroom</Link>
     <h1>Email verification</h1>
     <p role="status">{message}</p>
     {verified&&<Link className="button-link" href="/?mode=signin&verified=1">Sign in now</Link>}

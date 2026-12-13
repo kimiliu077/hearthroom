@@ -19,7 +19,7 @@ source "$script_dir/lib/docker-service.sh"
 }
 mkdir -p "$backup_dir"
 backup_dir="$(cd "$backup_dir" && pwd -P)"
-backup_file="${backup_dir}/commonroom-${timestamp}.dump"
+backup_file="${backup_dir}/hearthroom-${timestamp}.dump"
 
 exec 9>"${backup_dir}/.postgres-backup.lock"
 flock -n 9 || {
@@ -29,7 +29,7 @@ flock -n 9 || {
 
 db_container="$(require_compose_container db)"
 
-tmp_file="$(mktemp "${backup_dir}/.commonroom-${timestamp}.XXXXXX.dump")"
+tmp_file="$(mktemp "${backup_dir}/.hearthroom-${timestamp}.XXXXXX.dump")"
 trap 'rm -f "$tmp_file"' EXIT
 
 docker exec -i "$db_container" sh -c \

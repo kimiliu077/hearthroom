@@ -1,9 +1,9 @@
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
-from commonroom.config import settings
-from commonroom.db import SessionLocal
-from commonroom.models import (
+from hearthroom.config import settings
+from hearthroom.db import SessionLocal
+from hearthroom.models import (
     AIUsageBucket,
     AccountToken,
     Attachment,

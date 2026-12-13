@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "CommonRoom",
-    short_name: "CommonRoom",
+    name: "Hearthroom",
+    short_name: "Hearthroom",
     description: "A shared room for friends, family, memories, and plans.",
     start_url: "/",
     id: "/",

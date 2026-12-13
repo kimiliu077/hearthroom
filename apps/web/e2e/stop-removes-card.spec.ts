@@ -10,7 +10,7 @@ test("stopping a Thinking run removes its card", async ({ page }) => {
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
 
   // The run card is only created when the @-mention matches a loaded agent,
   // and ctx.agents arrives with the first /context refresh after room

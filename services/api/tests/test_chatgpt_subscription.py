@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from commonroom import chatgpt_subscription, main
-from commonroom.chatgpt_subscription import REQUIRED_SCOPE, ChatGPTOAuthError, access_token_for, decrypt, discover_models, encrypt
-from commonroom.db import SessionLocal
-from commonroom.models import Agent, ChatGPTConnection
+from hearthroom import chatgpt_subscription, main
+from hearthroom.chatgpt_subscription import REQUIRED_SCOPE, ChatGPTOAuthError, access_token_for, decrypt, discover_models, encrypt
+from hearthroom.db import SessionLocal
+from hearthroom.models import Agent, ChatGPTConnection
 from packages.agent_adapters import providers
 from .conftest import auth, reg
 
@@ -24,7 +24,7 @@ def test_dynamic_registration_uses_pkce_loopback_and_stable_host():
     helper=load_helper()
     params=helper.authorization_params(redirect_uri="http://127.0.0.1:43123/auth/callback",host_id="urn:uuid:test-host",state="state",nonce="nonce",verifier="verifier",client_id=None)
     assert params["client_id"]=="dynamic_agent_client"
-    assert params["agent_name_hint"]=="CommonRoom"
+    assert params["agent_name_hint"]=="Hearthroom"
     assert params["code_challenge_method"]=="S256"
     assert params["redirect_uri"].startswith("http://127.0.0.1:")
     returning=helper.authorization_params(redirect_uri=params["redirect_uri"],host_id=params["ext_agent_host_id"],state="new",nonce="new",verifier="new",client_id="issued-client")
@@ -151,7 +151,7 @@ def test_model_discovery_filters_hidden_models():
     assert asyncio.run(discover_models("token",client=Client()))==[{"id":"visible","name":"Visible"}]
 
 
-def test_oauth_import_and_agents_are_isolated_per_commonroom_user(client,monkeypatch):
+def test_oauth_import_and_agents_are_isolated_per_hearthroom_user(client,monkeypatch):
     monkeypatch.setattr(main.settings,"chatgpt_subscription_oauth_enabled",True)
     monkeypatch.setattr(main.settings,"chatgpt_subscription_deployment_mode","self_hosted_vm")
     monkeypatch.setattr(main.settings,"chatgpt_subscription_host_id","urn:uuid:test-host")

@@ -1,4 +1,4 @@
-# CommonRoom deployment
+# Hearthroom deployment
 
 This guide deploys the first public Alpha on one Ubuntu VPS using Docker Compose, PostgreSQL, Caddy, and Ollama. It is intentionally simpler than a Kubernetes deployment.
 
@@ -50,7 +50,7 @@ Install Docker Engine and the Compose plugin using Docker's official Ubuntu inst
 
 ```bash
 git clone https://github.com/kimiliu077/commonroom.git
-cd commonroom
+cd hearthroom
 cp .env.production.example .env
 ```
 
@@ -167,7 +167,7 @@ pre-deployment backup unit. It also installs two hardened systemd timers:
 Inspect their state and logs with:
 
 ```bash
-systemctl list-timers --all 'commonroom-*'
+systemctl list-timers --all 'hearthroom-*'
 sudo systemctl status commonroom-backup.service commonroom-monitor.service
 sudo journalctl -u commonroom-backup.service -u commonroom-monitor.service
 ```
@@ -259,23 +259,23 @@ must be copied and protected separately from off-site ciphertext:
 ```bash
 openssl pkeyutl -verify -rawin -pubin \
   -inkey /etc/commonroom-backup-signing.pub \
-  -in /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc \
-  -sigfile /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc.sig
+  -in /var/backups/commonroom/hearthroom-YYYYMMDDTHHMMSSZ.dump.enc \
+  -sigfile /var/backups/commonroom/hearthroom-YYYYMMDDTHHMMSSZ.dump.enc.sig
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
   -pass file:/etc/commonroom-backup.key \
-  -in /var/backups/commonroom/commonroom-YYYYMMDDTHHMMSSZ.dump.enc \
-  -out /tmp/commonroom-restore.dump
+  -in /var/backups/commonroom/hearthroom-YYYYMMDDTHHMMSSZ.dump.enc \
+  -out /tmp/hearthroom-restore.dump
 ```
 
 Then stop the API and restore:
 
 ```bash
 docker compose -f docker-compose.prod.yml stop api
-cat /tmp/commonroom-restore.dump | \
+cat /tmp/hearthroom-restore.dump | \
   docker compose -f docker-compose.prod.yml exec -T db sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists'
 docker compose -f docker-compose.prod.yml start api
-rm -f /tmp/commonroom-restore.dump
+rm -f /tmp/hearthroom-restore.dump
 ```
 
 The local monitor and external GitHub check provide MVP health coverage, not a

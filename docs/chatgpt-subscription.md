@@ -1,6 +1,6 @@
 # ChatGPT Subscription provider
 
-CommonRoom supports the official **Sign in with ChatGPT** preview as a provider
+Hearthroom supports the official **Sign in with ChatGPT** preview as a provider
 named `chatgpt_subscription`. It is separate from the existing `openai`
 provider: it uses the owner's ChatGPT plan authorization and never accepts or
 silently falls back to an OpenAI API key.
@@ -19,16 +19,16 @@ on a remote VM, provided OAuth completes locally through a loopback callback
 and credentials are transferred over a protected channel. Repository visibility
 alone is not stated as an eligibility test in the official documentation.
 
-CommonRoom follows that self-hosted VM design. The checked-in feature is
+Hearthroom follows that self-hosted VM design. The checked-in feature is
 disabled by default and must be enabled explicitly by the operator. A personal
 local installation or eligible personal self-hosted VM can use the flow below.
-If CommonRoom is offered as a paid or operator-hosted remote service to other
+If Hearthroom is offered as a paid or operator-hosted remote service to other
 users, complete OpenAI's current interest/access process before enabling plan
 usage for those users. Do not use the self-hosted path to bypass that process.
 
 ### Automated testing without an OpenAI account
 
-You can test the complete CommonRoom integration without using a real account:
+You can test the complete Hearthroom integration without using a real account:
 
 ```bash
 uv run pytest -q services/api/tests/test_chatgpt_subscription.py
@@ -74,9 +74,9 @@ Do not commit the host configuration or credentials.
 
 ## Connect an account
 
-1. Sign in to CommonRoom, add an AI helper, open Advanced settings, and choose
+1. Sign in to Hearthroom, add an AI helper, open Advanced settings, and choose
    **ChatGPT Subscription (OAuth, no API key)**.
-2. Click **Continue with ChatGPT**. CommonRoom creates a one-time import code.
+2. Click **Continue with ChatGPT**. Hearthroom creates a one-time import code.
 3. From a local checkout of this same repository, run the command shown in the
    dialog. It has this form:
 
@@ -88,7 +88,7 @@ Do not commit the host configuration or credentials.
 
 4. Complete login and consent only on the official `auth.openai.com` page. The
    local callback reports success, then the import code becomes unusable.
-5. Click **Refresh** in CommonRoom, select a discovered model, and create the
+5. Click **Refresh** in Hearthroom, select a discovered model, and create the
    Agent.
 
 Disconnecting revokes the refresh token using the revocation endpoint from
@@ -102,7 +102,7 @@ revocation and always deletes the encrypted local credentials.
   bearer token. No Codex agent or app-server is involved.
 - Every request sets `stream: true` and `store: false` and sends complete recent
   context in `input`.
-- CommonRoom only sends preview-supported fields and only accepts a generation
+- Hearthroom only sends preview-supported fields and only accepts a generation
   after `response.completed`.
 - Models are loaded from the official `/v1/models` endpoint and hidden entries
   are filtered out.

@@ -1,4 +1,4 @@
-# Third-Party Notices — CommonRoom
+# Third-Party Notices — Hearthroom
 
 > Source: `agents/license-deps/review.md` (security-audit run-1, 2026-12-08).
 > Dependency versions below are the lockfile versions recorded there
@@ -9,7 +9,7 @@
 
 ## This project
 
-- **CommonRoom** — Apache License 2.0. Copyright 2026 CommonRoom
+- **Hearthroom** — Apache License 2.0. Copyright 2026 Hearthroom
   contributors. Full text: `LICENSE` at the repository root.
   Copyright holder is a collective ("contributors"), not a named
   person or entity: **需用户确认** whether to name a person/entity
