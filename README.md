@@ -1,3 +1,5 @@
+<p align="center"><img src="apps/web/public/logo.svg" alt="Hearthroom logo" width="120" height="120"></p>
+
 # Hearthroom
 
 ### A shared room for friends, family, helpful AI, memories, plans, and follow-through.
