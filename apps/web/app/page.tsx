@@ -2325,14 +2325,14 @@ export default function Home() {
         {!showSidebar && (
           <div className="sidebar-collapsed flex flex-col items-center gap-3">
             <button onClick={() => setShowSidebar(true)} className="rounded-lg px-2 py-1 text-lg text-[#a99dfb] hover:bg-[#191f2c]" aria-label={language === "zh" ? "展开侧边栏" : "Expand sidebar"} title={language === "zh" ? "展开侧边栏" : "Expand sidebar"}><Icon name="chevron-right" size={18} /></button>
-            <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">C</b>
+            <b className="grid h-9 w-9 place-items-center"><img src="/logo.svg" alt="" className="h-9 w-9" /></b>
           </div>
         )}
         {showSidebar && (<>
-        <div className="brand mb-5 flex items-center gap-2 px-2 text-lg font-bold">
-          <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
-            <b className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#8b7cf6]">
-              C
+        <div className="brand mb-5 flex items-center gap-2 px-1 text-lg font-bold">
+          <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-2 p-0" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
+            <b className="grid h-8 w-8 shrink-0 place-items-center">
+              <img src="/logo.svg" alt="" className="h-8 w-8" />
             </b>
             <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
@@ -2922,7 +2922,7 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
         onSubmit={onSubmit}
         className="auth-card w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
       >
-        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b> C </b> Hearthroom</div>
+        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b><img src="/logo.svg" alt="" className="h-9 w-9" /></b> Hearthroom</div>
         <p className="text-[#8d99ad]">{t("app.tagline")}</p>
         {registering && (
           <input

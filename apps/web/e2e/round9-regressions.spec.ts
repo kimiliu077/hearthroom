@@ -35746,11 +35746,46 @@ test("desktop sidebar brand name is fully visible, not truncated (round 1125)", 
   const brand = page.locator("aside .brand span").first();
   await expect(brand).toBeVisible({ timeout: 15000 });
   await expect(brand).toHaveText("Hearthroom");
-  const dims = await brand.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  // Available width for the name = brand button minus badge and gap.
+  // (The span shrink-wraps its text when it fits, so clientWidth alone
+  // cannot show slack.) CI (Ubuntu) fonts render wider, so require at
+  // least 6px slack between the text width and the available width.
+  const measure = () => brand.evaluate((el) => {
+    const btn = el.closest("button") as HTMLElement;
+    const badge = btn.querySelector("b") as HTMLElement;
+    const gap = parseFloat(getComputedStyle(btn).columnGap) || 0;
+    return { scroll: el.scrollWidth, client: el.clientWidth, available: btn.clientWidth - badge.clientWidth - gap };
+  });
+  const dims = await measure();
+  console.log(`round 1125 dims scroll=${dims.scroll} client=${dims.client} available=${dims.available}`);
   expect(dims.scroll).toBeLessThanOrEqual(dims.client);
+  expect(dims.scroll).toBeLessThanOrEqual(dims.available - 6);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const dims2 = await brand.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  const dims2 = await measure();
   expect(dims2.scroll).toBeLessThanOrEqual(dims2.client);
+  expect(dims2.scroll).toBeLessThanOrEqual(dims2.available - 6);
   // Collapse control still present and usable.
   await expect(page.locator("aside").getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+});
+
+test("brand badge shows the Hearthroom logo, not the old C initial (round 1126)", async ({ page }) => {
+  // Auth screen badge.
+  await page.goto("/");
+  const authBadge = page.locator(".auth-brand b");
+  await expect(authBadge).toBeVisible({ timeout: 15000 });
+  await expect(authBadge.locator('img[src="/logo.svg"]')).toBeVisible();
+  await expect(authBadge).not.toHaveText("C");
+  // Expanded sidebar badge.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Badge Owner 1126");
+  const brandBadge = page.locator("aside .brand b").first();
+  await expect(brandBadge).toBeVisible({ timeout: 15000 });
+  await expect(brandBadge.locator('img[src="/logo.svg"]')).toBeVisible();
+  await expect(brandBadge).not.toHaveText("C");
+  // Collapsed sidebar badge.
+  await page.locator("aside").getByRole("button", { name: "Collapse sidebar" }).click();
+  const collapsedBadge = page.locator("aside .sidebar-collapsed b").first();
+  await expect(collapsedBadge).toBeVisible({ timeout: 15000 });
+  await expect(collapsedBadge.locator('img[src="/logo.svg"]')).toBeVisible();
+  await expect(collapsedBadge).not.toHaveText("C");
 });

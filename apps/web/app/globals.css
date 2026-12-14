@@ -276,9 +276,7 @@ select:focus-visible {
   padding-bottom: 7rem;
 }
 .sidebar .brand b {
-  background: var(--accent) !important;
-  color: var(--accent-contrast);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);
+  background: transparent !important;
 }
 .auth-shell {
   background: var(--bg) !important;
@@ -294,9 +292,6 @@ select:focus-visible {
   height: 2.25rem;
   place-items: center;
   border-radius: 0.8rem;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 1.1rem;
 }
 .auth-card > button[type="submit"],
 .welcome-card button:first-of-type,
