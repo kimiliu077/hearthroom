@@ -2331,12 +2331,12 @@ export default function Home() {
         {showSidebar && (<>
         <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
           <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
-            <b className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b7cf6]">
+            <b className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#8b7cf6]">
               C
             </b>
             <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
-          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 whitespace-nowrap rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "收起" : "Collapse"}</button>
+          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /></button>
         </div>
         {/* List-view error banner. It used to live in the Welcome card,
             but that card sits inside the <section>, which is
@@ -2597,6 +2597,7 @@ export default function Home() {
                   onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(fail); }}
                   onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token).catch(fail); if (history) alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
+                  canShare={m.sender_id === me?.id || ctx.my_role === "owner"}
                   // Translate needs a non-mock helper; without one the menu
                   // item could never work (it always failed with an error
                   // banner in rooms that only have the demo helper).
@@ -3150,7 +3151,7 @@ function localizeNotificationPreview(preview: string, kind: string, language: st
   const verb = kind === "reply" ? "回复了你的消息：" : "提到了你：";
   return `${preview.slice(0, idx)}${verb}${preview.slice(idx + sep.length)}`;
 }
-function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
+function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canShare, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
   // while the ↪ block renders the same original again. Display the body
@@ -3236,7 +3237,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   >
                     {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
                   </button>
-                  <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>
+                  {canShare && <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
                   <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
                   <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}

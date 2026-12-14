@@ -35739,3 +35739,18 @@ test("an in-flight room summary does not land in the next account after sign-out
     await memberCtx.close();
   }
 });
+
+test("desktop sidebar brand name is fully visible, not truncated (round 1125)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await register(page, "Brand Owner 1125");
+  const brand = page.locator("aside .brand span").first();
+  await expect(brand).toBeVisible({ timeout: 15000 });
+  await expect(brand).toHaveText("Hearthroom");
+  const dims = await brand.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(dims.scroll).toBeLessThanOrEqual(dims.client);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const dims2 = await brand.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(dims2.scroll).toBeLessThanOrEqual(dims2.client);
+  // Collapse control still present and usable.
+  await expect(page.locator("aside").getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+});

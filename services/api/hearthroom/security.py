@@ -12,6 +12,11 @@ from .models import User, Membership
 ph=PasswordHash.recommended(); bearer=HTTPBearer(auto_error=False)
 def hash_password(v): return ph.hash(v)
 def verify_password(v,h): return ph.verify(v,h)
+# Audit batch A: login verifies against this dummy hash when the email
+# has no account, so unknown-email and wrong-password logins cost the
+# same argon2 work and response timing cannot enumerate accounts. The
+# plaintext was random and discarded; this hash matches nothing.
+DUMMY_PASSWORD_HASH="$argon2id$v=19$m=65536,t=3,p=4$e6Ajmshe4bK6NCCgV4s9ng$gEdat0gfvPe5SowSJOak3vN5kmlJxmiV7uAURBAmlO4"
 def token_for(u): return jwt.encode({"sub":u.id,"tv":u.token_version,"exp":datetime.now(timezone.utc)+timedelta(hours=12)},settings.jwt_secret,algorithm="HS256")
 def decode_token(t):
     try: return jwt.decode(t,settings.jwt_secret,algorithms=["HS256"])

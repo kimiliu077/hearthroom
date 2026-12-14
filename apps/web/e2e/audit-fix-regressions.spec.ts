@@ -94,7 +94,12 @@ async function sendMessage(page: Page, gid: string, content: string) {
 
 function dbOne(sql: string): string {
   if (/["$`\\]/.test(sql)) throw new Error("unsafe characters in test SQL");
-  return execSync(`sqlite3 ${DB} "${sql}"`, { encoding: "utf8" }).trim();
+  // busy timeout: F-24 polls this while the API is writing agent replies;
+  // without it a concurrent write fails the poll with "database is locked"
+  // (seen twice on GitHub-hosted runners).
+  return execSync(`sqlite3 -cmd ".timeout 5000" ${DB} "${sql}"`, {
+    encoding: "utf8",
+  }).trim();
 }
 
 function utcDay(): string {

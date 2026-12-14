@@ -13,7 +13,34 @@ Hearthroom is a warm, human-first space where friends and family can talk, make 
   <a href="#verification">Verification</a>
 </p>
 
-The fastest way to see it is the live app or the local demo room (see Try the demo below).
+The fastest way to see it is the local demo room (see Try the demo below).
+
+## Screenshots
+
+A family room on desktop — people talk naturally, and an AI helper joins when mentioned:
+
+![Hearthroom family room on desktop](docs/screenshots/desktop-room.png)
+
+Shared memories the room chooses to keep, with edit and revoke controls:
+
+![Shared memory panel](docs/screenshots/memory-panel.png)
+
+Plans everyone confirms together, and quick votes for small decisions:
+
+![Plans panel](docs/screenshots/plans-polls.png)
+
+![Quick vote panel](docs/screenshots/vote-panel.png)
+
+Add a helpful AI to a room in seconds — local Ollama by default, no cloud key required:
+
+![Add a helpful AI dialog](docs/screenshots/add-helper.png)
+
+<p>
+  <img src="docs/screenshots/mobile-room.png" alt="Hearthroom room on a phone" width="300">
+  <img src="docs/screenshots/room-list.png" alt="Room list on a phone" width="300">
+</p>
+
+The same room on a phone, and the room list. Screenshots use fictional demo data.
 
 ## Why Hearthroom
 

@@ -54,8 +54,14 @@ async def abuse_protection(request: Request, call_next):
                 # with a 429 no timeout could outlast. The test environment
                 # has no abuse to stop, so it gets a generous cap;
                 # production keeps 20.
-                register_limit=200 if settings.environment.lower()=="test" else 20
-                require_limit(db, f"auth:{request.url.path}:{client_key(request)}", register_limit if is_registration else 10, 60, "Too many authentication attempts")
+                # Same story for login: the E2E suite signs in far more
+                # than the production 10/minute from one IP (CI a-e
+                # shard tripped 429s on 2026-12-13), so test gets 200
+                # for every auth path; production keeps register 20 /
+                # everything else 10.
+                if settings.environment.lower()=="test": auth_limit=200
+                else: auth_limit=20 if is_registration else 10
+                require_limit(db, f"auth:{request.url.path}:{client_key(request)}", auth_limit, 60, "Too many authentication attempts")
                 db.commit()
         except HTTPException as exc:
             with SessionLocal() as event_db:
@@ -481,7 +487,10 @@ def register(x:Register,request:Request,response:Response,background_tasks:Backg
 @app.post("/auth/login")
 def login(x:Login,request:Request,response:Response,db:Session=Depends(get_db)):
     u=db.query(User).filter_by(email=x.email.lower()).first()
-    if not u or not verify_password(x.password,u.password_hash):
+    # Always run one argon2 verify (dummy hash for unknown emails) so
+    # timing does not reveal whether the account exists.
+    password_ok=verify_password(x.password,u.password_hash if u else DUMMY_PASSWORD_HASH)
+    if not u or not password_ok:
         security_event(db,request,"auth.login","failed",u.id if u else None,str(x.email)); db.commit()
         raise HTTPException(401,"Invalid credentials")
     if settings.email_verification_required and not u.email_verified_at:
@@ -1495,8 +1504,12 @@ def feedback(gid,mid,x:FeedbackIn,u:User=Depends(current_user),db:Session=Depend
     db.commit(); return {"ok":True,"rating":x.rating}
 @app.post("/groups/{gid}/messages/{mid}/share")
 def create_share_link(gid,mid,x:ShareLinkIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    require_member(db,u.id,gid); message=db.get(Message,mid)
+    membership=require_member(db,u.id,gid); message=db.get(Message,mid)
     if not message or message.group_id!=gid: raise HTTPException(404,"Message not found")
+    # Audit batch A: a share link makes a private room message readable
+    # by anyone holding the URL, so only its sender (or the room owner)
+    # may create one — not any member for someone else's message.
+    if message.sender_id!=u.id and membership.role!="owner": raise HTTPException(403,"Only the message sender or room owner can share this message")
     token=secrets.token_urlsafe(32); link=ShareLink(message_id=mid,created_by=u.id,token_hash=hashlib.sha256(token.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=x.expires_hours)); db.add(link); db.flush(); audit(db,u.id,"message.share_created",link,{"message_id":mid}); db.commit()
     return {"id":link.id,"url":f"/shared/messages/{token}","expires_at":link.expires_at}
 @app.get("/groups/{gid}/share-links")
