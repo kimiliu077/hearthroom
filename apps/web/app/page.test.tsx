@@ -10,12 +10,12 @@ Object.defineProperty(globalThis, "localStorage", {
     clear: () => values.clear(),
   },
 });
-describe("CommonRoom entry", () => {
+describe("Hearthroom entry", () => {
   it("offers a clear authentication entry point", () => {
     // Default is Sign in; registration stays one tap away.
     localStorage.clear();
     render(<Home />);
-    expect(screen.getByText("CommonRoom")).toBeTruthy();
+    expect(screen.getByText("Hearthroom")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Email").getAttribute("autocomplete")).toBe("email");
     expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("current-password");
@@ -31,11 +31,11 @@ describe("CommonRoom entry", () => {
     expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("new-password");
     expect(screen.getByLabelText("Invitation code").getAttribute("autocomplete")).toBe("off");
     expect(screen.getByText("Paste the private code you received, or open its invitation link.")).toBeTruthy();
-    expect(screen.getByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeTruthy();
+    expect(screen.getByText("Use a unique password. Hearthroom will never ask for your Google password.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Already registered? Sign in" }));
     expect(screen.getByPlaceholderText("Password (7+ characters)").getAttribute("autocomplete")).toBe("current-password");
     expect(screen.queryByLabelText("Invitation code")).toBeNull();
-    expect(screen.queryByText("Use a unique password. CommonRoom will never ask for your Google password.")).toBeNull();
+    expect(screen.queryByText("Use a unique password. Hearthroom will never ask for your Google password.")).toBeNull();
   });
   it("can switch the authentication screen to Chinese and remembers it", () => {
     localStorage.clear();

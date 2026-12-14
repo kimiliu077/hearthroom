@@ -1,17 +1,17 @@
 import os, secrets, tempfile
-os.environ.setdefault("DATABASE_URL","sqlite:///./test-commonroom.db")
+os.environ.setdefault("DATABASE_URL","sqlite:///./test-hearthroom.db")
 os.environ["ENVIRONMENT"]="test"
 # F-04: no committed signing secret, even a test-only one. Each pytest
 # process mints its own fresh 64-hex-character JWT secret; tokens issued
 # under one process never verify under another.
 os.environ["JWT_SECRET"]=secrets.token_hex(32)
-os.environ["UPLOADS_DIR"]=tempfile.mkdtemp(prefix="commonroom-test-uploads-")
+os.environ["UPLOADS_DIR"]=tempfile.mkdtemp(prefix="hearthroom-test-uploads-")
 os.environ["CORS_ORIGINS"]="http://testserver,http://localhost:3000,http://127.0.0.1:3000"
 import pytest
 from fastapi.testclient import TestClient
-from commonroom.db import Base, engine
-from commonroom.main import app
-from commonroom.limits import limiter
+from hearthroom.db import Base, engine
+from hearthroom.main import app
+from hearthroom.limits import limiter
 
 @pytest.fixture(autouse=True)
 def clean():

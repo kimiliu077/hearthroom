@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from commonroom.models import Memory, Membership, GroupAgent
+from hearthroom.models import Memory, Membership, GroupAgent
 
 class GroupState:
     """Authorization boundary for every memory retrieval."""

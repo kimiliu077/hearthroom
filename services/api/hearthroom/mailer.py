@@ -21,7 +21,7 @@ def send_account_email(email: str, purpose: str, token: str) -> None:
     message = EmailMessage()
     message["From"] = settings.smtp_from
     message["To"] = email
-    message["Subject"] = f"CommonRoom — {label}"
+    message["Subject"] = f"Hearthroom — {label}"
     message.set_content(
         f"{label}\n\nOpen this one-time link:\n{link}\n\n"
         f"The link expires in {expiry}. If you did not request this, ignore this email."

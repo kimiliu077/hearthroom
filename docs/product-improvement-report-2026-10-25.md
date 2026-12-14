@@ -2,7 +2,7 @@
 
 ## Executive view
 
-CommonRoom already has more feature breadth than a normal MVP: rooms and private chat, familiar message controls, shared plans/actions/events/polls, scoped memory, multiple AI providers, proactive-agent limits, bilingual UI, PWA/offline behavior, and deployment automation. Its strongest product position is not “another AI chat.” It is a private room where friends and family can turn ordinary conversation into something remembered or done, while AI remains optional and permission-aware.
+Hearthroom already has more feature breadth than a normal MVP: rooms and private chat, familiar message controls, shared plans/actions/events/polls, scoped memory, multiple AI providers, proactive-agent limits, bilingual UI, PWA/offline behavior, and deployment automation. Its strongest product position is not “another AI chat.” It is a private room where friends and family can turn ordinary conversation into something remembered or done, while AI remains optional and permission-aware.
 
 The next product goal should be **clarity and trust**, not feature count. The core loop is:
 
@@ -13,7 +13,7 @@ The next product goal should be **clarity and trust**, not feature count. The co
 
 ## What we should learn from other products
 
-| Proven pattern | Evidence | CommonRoom decision |
+| Proven pattern | Evidence | Hearthroom decision |
 | --- | --- | --- |
 | Plans belong inside conversation | [WhatsApp events](https://about.fb.com/news/2024/05/events-in-whatsapp-communities/) include responses and reminders; [Apple Reminders](https://support.apple.com/en-mide/guide/reminders/remnf1ce7672/mac) assigns shared tasks | Keep events, votes, plans, and actions in the room; improve conversion from a message instead of creating a separate productivity app |
 | Busy chat needs retrieval and notification control | [Discord threads](https://support.discord.com/hc/en-us/articles/4403205878423-Threads-FAQ) have per-thread notification modes and searchable discussion; [Open WebUI Channels](https://docs.openwebui.com/features/channels/) combines threads, pins, unread state, and mention-only muting | Make Highlights and search first-class; group secondary room actions; add quiet hours and accurate unread/read behavior |

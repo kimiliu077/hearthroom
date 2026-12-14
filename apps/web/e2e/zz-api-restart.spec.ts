@@ -126,7 +126,7 @@ function restartApiWithJwtSecret(secret: string) {
     "utf8",
   );
   const command = config.match(/command:\s*`([\s\S]*?)`,/)?.[1] ?? "";
-  if (!command.includes("uvicorn commonroom.main:app")) {
+  if (!command.includes("uvicorn hearthroom.main:app")) {
     throw new Error("API webServer command not found in playwright.config.ts");
   }
   const withSecret = command.replace("${e2eJwtSecret}", secret);

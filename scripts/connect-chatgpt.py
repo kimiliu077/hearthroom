@@ -2,7 +2,7 @@
 """Complete official ChatGPT OAuth locally and import credentials securely.
 
 The authorization callback must remain on 127.0.0.1.  A short-lived,
-single-use CommonRoom import code binds the resulting credentials to the user
+single-use Hearthroom import code binds the resulting credentials to the user
 who clicked Connect ChatGPT on their self-hosted server.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ def authorization_params(*, redirect_uri: str, host_id: str, state: str, nonce: 
         "code_challenge":b64url(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method":"S256", "ext_agent_host_id":host_id,
     }
     if not client_id:
-        params["agent_name_hint"] = "CommonRoom"
+        params["agent_name_hint"] = "Hearthroom"
     return params
 
 
@@ -62,15 +62,15 @@ def verify_id_token(client: httpx.Client, token: str, client_id: str, nonce: str
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Connect a ChatGPT account to a self-hosted CommonRoom")
-    parser.add_argument("--server", required=True, help="CommonRoom API base, for example https://commonroom.example/api")
-    parser.add_argument("--code", required=True, help="Short-lived one-time import code from CommonRoom")
+    parser = argparse.ArgumentParser(description="Connect a ChatGPT account to a self-hosted Hearthroom")
+    parser.add_argument("--server", required=True, help="Hearthroom API base, for example https://hearthroom.example/api")
+    parser.add_argument("--code", required=True, help="Short-lived one-time import code from Hearthroom")
     args = parser.parse_args()
     base = args.server.rstrip("/")
     parsed_server=urllib.parse.urlparse(base)
     loopback=parsed_server.hostname in {"127.0.0.1","localhost"}
     if (parsed_server.scheme!="https" and not (loopback and parsed_server.scheme=="http")) or parsed_server.username or parsed_server.password or parsed_server.query or parsed_server.fragment:
-        raise RuntimeError("--server must be an HTTPS CommonRoom API URL (HTTP is allowed only for local development)")
+        raise RuntimeError("--server must be an HTTPS Hearthroom API URL (HTTP is allowed only for local development)")
     with httpx.Client(timeout=30, follow_redirects=False) as client:
         bootstrap = client.post(f"{base}/model-connections/chatgpt/bootstrap", json={"import_code": args.code})
         bootstrap.raise_for_status()
@@ -128,7 +128,7 @@ def main() -> int:
             "expires_in":int(tokens.get("expires_in",3600)), "earliest_refresh_at":tokens.get("earliest_refresh_at"), "nonce":nonce,
         })
         imported.raise_for_status()
-        print("ChatGPT is connected to your CommonRoom account. The one-time import code is now invalid.")
+        print("ChatGPT is connected to your Hearthroom account. The one-time import code is now invalid.")
     return 0
 
 

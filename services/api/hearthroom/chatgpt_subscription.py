@@ -1,4 +1,4 @@
-"""Official Sign in with ChatGPT credential lifecycle for CommonRoom.
+"""Official Sign in with ChatGPT credential lifecycle for Hearthroom.
 
 OAuth authorization is intentionally completed by the local helper because the
 preview requires a 127.0.0.1 loopback redirect.  This module validates imported

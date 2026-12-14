@@ -59,7 +59,7 @@ def send_email(message: str) -> bool:
     use_ssl = os.getenv("ALERT_SMTP_USE_SSL", "false").lower() == "true"
     use_starttls = os.getenv("ALERT_SMTP_STARTTLS", "true").lower() == "true"
     email = EmailMessage()
-    email["From"], email["To"], email["Subject"] = sender, recipient, "CommonRoom production alert"
+    email["From"], email["To"], email["Subject"] = sender, recipient, "Hearthroom production alert"
     email.set_content(message)
     smtp = smtplib.SMTP_SSL(host, port, timeout=12, context=ssl.create_default_context()) if use_ssl else smtplib.SMTP(host, port, timeout=12)
     with smtp:

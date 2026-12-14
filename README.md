@@ -1,8 +1,10 @@
-# CommonRoom
+<p align="center"><img src="apps/web/public/logo.svg" alt="Hearthroom logo" width="120" height="120"></p>
+
+# Hearthroom
 
 ### A shared room for friends, family, helpful AI, memories, plans, and follow-through.
 
-CommonRoom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
+Hearthroom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
 
 <p align="center">
   <a href="https://commonroomai.duckdns.org"><strong>Open the live app</strong></a> ·
@@ -14,9 +16,9 @@ CommonRoom is a warm, human-first space where friends and family can talk, make 
 
 The fastest way to see it is the live app or the local demo room (see Try the demo below).
 
-## Why CommonRoom
+## Why Hearthroom
 
-Most collaboration tools keep conversation, knowledge, and execution in separate places. CommonRoom puts them in one room:
+Most collaboration tools keep conversation, knowledge, and execution in separate places. Hearthroom puts them in one room:
 
 | Conversation | Context | Follow-through |
 | --- | --- | --- |
@@ -83,9 +85,9 @@ Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 22+, and npm.
 
 ```bash
 cp .env.example .env
-# For the fastest local demo, set DATABASE_URL=sqlite:///./commonroom.db
+# For the fastest local demo, set DATABASE_URL=sqlite:///./hearthroom.db
 uv sync
-uv run uvicorn commonroom.main:app --app-dir services/api --reload
+uv run uvicorn hearthroom.main:app --app-dir services/api --reload
 ```
 
 In another terminal:
@@ -106,7 +108,7 @@ docker compose up --build
 
 ## Run with a local Ollama model
 
-CommonRoom can keep inference on the CommonRoom host with Ollama:
+Hearthroom can keep inference on the Hearthroom host with Ollama:
 
 ```bash
 ollama pull qwen3:1.7b
@@ -125,7 +127,7 @@ The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai
 
 ## Architecture
 
-CommonRoom is a modular monolith:
+Hearthroom is a modular monolith:
 
 ```text
 Next.js web UI
@@ -185,7 +187,7 @@ This is an MVP, not a production security certification. Current limitations inc
 
 ## License
 
-CommonRoom is licensed under the [Apache License 2.0](LICENSE). The GitHub
+Hearthroom is licensed under the [Apache License 2.0](LICENSE). The GitHub
 repository may remain private during pre-release testing; repository visibility
 is independent from the license grant. A private repository with a license is
 not, by itself, a publicly available open-source release or proof of eligibility

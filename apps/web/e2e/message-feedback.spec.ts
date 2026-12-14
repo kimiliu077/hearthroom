@@ -34,7 +34,7 @@ test("agent message feedback sticks and survives a reload (round 10 round 34)", 
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Feedback Tester", `r34-fb-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
   // The demo room seeds one human message only; @-mention the mock
   // helper to get an agent message to give feedback on.
   await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
@@ -53,7 +53,7 @@ test("agent message feedback sticks and survives a reload (round 10 round 34)", 
   // Reload: the choice is server truth, not local state.
   await page.keyboard.press("Escape");
   await page.reload();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
   article = await openMenu(page);
   await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
 });
@@ -76,7 +76,7 @@ test("agent message feedback sticks and survives a reload at 390px (round 97)", 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -93,10 +93,10 @@ test("agent message feedback sticks and survives a reload at 390px (round 97)", 
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -121,7 +121,7 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -138,10 +138,10 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -170,7 +170,7 @@ test("agent message feedback sticks and survives a reload on Galaxy S24 (round 3
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -187,10 +187,10 @@ test("agent message feedback sticks and survives a reload on Galaxy S24 (round 3
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -218,7 +218,7 @@ test("agent message feedback sticks and survives a reload on iPhone SE (round 37
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -235,10 +235,10 @@ test("agent message feedback sticks and survives a reload on iPhone SE (round 37
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -267,7 +267,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6a (round 374
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -284,10 +284,10 @@ test("agent message feedback sticks and survives a reload on Pixel 6a (round 374
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -316,7 +316,7 @@ test("agent message feedback sticks and survives a reload on iPhone 14 (round 37
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -333,10 +333,10 @@ test("agent message feedback sticks and survives a reload on iPhone 14 (round 37
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();
@@ -366,7 +366,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
@@ -383,10 +383,10 @@ test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)
     // Reload: the choice is server truth, not local state.
     await page.keyboard.press("Escape");
     await page.reload();
-    const inRoom = await page.locator("header").getByText("CommonRoom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const inRoom = await page.locator("header").getByText("Hearthroom Demo").waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
     if (!inRoom) {
-      await page.locator("aside").getByRole("button", { name: "CommonRoom Demo" }).click();
-      await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible({ timeout: 30000 });
+      await page.locator("aside").getByRole("button", { name: "Hearthroom Demo" }).click();
+      await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
     }
     article = await openMenu(page);
     await expect(article.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]')).toBeVisible();

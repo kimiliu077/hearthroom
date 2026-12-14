@@ -35,7 +35,7 @@ export default function SharedMessagePage() {
   }, [token]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 p-6 text-[#1d2822]">
-      <h1 className="text-xl font-semibold">CommonRoom</h1>
+      <h1 className="text-xl font-semibold">Hearthroom</h1>
       {state.status === "loading" && <p className="text-sm text-[#5a6b60]">Loading…</p>}
       {state.status === "error" && (
         <p className="rounded-2xl border border-[#e2e8e4] bg-white p-5 text-center text-sm">

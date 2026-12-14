@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Hearthroom">
+  <title>Hearthroom</title>
+  <defs>
+    <path id="bubble" d="M93 14h70a40 40 0 0 1 40 40v28a40 40 0 0 1-40 40h-37l-34 28v-28a40 40 0 0 1-39-40V54a40 40 0 0 1 40-40z"/>
+    <radialGradient id="spark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff3d6"/>
+      <stop offset="45%" stop-color="#ffb347"/>
+      <stop offset="100%" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <use href="#bubble" fill="#93ac8b" opacity="0.92" transform="rotate(240 128 128)"/>
+  <use href="#bubble" fill="#f0a83c" opacity="0.92" transform="rotate(120 128 128)"/>
+  <use href="#bubble" fill="#e06a4a" opacity="0.92"/>
+  <circle cx="128" cy="128" r="30" fill="url(#spark)"/>
+  <circle cx="128" cy="128" r="9" fill="#ff8c2e"/>
+  <circle cx="128" cy="128" r="4" fill="#fff3d6"/>
+</svg>

@@ -37,7 +37,7 @@ export default defineConfig({
   webServer: externalBaseURL ? undefined : [
     {
       command:
-        `rm -f /tmp/commonroom-e2e.db && env DATABASE_URL=sqlite:////tmp/commonroom-e2e.db .venv/bin/alembic -c services/api/alembic.ini upgrade head && env ENVIRONMENT=test ADMIN_EMAILS=admin-e2e@example.com DATABASE_URL=sqlite:////tmp/commonroom-e2e.db JWT_SECRET=${e2eJwtSecret} CORS_ORIGINS=http://127.0.0.1:3100 OLLAMA_BASE_URL=http://127.0.0.1:11435 PYTHONPATH=.:services/api .venv/bin/uvicorn commonroom.main:app --host 127.0.0.1 --port 8100`,
+        `rm -f /tmp/commonroom-e2e.db && env DATABASE_URL=sqlite:////tmp/commonroom-e2e.db .venv/bin/alembic -c services/api/alembic.ini upgrade head && env ENVIRONMENT=test ADMIN_EMAILS=admin-e2e@example.com DATABASE_URL=sqlite:////tmp/commonroom-e2e.db JWT_SECRET=${e2eJwtSecret} CORS_ORIGINS=http://127.0.0.1:3100 OLLAMA_BASE_URL=http://127.0.0.1:11435 PYTHONPATH=.:services/api .venv/bin/uvicorn hearthroom.main:app --host 127.0.0.1 --port 8100`,
       cwd: "../..",
       url: "http://127.0.0.1:8100/health",
       reuseExistingServer: false,

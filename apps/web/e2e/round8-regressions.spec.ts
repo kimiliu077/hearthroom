@@ -332,7 +332,7 @@ test("the export filename uses the local date, not UTC", async ({ browser }) => 
     await page.getByRole("button", { name: "Export data", exact: true }).click();
     const download = await downloadPromise;
     // Before the fix the name used toISOString (UTC): 2026-11-07.
-    expect(download.suggestedFilename()).toBe("commonroom-data-2026-11-06.json");
+    expect(download.suggestedFilename()).toBe("hearthroom-data-2026-11-06.json");
   } finally {
     await ctx.close();
   }
@@ -847,7 +847,7 @@ test("the export filename uses the local date, not UTC, on iPhone 15 (round 726)
   // mobile UA + DSF 3) with timezoneId America/Los_Angeles.
   // Same flow: freeze the clock at 02:00 UTC (18:00 the previous
   // day in Los Angeles), click "Export data" — the file must be
-  // named commonroom-data-2026-11-06.json (local date), not
+  // named hearthroom-data-2026-11-06.json (local date), not
   // 2026-11-07 (UTC). Phone difference: register inline (the
   // welcome hero is hidden at phone widths, so the file's
   // register helper asserting "Make plans together" would fail);
@@ -890,7 +890,7 @@ test("the export filename uses the local date, not UTC, on iPhone 15 (round 726)
     // artifact, absent in production.
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["commonroom-data-2026-11-06.json"]);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
     await expect(page.locator(".app-error")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -1316,7 +1316,7 @@ test("the export filename uses the local date, not UTC, on Galaxy S24 (round 736
   // done in rounds 715-726). Same flow as round 726: freeze the
   // clock at 02:00 UTC (18:00 the previous day in Los Angeles),
   // click "Export data" — the file must be named
-  // commonroom-data-2026-11-06.json (local date), not 2026-11-07
+  // hearthroom-data-2026-11-06.json (local date), not 2026-11-07
   // (UTC). Phone differences: register inline (the welcome hero
   // is hidden at phone widths, so the file's register helper
   // asserting "Make plans together" would fail); the landing
@@ -1350,7 +1350,7 @@ test("the export filename uses the local date, not UTC, on Galaxy S24 (round 736
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["commonroom-data-2026-11-06.json"]);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
     await expect(page.locator(".app-error")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -1889,7 +1889,7 @@ test("the export filename uses the local date, not UTC, on iPhone SE (round 748)
   // in rounds 715-726, Galaxy S24 in rounds 722/725/727-736).
   // Same flow as rounds 726/736: freeze the clock at 02:00 UTC
   // (18:00 the previous day in Los Angeles), click "Export
-  // data" — the file must be named commonroom-data-2026-11-06.json
+  // data" — the file must be named hearthroom-data-2026-11-06.json
   // (local date), not 2026-11-07 (UTC). Phone differences:
   // register inline (the welcome hero is hidden at phone widths,
   // so the file's register helper asserting "Make plans together"
@@ -1924,7 +1924,7 @@ test("the export filename uses the local date, not UTC, on iPhone SE (round 748)
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["commonroom-data-2026-11-06.json"]);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
     await expect(page.locator(".app-error")).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -2471,7 +2471,7 @@ test("the export filename uses the local date, not UTC, on Pixel 6a (round 760)"
   // iPhone SE in rounds 737-748). Same flow as rounds 726/736/
   // 748: freeze the clock at 02:00 UTC (18:00 the previous day
   // in Los Angeles), click "Export data" — the file must be
-  // named commonroom-data-2026-11-06.json (local date), not
+  // named hearthroom-data-2026-11-06.json (local date), not
   // 2026-11-07 (UTC). Phone differences: register inline (the
   // welcome hero is hidden at phone widths, so the file's
   // register helper asserting "Make plans together" would fail);
@@ -2505,7 +2505,7 @@ test("the export filename uses the local date, not UTC, on Pixel 6a (round 760)"
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["commonroom-data-2026-11-06.json"]);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
     await expect(page.locator(".app-error")).toHaveCount(0);
   } finally {
     await ctx.close();

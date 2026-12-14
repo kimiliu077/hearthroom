@@ -15,8 +15,8 @@ type Panel = "people" | "memory" | "decisions" | "actions" | "polls" | "events";
 type Language = "en" | "zh";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void; t: (key: string) => string }>({ language: "en", setLanguage: () => {}, t: (key) => key });
 const copy: Record<string, string> = {
-  "app.name": "CommonRoom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
-  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (7+ characters)", "auth.password.zh": "密码（至少 7 个字符）", "auth.password.help": "Use a unique password. CommonRoom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。CommonRoom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
+  "app.name": "Hearthroom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
+  "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (7+ characters)", "auth.password.zh": "密码（至少 7 个字符）", "auth.password.help": "Use a unique password. Hearthroom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。Hearthroom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
   "room.new": "New room", "room.new.zh": "新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought · type @ to ask a helper", "message.placeholder.zh": "分享一个想法 · 输入 @ 邀请助手", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "panel.events": "Events", "panel.events.zh": "活动", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
@@ -142,8 +142,14 @@ export default function Home() {
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
   const [quietSummary, setQuietSummary] = useState("");
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const [quietSummaryLoading, setQuietSummaryLoading] = useState(false);
+  // Generating flags are per room, like the parked cards: a
+  // single Home-level boolean cleared on every switch lost the
+  // generating state (and the duplicate-request guard) when the
+  // user left a room mid-generation and came back.
+  const [summaryLoadingRooms, setSummaryLoadingRooms] = useState<Record<string, boolean>>({});
+  const [quietSummaryLoadingRooms, setQuietSummaryLoadingRooms] = useState<Record<string, boolean>>({});
+  const summaryLoading = !!summaryLoadingRooms[gid];
+  const quietSummaryLoading = !!quietSummaryLoadingRooms[gid];
   const [notifications, setNotifications] = useState<Obj>({ items: [], unread_count: 0 });
   const [showNotifications, setShowNotifications] = useState(false);
   const [showRoomMenu, setShowRoomMenu] = useState(false);
@@ -151,7 +157,11 @@ export default function Home() {
   const roomMenuToggleRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!showRoomMenu) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowRoomMenu(false); };
+    // The room menu sits above the pinned tray: one Escape
+    // dismisses only the menu, mirroring the Back handler —
+    // capture + stopPropagation keeps the keypress from also
+    // reaching the tray underneath (round 1119).
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setShowRoomMenu(false); };
     // Click-away close without a covering overlay: an overlay would sit
     // above the header toggle itself and break re-clicking it to close
     // (and would swallow one click from every other header button).
@@ -161,9 +171,9 @@ export default function Home() {
       if (roomMenuToggleRef.current?.contains(t)) return;
       setShowRoomMenu(false);
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("mousedown", onDown);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("mousedown", onDown); };
+    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("mousedown", onDown); };
   }, [showRoomMenu]);
   const [showHighlights, setShowHighlights] = useState(false);
   const [highlights, setHighlights] = useState<Obj>({ pinned: [], saved: [] });
@@ -176,7 +186,10 @@ export default function Home() {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Busy is per room: a send still in flight in one room must not
+  // disable the Send button of the room the user switched to.
+  const [busyRooms, setBusyRooms] = useState<Record<string, boolean>>({});
+  const busy = !!busyRooms[gid];
   const [panel, setPanel] = useState<Panel>("people");
   // The drawer is in-grid at ≥1208px but a fixed overlay below it, so it
   // only opens by default where it does not cover the thread: at 851–
@@ -217,12 +230,16 @@ export default function Home() {
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
   const [runs, setRuns] = useState<
-    Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string }>
+    Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string; gid?: string }>
   >({});
   // A generation is in progress: while one runs, the suggestion tray must
   // stay out of the way — it is an absolute overlay above the composer and
   // covers the run card's Stop button exactly when the user most wants it.
-  const runActive = Object.values(runs).some((r) => r.status === "Generating");
+  // Runs carry the room they belong to: a generation in another
+  // room must not suppress this room's tray (it has no card here
+  // whose Stop button needs protecting), and its unanchored card
+  // must not render at the end of this room's list.
+  const runActive = Object.values(runs).some((r) => r.status === "Generating" && r.gid === gid);
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [shareLinksOpen, setShareLinksOpen] = useState(false);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
@@ -236,9 +253,18 @@ export default function Home() {
   const [displayNameDraft, setDisplayNameDraft] = useState("");
   useEffect(() => {
     if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLightbox(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The lightbox is the topmost overlay (it can sit above the DM
+    // dialog): one Escape dismisses only it, mirroring the Back
+    // handler. Capture phase + stopPropagation keeps the same
+    // keypress from also reaching the DM dialog's own Escape
+    // handler underneath (round 1116).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setLightbox(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [lightbox]);
   // If the room message behind an open lightbox is deleted (or leaves
   // the list) while the lightbox sits open, close it instead of still
@@ -276,6 +302,31 @@ export default function Home() {
     const eid = editing.id;
     if (!messages.some((m) => m.id === eid)) { setEditing(null); setText(""); }
   }, [messages, editing]);
+  // Composer drafts belong to their room (round 1098): the text
+  // state is Home-level and switching rooms is a bare setGid, so a
+  // draft typed in one room used to follow the user into every
+  // other room's composer, sendable to the wrong room. Keep one
+  // draft per room: on a switch, park the outgoing room's text
+  // and restore the incoming room's. An open edit is not a draft
+  // (its text is the message's own content), so it is dropped on
+  // switch instead of parked, and the reply strip is room-scoped
+  // too, so it closes here rather than after the new room's
+  // messages load.
+  const draftsRef = useRef<Record<string, string>>({});
+  const draftGidRef = useRef("");
+  const textRef = useRef("");
+  const editingRef = useRef<Obj | null>(null);
+  useEffect(() => { textRef.current = text; }, [text]);
+  useEffect(() => { editingRef.current = editing; }, [editing]);
+  useEffect(() => {
+    const prev = draftGidRef.current;
+    if (prev === gid) return;
+    if (prev && !editingRef.current) draftsRef.current[prev] = textRef.current;
+    draftGidRef.current = gid;
+    if (editingRef.current) setEditing(null);
+    setReply(null);
+    setText(gid ? (draftsRef.current[gid] ?? "") : "");
+  }, [gid]);
   // UX batch item 2 (round 1052): the composer starts at one row and
   // grows with the text up to ~5 rows, then scrolls internally instead
   // of growing further. The height is inline so it follows the text
@@ -303,40 +354,48 @@ export default function Home() {
   }, [text]);
   useEffect(() => {
     if (!renameRoomOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setRenameRoomOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Modal dialogs sit above floating panels (tray, notifications):
+    // one Escape dismisses only the dialog, mirroring the Back
+    // handler — capture + stopPropagation keeps the keypress from
+    // also reaching the panel underneath (round 1117).
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setRenameRoomOpen(false); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [renameRoomOpen]);
   useEffect(() => {
     if (!createRoomOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCreateRoomOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setCreateRoomOpen(false); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [createRoomOpen]);
   // Same for the invite / add-helper dialogs (both share the `dialog`
   // state): Escape must dismiss them, like the create-room dialog.
   useEffect(() => {
     if (!dialog) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDialog(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setDialog(null); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [dialog]);
   // Same for the notifications panel: Escape must dismiss it too (the
   // round-6 Escape pass covered the dialogs and menus, not this panel),
   // or it stays floating over the thread behind whatever opens next.
   useEffect(() => {
     if (!showNotifications) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowNotifications(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The panel sits above the pinned tray: one Escape dismisses
+    // only the panel (capture + stopPropagation, round 1119).
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setShowNotifications(false); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [showNotifications]);
   // Same for the Highlights panel: every other floating panel closes
   // on Escape; Highlights did not (round 9 round 3).
   useEffect(() => {
     if (!showHighlights) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowHighlights(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The panel sits above the pinned tray: one Escape dismisses
+    // only the panel (capture + stopPropagation, round 1119).
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setShowHighlights(false); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [showHighlights]);
   // Same for the quick-suggestions tray: every other floating panel
   // (notifications, room menu, dialogs, DM) closes on Escape, the tray
@@ -349,11 +408,73 @@ export default function Home() {
   }, [showTray]);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
   const [attachment, setAttachment] = useState<Obj | null>(null);
-  // True while an attachment upload is in flight: sending in that window
-  // would silently drop the attachment (it has no id yet), so Send and
-  // Enter are blocked until the 📎 chip appears.
-  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  // True while an attachment upload is in flight in this room:
+  // sending in that window would silently drop the attachment (it
+  // has no id yet), so Send and Enter are blocked until the 📎
+  // chip appears. Counted per room, like busy: an upload started
+  // in another room must not show "Uploading…" here or disable
+  // this room's Send — its chip parks in the staging room, and
+  // this room's send cannot drop it.
+  const [uploadingRooms, setUploadingRooms] = useState<Record<string, number>>({});
+  const uploadingAttachment = !!uploadingRooms[gid];
   const filePicker = useRef<HTMLInputElement>(null);
+  // A staged attachment belongs to its room, like the draft text:
+  // the chip state is Home-level, so a file staged in one room used
+  // to follow the user into every other room's composer, sendable
+  // to the wrong room. Park the outgoing room's chip on a switch
+  // and restore the incoming room's. An upload that finishes after
+  // a switch parks its chip in the room it was staged for instead
+  // of surfacing in the room now on screen (uploadAttachment).
+  const attachmentsRef = useRef<Record<string, Obj | null>>({});
+  const attachmentGidRef = useRef("");
+  const attachmentRef = useRef<Obj | null>(null);
+  useEffect(() => { attachmentRef.current = attachment; }, [attachment]);
+  useEffect(() => {
+    const prev = attachmentGidRef.current;
+    if (prev === gid) return;
+    if (prev) attachmentsRef.current[prev] = attachmentRef.current;
+    attachmentGidRef.current = gid;
+    setAttachment(gid ? (attachmentsRef.current[gid] ?? null) : null);
+  }, [gid]);
+  // The room summary / quiet-summary cards belong to their room,
+  // like the draft and the staged attachment: both are Home-level
+  // states with no room tag, so a summary generated in one room
+  // used to follow the user into every other room, displayed as
+  // that room's own summary (and the summary card has no dismiss
+  // button, so it never went away). Park the outgoing room's
+  // cards on a switch and restore the incoming room's; a request
+  // that finishes after a switch parks its card in the room it
+  // was generated for (requestSummary / requestQuietSummary).
+  // The digest card is transient and refetched on demand, so it
+  // simply closes on a switch instead of flashing the previous
+  // room's numbers until its 2s refresh lands.
+  const summariesRef = useRef<Record<string, { summary: string; quietSummary: string }>>({});
+  const summaryGidRef = useRef("");
+  const summaryRef = useRef("");
+  const quietSummaryRef = useRef("");
+  useEffect(() => { summaryRef.current = summary; }, [summary]);
+  useEffect(() => { quietSummaryRef.current = quietSummary; }, [quietSummary]);
+  useEffect(() => {
+    const prev = summaryGidRef.current;
+    if (prev === gid) return;
+    if (prev) summariesRef.current[prev] = { summary: summaryRef.current, quietSummary: quietSummaryRef.current };
+    summaryGidRef.current = gid;
+    const parked = gid ? summariesRef.current[gid] : undefined;
+    setSummary(parked?.summary ?? "");
+    setQuietSummary(parked?.quietSummary ?? "");
+    setDigest(null);
+  }, [gid]);
+  // Message search is transient view state, so unlike the draft /
+  // attachment / summary cards it clears on a switch instead of
+  // parking: the query is a single Home-level state, and leaving it
+  // set filtered the next room's messages server-side (?q=) while
+  // the mobile search row had already closed on the way out, so a
+  // populated room looked empty with no visible cause. Clearing
+  // here also keeps a notification jump's target unfiltered.
+  useEffect(() => {
+    setSearch("");
+    setShowMobileSearch(false);
+  }, [gid]);
   // Android system Back / swipe-back (round 1051): the app never used
   // the History API, so entering a room, opening a dialog or a panel
   // only changed React state and the history stack never moved — Back
@@ -433,7 +554,7 @@ export default function Home() {
     else if (kind === "highlights") setShowHighlights(false);
     else if (kind === "roomMenu") setShowRoomMenu(false);
     else if (kind === "tray") { setShowTray(false); setTrayPinned(false); }
-    else if (kind === "mobileSearch") setShowMobileSearch(false);
+    else if (kind === "mobileSearch") { setSearch(""); setShowMobileSearch(false); }
     else if (kind === "context") setShowContext(false);
   };
   const closeAllOverlays = () => {
@@ -652,6 +773,10 @@ export default function Home() {
   // with it. Swallow those stragglers; auth() clears the flag on the
   // next sign-in attempt.
   const signingOutRef = useRef(false);
+  // Bumped on sign-out so insight requests still in flight for the
+  // outgoing account drop their result instead of installing it
+  // into the next account on a shared browser.
+  const sessionGenRef = useRef(0);
   const refreshParams = useRef({ gid, token, search });
   refreshParams.current = { gid, token, search };
   useEffect(() => { notificationPrefs.current = ctx.notifications || {}; }, [ctx.notifications]);
@@ -807,11 +932,15 @@ export default function Home() {
   };
   const loadHighlights = async () => {
     if (!gid || !token) return;
+    const requestGid = gid;
     const [pinned, saved] = await Promise.all([
-      call(`/groups/${gid}/pinned`, token),
-      call(`/groups/${gid}/saved`, token),
+      call(`/groups/${requestGid}/pinned`, token),
+      call(`/groups/${requestGid}/saved`, token),
     ]);
-    setHighlights({ pinned, saved });
+    // A load that lands after a room switch belongs to the old
+    // room; installing it would show that room's pinned/saved
+    // lists as the new room's own.
+    if (requestGid === summaryGidRef.current) setHighlights({ pinned, saved });
   };
   const markMessageVisible = (message: Obj) => {
     if (!gid || !token || !me || message.sender_id === me.id || document.visibilityState !== "visible") return;
@@ -862,17 +991,53 @@ export default function Home() {
   // polls must not move the boundary mid-read.
   useEffect(() => {
     if (!gid || !token) return;
+    const requestGid = gid;
     entryReadAtRef.current = undefined;
-    void call(`/groups/${gid}/read-state`, token).then(
-      (d) => { entryReadAtRef.current = d.last_read_at ?? null; },
-    ).catch(() => { entryReadAtRef.current = null; });
+    // A fetch that lands after a room switch belongs to the old
+    // room; installing its boundary would eat the new room's
+    // unread divider (or invent one) and mark it read.
+    void call(`/groups/${requestGid}/read-state`, token).then(
+      (d) => { if (requestGid === summaryGidRef.current) entryReadAtRef.current = d.last_read_at ?? null; },
+    ).catch(() => { if (requestGid === summaryGidRef.current) entryReadAtRef.current = null; });
   }, [gid, token]);
   useEffect(() => {
     pendingReads.current.clear();
     if (readTimer.current !== null) window.clearTimeout(readTimer.current);
     readTimer.current = null;
     setShowHighlights(false);
+    // Same for the notifications panel: it is a floating overlay
+    // opened in the previous room, and a direct sidebar switch
+    // otherwise leaves it floating over the new room.
+    setShowNotifications(false);
+    // Same for the room dialogs (rename / invite / agent / share
+    // links): they read the current gid at submit time, so one
+    // opened in the previous room that survives a switch (a
+    // keyboard user can tab past the modal overlay to the
+    // sidebar — there is no focus trap) would act on this room
+    // with the previous room's form.
+    setDialog(null);
+    setShareLinksOpen(false);
+    setRenameRoomOpen(false);
+    // Drop the previous room's pinned/saved lists too: reopening
+    // Highlights in the new room before its load lands otherwise
+    // renders the old room's lists as this room's own.
+    setHighlights({ pinned: [], saved: [] });
     setShowRoomMenu(false);
+    // The quick-suggestions tray is transient composer state like
+    // the search row: leaving to the room list already closes it
+    // with every overlay, but a direct room-to-room switch (a
+    // notification jump, a sidebar click) kept it pinned open in
+    // the next room showing the previous room's chips until the
+    // refresh landed. Close it and drop the stale list; the
+    // refresh on entry repopulates it for this room.
+    setShowTray(false);
+    setTrayPinned(false);
+    setSuggestions([]);
+    // Same for the room context: until this room's refresh
+    // lands, the header strip, context panel and mention list
+    // otherwise render the previous room's members, helpers,
+    // memories and polls as this room's own.
+    setCtx({ members: [], agents: [], memories: [], decisions: [], actions: [], polls: [] });
     // Fresh room, fresh scroll state: drop the previous room's messages so
     // the entry jump below can never compute against stale content.
     setMessages([]);
@@ -974,6 +1139,7 @@ export default function Home() {
         const next = { ...current };
         for (const [agentId, run] of Object.entries(current)) {
           if (
+            run.gid === request.gid &&
             run.startedAt &&
             m.some(
               (message: Obj) =>
@@ -986,8 +1152,12 @@ export default function Home() {
         }
         for (const active of activeRuns) {
           const agentId = (active as Obj)?.agent_id;
-          if (!agentId || next[agentId] || stoppedWhileSendingRef.current[agentId]) continue;
-          next[agentId] = { status: "Generating", content: "", startedAt: rebuildAt, messageId: anchorId };
+          if (!agentId || stoppedWhileSendingRef.current[agentId]) continue;
+          // A Generating entry from another room yields to this
+          // room's active run (the record is keyed by agent only);
+          // returning to that room rebuilds its card the same way.
+          if (next[agentId] && !(next[agentId].status === "Generating" && next[agentId].gid !== request.gid)) continue;
+          next[agentId] = { status: "Generating", content: "", startedAt: rebuildAt, messageId: anchorId, gid: request.gid };
         }
         return next;
       });
@@ -1022,7 +1192,12 @@ export default function Home() {
   // re-fetch them on the spot.
   const loadSuggestions = () => {
     if (!gid || !token) return;
-    void call(`/groups/${gid}/suggestions`, token).then(setSuggestions).catch(() => {});
+    const forGid = gid;
+    void call(`/groups/${forGid}/suggestions`, token).then((s) => {
+      // A fetch that lands after a room switch must not install
+      // the previous room's chips in the new room.
+      if (refreshParams.current.gid === forGid) setSuggestions(s);
+    }).catch(() => {});
   };
   useEffect(() => {
     void refresh();
@@ -1201,7 +1376,7 @@ export default function Home() {
       // read only once the messages are actually at the bottom in view.
       const mentionedMe = typeof v.data?.content === "string" && me?.display_name && v.data.content.toLowerCase().includes(`@${me.display_name.toLowerCase()}`);
       if (v.type === "message" && document.visibilityState === "hidden" && v.data.sender_id !== me?.id && "Notification" in window && Notification.permission === "granted" && !isQuietTime(notificationPrefs.current) && (mentionedMe ? notificationPrefs.current.notify_mentions !== false : notificationPrefs.current.notify_messages !== false))
-        new Notification("CommonRoom", { body: "You have a new room message.", tag: `commonroom-${gid}` });
+        new Notification("Hearthroom", { body: "You have a new room message.", tag: `hearthroom-${gid}` });
       if (v.type === "message.updated")
         setMessages((old) => old.map((x) => (x.id === v.data.id ? v.data : x)));
       if (v.type === "message.deleted")
@@ -1220,7 +1395,8 @@ export default function Home() {
         // its POST returned) keeps it; a queued run takes its own @
         // message from the pending queue; a proactive run takes the
         // latest human message, which is what triggered it.
-        const prev = runsRef.current[v.agent_id];
+        const prevEntry = runsRef.current[v.agent_id];
+        const prev = prevEntry && prevEntry.gid === gid ? prevEntry : undefined;
         let messageId = prev?.messageId;
         if (!messageId) {
           const queued = pendingMentionsRef.current[v.agent_id];
@@ -1237,7 +1413,8 @@ export default function Home() {
             content: x[v.agent_id]?.content || "",
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || x[v.agent_id]?.trigger,
-            messageId: messageId || x[v.agent_id]?.messageId,
+            messageId: messageId || prev?.messageId,
+            gid,
           },
         }));
       }
@@ -1250,6 +1427,7 @@ export default function Home() {
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || x[v.agent_id]?.trigger,
             messageId: x[v.agent_id]?.messageId,
+            gid,
           },
         }));
       if (v.type === "agent.noop") {
@@ -1261,6 +1439,7 @@ export default function Home() {
             startedAt: x[v.agent_id]?.startedAt || Date.now(),
             trigger: v.trigger || "proactive",
             messageId: x[v.agent_id]?.messageId,
+            gid: x[v.agent_id]?.gid || gid,
           },
         }));
         window.setTimeout(() =>
@@ -1309,7 +1488,7 @@ export default function Home() {
         // between retries (round 9 round 6).
         setRuns((x) => ({
           ...x,
-          [v.agent_id]: { status: "Failed", content: "", error: v.error, startedAt: x[v.agent_id]?.startedAt, messageId: x[v.agent_id]?.messageId },
+          [v.agent_id]: { status: "Failed", content: "", error: v.error, startedAt: x[v.agent_id]?.startedAt, messageId: x[v.agent_id]?.messageId, gid: x[v.agent_id]?.gid || gid },
         }));
       }
     };
@@ -1377,7 +1556,7 @@ export default function Home() {
       const fireAt=parseServerTime(event.starts_at) - Number(event.reminder_minutes || 0) * 60_000;
       const delay=fireAt-Date.now();
       if (delay <= 0 || delay > 2_147_000_000) return null;
-      return window.setTimeout(() => new Notification("CommonRoom", { body: language === "zh" ? `活动提醒：${event.title}` : `Event reminder: ${event.title}`, tag: `commonroom-event-${event.id}` }), delay);
+      return window.setTimeout(() => new Notification("Hearthroom", { body: language === "zh" ? `活动提醒：${event.title}` : `Event reminder: ${event.title}`, tag: `hearthroom-event-${event.id}` }), delay);
     }).filter(Boolean) as number[];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [gid, ctx.events, language]);
@@ -1466,7 +1645,14 @@ export default function Home() {
     const typed = content;
     if (reply)
       content = `> Replying to ${nameOf(reply)}: ${reply.content.slice(0, 160)}\n\n${content}`;
-    setBusy(true);
+    // Pin the sending room: the user can switch rooms while the
+    // POST is in flight, and every completion side effect below
+    // (appending the message, clearing the composer / chip /
+    // parked draft, the busy flag) belongs to this room, not to
+    // whichever room is on screen when the POST lands.
+    const sendGid = gid;
+    const onScreen = () => refreshParams.current.gid === sendGid;
+    setBusyRooms((current) => ({ ...current, [sendGid]: true }));
     // Agents @-mentioned by this send, and its client_request_id: the
     // stop-while-sending bookkeeping in the catch below needs both after
     // the POST settles.
@@ -1480,7 +1666,7 @@ export default function Home() {
           method: "PATCH",
           body: JSON.stringify({ content }),
         });
-        setEditing(null);
+        if (onScreen()) setEditing(null);
       } else {
         invoked = (ctx.agents || []).filter((agent: Obj) =>
           new RegExp(`@${agent.name}\\b`, "i").test(content),
@@ -1496,7 +1682,7 @@ export default function Home() {
             // while the first run is still going.
             ...Object.fromEntries(
               invoked
-                .filter((agent: Obj) => current[agent.id]?.status !== "Generating")
+                .filter((agent: Obj) => current[agent.id]?.status !== "Generating" || current[agent.id]?.gid !== sendGid)
                 .map((agent: Obj) => [
                   agent.id,
                   {
@@ -1506,6 +1692,7 @@ export default function Home() {
                         ? "Running locally on CPU — this can take 20–60 seconds."
                         : "Waiting for the provider…",
                     startedAt,
+                    gid: sendGid,
                   },
                 ]),
             ),
@@ -1535,18 +1722,25 @@ export default function Home() {
           else throw e;
         }
         postLanded = true;
-        setMessages((old) =>
-          old.some((message) => message.id === sent.id)
-            ? old
-            : [...old, sent],
-        );
-        // Your own send takes you to the bottom. Scroll directly here:
-        // the stuck effect now also checks the live scroll position, so
-        // it would skip the jump if you were reading history when you
-        // sent. The message lands one render later, when the effect
-        // re-runs it finishes the last message-height of the jump.
-        setStuckBoth(true);
-        scrollToBottom();
+        // Append only if the sending room is still on screen: after
+        // a mid-flight switch the list on screen is another room's,
+        // and the sent message flashed into it until the next
+        // refresh replaced the list. The sending room's own list
+        // picks the message up from its refresh on return.
+        if (onScreen()) {
+          setMessages((old) =>
+            old.some((message) => message.id === sent.id)
+              ? old
+              : [...old, sent],
+          );
+          // Your own send takes you to the bottom. Scroll directly here:
+          // the stuck effect now also checks the live scroll position, so
+          // it would skip the jump if you were reading history when you
+          // sent. The message lands one render later, when the effect
+          // re-runs it finishes the last message-height of the jump.
+          setStuckBoth(true);
+          scrollToBottom();
+        }
         // Attach each invoked agent's run under this message. If the
         // agent was already running when this message was sent, this
         // message is queued behind the current run, so remember it for
@@ -1617,10 +1811,18 @@ export default function Home() {
       // must not wipe a next message the user typed while it was in
       // flight (that is how a message sent while the agent was thinking
       // got swallowed: the first send's setText("") erased it, and the
-      // second click then sent an empty composer).
-      setText((current) => (current.trim() === typed ? "" : current));
-      setReply((current) => (current?.id === reply?.id ? null : current));
+      // second click then sent an empty composer). After a mid-flight
+      // switch the composer on screen is another room's, so clear
+      // the sending room's parked draft / chip instead — otherwise
+      // both resurrect on return, the sent text back in the
+      // composer and the sent file staged again.
+      if (onScreen()) {
+        setText((current) => (current.trim() === typed ? "" : current));
+        setReply((current) => (current?.id === reply?.id ? null : current));
+      }
+      if ((draftsRef.current[sendGid] ?? "").trim() === typed) draftsRef.current[sendGid] = "";
       setAttachment((current) => (current?.id === attachment?.id ? null : current));
+      if (attachmentsRef.current[sendGid]?.id === attachment?.id) attachmentsRef.current[sendGid] = null;
     } catch (e) {
       if (!postLanded) {
         // The POST never landed, so no generation will start for this
@@ -1652,12 +1854,15 @@ export default function Home() {
         try { const parsed=JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending=Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
         pending.push({ owner_id:me?.id, created_at:Date.now(), gid, payload: { content, client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null, reply_to_id: reply?.id || null } });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
-        setText((current) => (current.trim() === typed ? "" : current));
-        setReply((current) => (current?.id === reply?.id ? null : current));
+        if (onScreen()) {
+          setText((current) => (current.trim() === typed ? "" : current));
+          setReply((current) => (current?.id === reply?.id ? null : current));
+        }
+        if ((draftsRef.current[sendGid] ?? "").trim() === typed) draftsRef.current[sendGid] = "";
         setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN);
       } else fail(e);
     } finally {
-      setBusy(false);
+      setBusyRooms((current) => ({ ...current, [sendGid]: false }));
     }
   }
   async function uploadAttachment(file: File, groupId: string = gid, setChip = true) {
@@ -1665,15 +1870,23 @@ export default function Home() {
     // 8): a queued take is uploaded from a background flush, possibly
     // after the user switched rooms, and must not touch the composer's
     // upload state. Interactive uploads keep the defaults.
-    if (setChip) setUploadingAttachment(true);
+    if (setChip) setUploadingRooms((rooms) => ({ ...rooms, [groupId]: (rooms[groupId] || 0) + 1 }));
     try {
       const form = new FormData();
       form.append("file", file);
       form.append("group_id", groupId);
       const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
       if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
-      const uploaded=await response.json(); if (setChip) setAttachment(uploaded); return uploaded;
-    } finally { if (setChip) setUploadingAttachment(false); }
+      const uploaded=await response.json();
+      if (setChip) {
+        // The user may have switched rooms while this uploaded: the
+        // chip belongs to the room it was staged for, so park it
+        // there instead of surfacing it in the room now on screen.
+        if (groupId === attachmentGidRef.current) setAttachment(uploaded);
+        else attachmentsRef.current[groupId] = uploaded;
+      }
+      return uploaded;
+    } finally { if (setChip) setUploadingRooms((rooms) => ({ ...rooms, [groupId]: Math.max(0, (rooms[groupId] || 1) - 1) })); }
   }
   async function loadAttachment(id: string) {
     const response = await fetch(`${API}/attachments/${id}`, { credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -1714,33 +1927,73 @@ export default function Home() {
   }
   async function requestSummary() {
     if (summaryLoading) return;
-    setSummaryLoading(true);
+    const requestGid = gid;
+    const gen = sessionGenRef.current;
+    setSummaryLoadingRooms((prev) => ({ ...prev, [requestGid]: true }));
     try {
-      const result = await call(`/groups/${gid}/summary`, token, { method: "POST" });
-      setSummary(result.summary);
-    } catch (e) { fail(e); } finally { setSummaryLoading(false); }
+      const result = await call(`/groups/${requestGid}/summary`, token, { method: "POST" });
+      if (gen !== sessionGenRef.current) return;
+      if (requestGid === summaryGidRef.current) setSummary(result.summary);
+      else summariesRef.current[requestGid] = { summary: result.summary, quietSummary: summariesRef.current[requestGid]?.quietSummary ?? "" };
+    } catch (e) { if (gen === sessionGenRef.current) fail(e); } finally { if (gen === sessionGenRef.current) setSummaryLoadingRooms((prev) => ({ ...prev, [requestGid]: false })); }
   }
   async function requestQuietSummary() {
     if (quietSummaryLoading) return;
-    setQuietSummaryLoading(true);
+    const requestGid = gid;
+    const gen = sessionGenRef.current;
+    setQuietSummaryLoadingRooms((prev) => ({ ...prev, [requestGid]: true }));
     try {
-      const result = await call(`/groups/${gid}/quiet-summary`, token, { method: "POST" });
-      setQuietSummary(result.summary);
-    } catch (e) { fail(e); } finally { setQuietSummaryLoading(false); }
+      const result = await call(`/groups/${requestGid}/quiet-summary`, token, { method: "POST" });
+      if (gen !== sessionGenRef.current) return;
+      if (requestGid === summaryGidRef.current) setQuietSummary(result.summary);
+      else summariesRef.current[requestGid] = { summary: summariesRef.current[requestGid]?.summary ?? "", quietSummary: result.summary };
+    } catch (e) { if (gen === sessionGenRef.current) fail(e); } finally { if (gen === sessionGenRef.current) setQuietSummaryLoadingRooms((prev) => ({ ...prev, [requestGid]: false })); }
   }
   async function requestDigest(period: "day" | "week" = "day") {
-    try { setDigest(await call(`/groups/${gid}/digest?period=${period}`, token)); } catch (e) { fail(e); }
+    // The digest card belongs to the room it was requested for,
+    // like the summary cards: install the result only if that
+    // room is still on screen, or Alpha's digest lands in Beta
+    // as Beta's own until the 2s poll refetch replaces it.
+    const requestGid = gid;
+    const gen = sessionGenRef.current;
+    try {
+      const result = await call(`/groups/${requestGid}/digest?period=${period}`, token);
+      if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) setDigest(result);
+    } catch (e) { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) fail(e); }
   }
-  async function sendVoice(file: File, transcript: string) {
+  // A voice take belongs to the room where recording started, like
+  // the draft and the staged attachment: the recorder state is
+  // Home-level, so stopping a take after a direct room switch
+  // (a notification jump) used to run sendVoice's side effects
+  // against the room on screen — the origin room's voice message
+  // flashed into that room's list until the next refresh, its
+  // staged attachment chip was cleared for good, and the voice
+  // file parked as the origin room's staged chip. Pin the room
+  // explicitly instead of relying on the onstop closure, and only
+  // append to the message list when that room is still on screen.
+  // The upload still stages its chip in the recording room (a
+  // failed POST leaves the take on the chip to retry, round 1068);
+  // a landed or queued take clears exactly that chip — on screen
+  // or parked — never whatever another room has staged.
+  async function sendVoice(file: File, transcript: string, groupId: string) {
     const content = transcript.trim() || "🎙️ Voice message";
     const clientRequestId = crypto.randomUUID();
     let attachmentId: string | null = null;
+    const clearStagedTake = () => {
+      if (!attachmentId) return;
+      if (attachmentGidRef.current === groupId) {
+        if (attachmentRef.current?.id === attachmentId) setAttachment(null);
+      } else if (attachmentsRef.current[groupId]?.id === attachmentId) {
+        attachmentsRef.current[groupId] = null;
+      }
+    };
     try {
-      const attachment = await uploadAttachment(file);
+      const attachment = await uploadAttachment(file, groupId);
       attachmentId = attachment.id;
-      const sent = await call(`/groups/${gid}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachment.id }) });
-      setMessages((old) => old.some((message) => message.id === sent.id) ? old : [...old, sent]);
-      setAttachment(null);
+      const sent = await call(`/groups/${groupId}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachment.id }) });
+      clearStagedTake();
+      if (refreshParams.current.gid === groupId)
+        setMessages((old) => old.some((message) => message.id === sent.id) ? old : [...old, sent]);
     } catch (e) {
       // Queue when the message never reached the server (browser offline,
       // or the request failed before any response), like text sends: the
@@ -1751,8 +2004,8 @@ export default function Home() {
       // HTTP error is different — the server answered, so re-sending
       // could duplicate.
       if (!navigator.onLine || e instanceof TypeError) {
-        const queued = await queueVoiceOffline(file, content, clientRequestId, attachmentId);
-        if (queued) { setAttachment(null); setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN); }
+        const queued = await queueVoiceOffline(file, content, clientRequestId, attachmentId, groupId);
+        if (queued) { clearStagedTake(); setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN); }
         else fail(e);
       } else fail(e);
     }
@@ -1762,7 +2015,7 @@ export default function Home() {
   // the take is too large to store (~5MB per origin) or storage is full,
   // so the caller surfaces the original error instead of pretending the
   // take was saved.
-  async function queueVoiceOffline(file: File, content: string, clientRequestId: string, attachmentId: string | null): Promise<boolean> {
+  async function queueVoiceOffline(file: File, content: string, clientRequestId: string, attachmentId: string | null, groupId: string): Promise<boolean> {
     try {
       let voice: Obj | null = null;
       if (!attachmentId) {
@@ -1772,7 +2025,7 @@ export default function Home() {
       }
       let pending: Obj[] = [];
       try { const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending = Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
-      pending.push({ owner_id: me?.id, created_at: Date.now(), gid, payload: { content, client_request_id: clientRequestId, attachment_id: attachmentId }, ...(voice ? { voice } : {}) });
+      pending.push({ owner_id: me?.id, created_at: Date.now(), gid: groupId, payload: { content, client_request_id: clientRequestId, attachment_id: attachmentId }, ...(voice ? { voice } : {}) });
       localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
       return true;
     } catch { return false; }
@@ -1781,12 +2034,13 @@ export default function Home() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setError(language === "zh" ? "此浏览器不支持录音。" : "This browser does not support recording.");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recordGid = gid;
       const media = new MediaRecorder(stream); voiceChunks.current=[]; recorder.current=media;
       const SpeechRecognition=(window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       let transcript="";
       if (SpeechRecognition) { const recognition=new SpeechRecognition(); recognition.continuous=true; recognition.interimResults=false; recognition.lang=language === "zh" ? "zh-CN" : "en-US"; recognition.onresult=(event:any) => { for (let i=event.resultIndex;i<event.results.length;i++) if (event.results[i].isFinal) transcript += `${event.results[i][0].transcript} `; }; recognition.start(); voiceRecognition.current={recognition,getTranscript:() => transcript}; }
       media.ondataavailable=(event) => { if (event.data.size) voiceChunks.current.push(event.data); };
-      media.onstop=() => { stream.getTracks().forEach((track) => track.stop()); const result=voiceRecognition.current; result?.recognition?.stop(); voiceRecognition.current=null; if (discardVoiceRef.current) { discardVoiceRef.current=false; return; } const file=new File([new Blob(voiceChunks.current,{type:media.mimeType || "audio/webm"})],`voice-${Date.now()}.webm`,{type:media.mimeType || "audio/webm"}); void sendVoice(file,result?.getTranscript?.() || ""); };
+      media.onstop=() => { stream.getTracks().forEach((track) => track.stop()); const result=voiceRecognition.current; result?.recognition?.stop(); voiceRecognition.current=null; if (discardVoiceRef.current) { discardVoiceRef.current=false; return; } const file=new File([new Blob(voiceChunks.current,{type:media.mimeType || "audio/webm"})],`voice-${Date.now()}.webm`,{type:media.mimeType || "audio/webm"}); void sendVoice(file,result?.getTranscript?.() || "",recordGid); };
       media.start(); setRecording(true);
     } catch (e) { fail(e); }
   }
@@ -1845,6 +2099,9 @@ export default function Home() {
   }
   function signOut() {
     signingOutRef.current = true;
+    sessionGenRef.current += 1;
+    setSummaryLoadingRooms({});
+    setQuietSummaryLoadingRooms({});
     setError("");
     void call("/auth/logout-all", "", { method: "POST" }).catch(() => {});
     if (me?.id) {
@@ -1858,6 +2115,36 @@ export default function Home() {
     setMe(null);
     setGroups([]);
     setGid("");
+    // Per-user transient state must not survive into the next
+    // account on a shared browser: the parked room drafts /
+    // staged attachments / summary cards are keyed by room id
+    // only, so without this the next account to open the same
+    // room finds the previous account's unsent draft (and its
+    // summary cards) waiting in its composer. The refs are
+    // emptied too so the gid effects park blanks, not the
+    // outgoing values, when gid clears above.
+    draftsRef.current = {};
+    attachmentsRef.current = {};
+    summariesRef.current = {};
+    textRef.current = "";
+    attachmentRef.current = null;
+    summaryRef.current = "";
+    quietSummaryRef.current = "";
+    setText("");
+    setAttachment(null);
+    setSummary("");
+    setQuietSummary("");
+    setSearch("");
+    setReply(null);
+    setEditing(null);
+    setNotifications({ items: [], unread_count: 0 });
+    setHighlights({ pinned: [], saved: [] });
+    setDigest(null);
+    setSuggestions([]);
+    setShowTray(false);
+    setTrayPinned(false);
+    setDirectTarget(null);
+    setCtx({ members: [], agents: [], memories: [], decisions: [], actions: [], polls: [] });
     autoSelectedRoom.current = false;
     suppressAutoSelectRef.current = false;
     roomPushedRef.current = false;
@@ -1878,7 +2165,7 @@ export default function Home() {
       // in US time zones was named with the next day's date.
       const now = new Date();
       const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      link.download = `commonroom-data-${localDate}.json`;
+      link.download = `hearthroom-data-${localDate}.json`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (e) { fail(e); }
@@ -1914,6 +2201,14 @@ export default function Home() {
   // Escape dismisses it (then Enter sends normally).
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
+  // Dismissal is per-composer-session, not global: Escape in one
+  // room must not suppress the dropdown for another room's parked
+  // "@…" draft after a switch (the draft restores without a
+  // keystroke, so onChange never clears the flag there).
+  useEffect(() => {
+    setMentionDismissed(false);
+    setMentionIndex(0);
+  }, [gid]);
   const mentionOpen = mention.length > 0 && !mentionDismissed;
   const mentionQuery = (text.match(/@([\w-]*)$/) || [])[1];
   function chooseMention(a: Obj) {
@@ -1963,6 +2258,7 @@ export default function Home() {
         content: agent?.provider === "ollama" ? "Running locally on CPU — this can take 20–60 seconds." : "Waiting for the provider…",
         startedAt,
         messageId: current[aid]?.messageId,
+        gid: current[aid]?.gid || gid,
       },
     }));
     try {
@@ -2004,7 +2300,7 @@ export default function Home() {
         // cancels the generation the moment the POST lands.
         const pending = pendingSendRef.current[aid];
         if (pending) stoppedWhileSendingRef.current[aid] = pending;
-        return call(`/groups/${gid}/generations/${aid}`, token, {
+        return call(`/groups/${r.gid || gid}/generations/${aid}`, token, {
           method: "DELETE",
         })
           .then(() =>
@@ -2165,7 +2461,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="room-primary-actions flex items-center gap-2">
-                <button type="button" onClick={() => setShowMobileSearch((v) => !v)} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}><Icon name="search" size={18} style={{ verticalAlign: "-3px" }} /></button>
+                <button type="button" onClick={() => { if (showMobileSearch) setSearch(""); setShowMobileSearch((v) => !v); }} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}><Icon name="search" size={18} style={{ verticalAlign: "-3px" }} /></button>
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -2296,10 +2592,10 @@ export default function Home() {
                   onOpenAttachment={loadAttachment}
                   onZoom={(url: string) => setLightbox({ src: url, mid: m.id })}
                   onBodyClick={search ? () => exitSearchAndJump(m.id) : undefined}
-                  onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
-                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); }}
-                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }); }}
-                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token); alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
+                  onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }).catch(fail); if (result) setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
+                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }).catch(fail); if (result) { setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); } }}
+                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(fail); }}
+                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token).catch(fail); if (history) alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
                   // Translate needs a non-mock helper; without one the menu
                   // item could never work (it always failed with an error
@@ -2308,22 +2604,23 @@ export default function Home() {
                   onTranslate={translateMessage}
                   onTranslateError={fail}
                   onReact={async (emoji: string) => {
-                    const result = await call(`/groups/${gid}/messages/${m.id}/reactions`, token, { method: "POST", body: JSON.stringify({ emoji }) });
-                    setMessages((old) => old.map((item) => item.id === m.id ? { ...item, reactions: result.reactions } : item));
+                    const result = await call(`/groups/${gid}/messages/${m.id}/reactions`, token, { method: "POST", body: JSON.stringify({ emoji }) }).catch(fail);
+                    if (result) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, reactions: result.reactions } : item));
                   }}
                   onRemember={async () => {
-                    await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) });
+                    const result = await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) }).catch(fail);
+                    return !!result;
                   }}
-                  onFeedback={async (rating: number) => { await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }); setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
+                  onFeedback={async (rating: number) => { const result = await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }).catch(fail); if (result) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
                   onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); const url = `${window.location.origin}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
                 />
                 {Object.entries(runs)
-                  .filter(([, r]) => r.messageId === m.id)
+                  .filter(([, r]) => r.messageId === m.id && r.gid === gid)
                   .map(([aid, r]) => renderRunCard(aid, r))}
                 </Fragment>
               ))}
               {Object.entries(runs)
-                .filter(([, r]) => !r.messageId)
+                .filter(([, r]) => !r.messageId && r.gid === gid)
                 .map(([aid, r]) => renderRunCard(aid, r))}
               {!stuck && (
                 <div className="sticky bottom-4 z-10 flex justify-center">
@@ -2432,6 +2729,10 @@ export default function Home() {
                     }
                     if (e.key === "Escape") {
                       e.preventDefault();
+                      // Dismiss only the dropdown: don't let the
+                      // keydown bubble to the window tray handler
+                      // and close the pinned tray under it.
+                      e.stopPropagation();
                       setMentionDismissed(true);
                       return;
                     }
@@ -2446,6 +2747,10 @@ export default function Home() {
                   // for sending. isComposing / keyCode 229 cover that.
                   if (e.key === "Escape" && (reply || editing)) {
                     e.preventDefault();
+                    // Cancel only reply/edit mode: don't let the
+                    // keydown bubble to the window tray handler
+                    // and close the pinned tray under it.
+                    e.stopPropagation();
                     setReply(null);
                     setEditing(null);
                     return;
@@ -2509,6 +2814,7 @@ export default function Home() {
       </section>
       {showContext && gid && (
         <ContextPanel
+          key={gid}
           active={panel}
           setActive={setPanel}
           ctx={ctx}
@@ -2559,7 +2865,7 @@ export default function Home() {
           this with the fresh member; fall back to the snapshot if the
           member has left the room. */}
       {directTarget && (
-        <DirectDialog token={token} me={me} target={(ctx.members || []).find((m: Obj) => m.id === directTarget.id) ?? directTarget} close={() => setDirectTarget(null)} fail={fail} onZoom={(url: string) => setLightbox({ src: url, mid: null })} />
+        <DirectDialog token={token} me={me} target={(ctx.members || []).find((m: Obj) => m.id === directTarget.id) ?? directTarget} close={() => setDirectTarget(null)} fail={fail} lightboxOpen={!!lightbox} onZoom={(url: string) => setLightbox({ src: url, mid: null })} />
       )}
       {createRoomOpen && (
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
@@ -2615,7 +2921,7 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
         onSubmit={onSubmit}
         className="auth-card w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
       >
-        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b> C </b> CommonRoom</div>
+        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b> C </b> Hearthroom</div>
         <p className="text-[#8d99ad]">{t("app.tagline")}</p>
         {registering && (
           <input
@@ -2814,7 +3120,7 @@ function localizeRunError(err: string, language: string): string {
     "Invalid Gemini model": "Gemini 模型无效",
     "No messages to respond to": "没有可回复的消息",
     "Connect ChatGPT before using this Agent": "请先连接 ChatGPT 再使用该助手",
-    "OPENAI_COMPATIBLE_BASE_URL is not configured on the CommonRoom server": "服务器未配置 OPENAI_COMPATIBLE_BASE_URL",
+    "OPENAI_COMPATIBLE_BASE_URL is not configured on the Hearthroom server": "服务器未配置 OPENAI_COMPATIBLE_BASE_URL",
     "This ChatGPT account is not eligible for subscription model access.": "该 ChatGPT 账号不符合订阅模型访问条件。",
     "Your ChatGPT plan usage limit has been reached. Check ChatGPT Settings → Usage.": "已达到 ChatGPT 套餐用量上限，请查看 ChatGPT 设置 → 用量。",
     "ChatGPT plan usage is temporarily unavailable.": "ChatGPT 套餐用量暂时不可用。",
@@ -2874,9 +3180,13 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(null);
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The message menu sits above floating panels (tray): one
+    // Escape dismisses only the menu, mirroring the Back handler —
+    // capture + stopPropagation keeps the keypress from also
+    // reaching the panel underneath (round 1118).
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setMenuOpen(false); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [menuOpen]);
   // Quick reactions (round 1054, UX batch item 4): the per-message
   // header row (Reply + 5 emoji buttons) is gone; only the ⋯ toggle
@@ -2921,7 +3231,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   </div>
                   <button onClick={() => { setMenuOpen(false); onReply(); }} className="msg-menu-item"><Icon name="reply" size={16} /> {t("message.reply")}</button>
                   <button
-                    onClick={async () => { setMenuOpen(false); await onRemember(); setRemembered(true); }}
+                    onClick={async () => { setMenuOpen(false); if (await onRemember()) setRemembered(true); }}
                     className="msg-menu-item"
                   >
                     {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
@@ -3432,10 +3742,12 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               onClick={async () => {
                 if (confirmRemoveAgentId !== a.id) { setConfirmRemoveAgentId(a.id); return; }
                 setConfirmRemoveAgentId(null);
-                await call(`/groups/${gid}/agents/${a.id}`, token, {
-                  method: "DELETE",
-                });
-                refresh();
+                try {
+                  await call(`/groups/${gid}/agents/${a.id}`, token, {
+                    method: "DELETE",
+                  });
+                  refresh();
+                } catch (err) { fail(err); }
               }}
               className="text-xs text-red-300"
             >
@@ -3447,10 +3759,12 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               onClick={async () => {
                 if (confirmDeleteAgentId !== a.id) { setConfirmDeleteAgentId(a.id); return; }
                 setConfirmDeleteAgentId(null);
-                await call(`/agents/${a.id}`, token, {
-                  method: "DELETE",
-                });
-                refresh();
+                try {
+                  await call(`/agents/${a.id}`, token, {
+                    method: "DELETE",
+                  });
+                  refresh();
+                } catch (err) { fail(err); }
               }}
               className="text-xs text-red-300"
             >
@@ -3907,7 +4221,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 await call(`/decisions/${d.id}/approve`, token, {
                   method: "POST",
                   body: JSON.stringify({ approved: true }),
-                });
+                }).catch(fail);
                 refresh();
               }}
               className="ml-2 text-xs text-emerald-300"
@@ -3921,7 +4235,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 await call(`/decisions/${d.id}/approve`, token, {
                   method: "POST",
                   body: JSON.stringify({ approved: false }),
-                });
+                }).catch(fail);
                 refresh();
               }}
               className="ml-2 text-xs text-red-300"
@@ -3942,7 +4256,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 await call(`/groups/${gid}/actions`, token, {
                   method: "POST",
                   body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
-                });
+                }).catch(fail);
                 refresh();
               }}
               className="ml-2 text-xs text-cyan-300"
@@ -3962,7 +4276,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                       replacement_title: t,
                       replacement_description: x,
                     }),
-                  });
+                  }).catch(fail);
                   refresh();
                 }
               }}
@@ -4123,9 +4437,9 @@ function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
   const [now, setNow] = useState(0);
   useEffect(() => { setNow(Date.now()); }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); close(); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [close]);
   const load = () => call(`/groups/${gid}/share-links`, token).then((rows: Obj[]) => { setLinks(rows); setLoaded(true); }).catch(fail);
   // Load once on open: `load` is re-created each render, so listing it
@@ -4272,10 +4586,21 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
     </Modal>
   );
 }
-function DirectDialog({ token, me, target, close, fail, onZoom }: any) {
+// DM drafts park per (me, target) outside the dialog component:
+// closing the dialog unmounts it, and the typed text / staged
+// attachment used to be silently lost (the room composer already
+// parks its draft per room). Keyed by me.id too so a draft never
+// surfaces for a different account signing in on this browser.
+const dmDrafts = new Map<string, { text: string; attachment: Obj | null }>();
+function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: any) {
   const { language } = useI18n();
-  const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
-  const [attachment, setAttachment] = useState<Obj | null>(null);
+  const draftKey = `${me?.id ?? ""}:${target.id}`;
+  const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(() => dmDrafts.get(draftKey)?.text ?? ""), [busy, setBusy] = useState(false);
+  const [attachment, setAttachment] = useState<Obj | null>(() => dmDrafts.get(draftKey)?.attachment ?? null);
+  useEffect(() => {
+    if (text || attachment) dmDrafts.set(draftKey, { text, attachment });
+    else dmDrafts.delete(draftKey);
+  }, [draftKey, text, attachment]);
   // Same upload-in-flight guard as the room composer: sending before the
   // upload lands would silently drop the attachment.
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
@@ -4292,11 +4617,16 @@ function DirectDialog({ token, me, target, close, fail, onZoom }: any) {
   const discardVoiceRef = useRef(false);
   const roleLabel = !target.role ? "" : target.role === "owner" ? (language === "zh" ? "房主" : "Owner") : target.role === "member" ? (language === "zh" ? "成员" : "Member") : target.role;
   // Escape closes the dialog, like the invite / add-helper modals.
+  // While the lightbox sits above this dialog it owns Escape
+  // (round 1116): capture listeners on window fire in registration
+  // order, so this handler must stand down explicitly instead of
+  // relying on the lightbox's stopPropagation (round 1117).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    if (lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); close(); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [lightboxOpen]);
   const load = async (id: string) => setMessages(await call(`/direct-threads/${id}/messages`, token));
   useEffect(() => {
     let active = true;
@@ -4593,7 +4923,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           {provider === "ollama"
             ? (language === "zh" ? "本地模型会把房间内容保留在这台服务器上。" : "The local model keeps room context on this server.")
             : provider === "chatgpt_subscription"
-              ? (language === "zh" ? "使用你自己的 ChatGPT 订阅额度，不需要 API 密钥，也绝不会自动改用付费 API。" : "Uses your own ChatGPT plan allowance. No API key is needed, and CommonRoom never falls back to paid API billing.")
+              ? (language === "zh" ? "使用你自己的 ChatGPT 订阅额度，不需要 API 密钥，也绝不会自动改用付费 API。" : "Uses your own ChatGPT plan allowance. No API key is needed, and Hearthroom never falls back to paid API billing.")
             : (language === "zh" ? "被邀请时，近期房间内容和授权记忆可能会发送给所选服务商。" : "When invited, recent room context and authorized memory may be sent to the selected provider.")}
         </p>
         {provider === "chatgpt_subscription" && <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3 text-sm">
@@ -4607,7 +4937,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
           {chatgpt?.connected && <div className="mt-2 flex items-center justify-between gap-2"><span>{chatgpt.scope_authorized ? "✓" : "!"} {chatgpt.scope_authorized ? (language === "zh" ? "已连接" : "Connected") : (language === "zh" ? "已登录，但未授权订阅额度" : "Signed in, but plan usage is not authorized")}{chatgpt.account ? ` · ${chatgpt.account}` : ""}</span><span className="flex gap-3"><button type="button" className="text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "刷新" : "Refresh"}</button><button type="button" className="text-red-500" onClick={() => void disconnectChatGPT()}>{language === "zh" ? "断开" : "Disconnect"}</button></span></div>}
           {connectionNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-[var(--accent-strong)]">✓ {connectionNotice}</p>}
           {connectInfo && <div className="mt-3" aria-live="polite">
-            <p className="font-medium">{language === "zh" ? "在 CommonRoom 仓库目录运行：" : "Run this from the CommonRoom repository:"}</p>
+            <p className="font-medium">{language === "zh" ? "在 Hearthroom 仓库目录运行：" : "Run this from the Hearthroom repository:"}</p>
             <code className="mt-2 block overflow-x-auto rounded-lg bg-black/10 p-2 text-xs">{`uv run python scripts/connect-chatgpt.py --server "${API}" --code "${connectInfo.import_code}"`}</code>
             <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "代码 10 分钟后失效且只能使用一次。此页面会自动检测授权结果，请保持打开。" : "The code expires in 10 minutes and works once. Keep this page open; connection status updates automatically."}</p>
             <span className="mt-2 inline-flex items-center gap-2 text-xs text-[var(--muted)]"><span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />{language === "zh" ? "正在等待 ChatGPT 授权…" : "Waiting for ChatGPT authorization…"}</span>
@@ -4643,7 +4973,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         </label>
         <p className="text-xs text-amber-300">
           {provider === "ollama"
-            ? (language === "zh" ? "不会把房间内容发送给付费云服务。使用 Ollama 时，需要它运行在 CommonRoom 所在的服务器上。" : "This option does not send room data to a paid cloud provider. Ollama must be running on the CommonRoom host.")
+            ? (language === "zh" ? "不会把房间内容发送给付费云服务。使用 Ollama 时，需要它运行在 Hearthroom 所在的服务器上。" : "This option does not send room data to a paid cloud provider. Ollama must be running on the Hearthroom host.")
             : provider === "chatgpt_subscription"
               ? (language === "zh" ? "近期房间内容和授权记忆会发送给 OpenAI。订阅额度限制由 ChatGPT 决定。" : "Recent room context and authorized memories are sent to OpenAI. ChatGPT controls plan usage limits.")
             : (language === "zh" ? "使用时，近期房间消息和授权记忆可能会发送给外部服务商，并产生服务商费用。" : "When invoked, recent room messages and authorized memory may be sent to the selected external provider and billed by that provider.")}

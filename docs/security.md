@@ -70,7 +70,7 @@ restore drill pass on the current release. The execution checklist lives in
 
 ## Provider data handling
 
-The default production Ollama model runs on the CommonRoom VPS and does not send
+The default production Ollama model runs on the Hearthroom VPS and does not send
 prompts to a third-party model provider. A cloud provider is contacted only when
 someone explicitly invokes or selects an Agent using that provider (including
 one-message translation). The request may include the recent room transcript and
@@ -88,7 +88,7 @@ credential stops future calls; it does not delete provider-side history.
 The optional `chatgpt_subscription` adapter has a separate credential table and
 never reads an Agent API-key field. Access, refresh, ID, identity-subject, and
 account-label values are encrypted with the deployment credential key and bound
-to one CommonRoom user. Agent execution resolves only the connection owned by
+to one Hearthroom user. Agent execution resolves only the connection owned by
 that Agent's `owner_id`; a room member who mentions the Agent cannot substitute
 their own or another user's token. OAuth import uses a random, hashed,
 single-use, ten-minute capability over HTTPS, and both the local helper and API

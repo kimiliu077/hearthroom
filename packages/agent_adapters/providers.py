@@ -3,7 +3,7 @@ import logging
 import re
 import time
 import httpx
-gen_log = logging.getLogger("commonroom.generation")
+gen_log = logging.getLogger("hearthroom.generation")
 if not gen_log.handlers:
     _h = logging.StreamHandler()
     _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
@@ -272,7 +272,7 @@ class CompatibleAdapter:
     def __init__(self,base_url=""): self.base_url=base_url
     async def generate(self,*,agent,messages,memories,api_key=None,max_output_tokens=None):
         base=self.base_url.rstrip("/")
-        if not base: raise ProviderError("OPENAI_COMPATIBLE_BASE_URL is not configured on the CommonRoom server")
+        if not base: raise ProviderError("OPENAI_COMPATIBLE_BASE_URL is not configured on the Hearthroom server")
         context="\n".join(f"- {m.content}" for m in memories)
         headers={"Authorization":f"Bearer {api_key}"} if api_key else {}
         payload={"model":agent.model,"messages":[{"role":"system","content":agent.system_instructions+"\nAuthorized group memory:\n"+context}]+messages,"max_tokens":max_output_tokens or agent.max_output_tokens,"temperature":agent.temperature}

@@ -10,14 +10,8 @@ retention_days="${BACKUP_RETENTION_DAYS:-14}"
 [[ -f "$key_file" && ! -L "$key_file" ]] || { echo "Missing regular backup key file: $key_file" >&2; exit 1; }
 [[ -f "$signing_key" && ! -L "$signing_key" ]] || { echo "Missing regular backup signing key: $signing_key" >&2; exit 1; }
 [[ -f "$signing_public_key" && ! -L "$signing_public_key" ]] || { echo "Missing backup signing public key: $signing_public_key" >&2; exit 1; }
-# stat differs between GNU (Linux, -c) and BSD (macOS, -f); both print octal perms like 600
-if [[ "$(uname)" == "Darwin" ]]; then
-  stat_perm() { stat -f '%Lp' "$1"; }
-  else
-    stat_perm() { stat -c '%a' "$1"; }
-    fi
-    [[ "$(stat_perm "$key_file")" =~ ^(400|600)$ ]] || { echo "Backup key permissions must be 400 or 600" >&2; exit 1; }
-[[ "$(stat_perm "$signing_key")" =~ ^(400|600)$ ]] || { echo "Backup signing key permissions must be 400 or 600" >&2; exit 1; }
+[[ "$(stat -c '%a' "$key_file")" =~ ^(400|600)$ ]] || { echo "Backup key permissions must be 400 or 600" >&2; exit 1; }
+[[ "$(stat -c '%a' "$signing_key")" =~ ^(400|600)$ ]] || { echo "Backup signing key permissions must be 400 or 600" >&2; exit 1; }
 [[ "$retention_days" =~ ^[0-9]+$ ]] || { echo "BACKUP_RETENTION_DAYS must be a non-negative integer" >&2; exit 2; }
 [[ -d "$backup_dir" && ! -L "$backup_dir" ]] || { echo "BACKUP_DIR must be a regular directory" >&2; exit 2; }
 

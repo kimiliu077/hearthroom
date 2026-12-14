@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-import commonroom.main as main_module
+import hearthroom.main as main_module
 from .conftest import reg, auth
 from .test_api import setup_group
 

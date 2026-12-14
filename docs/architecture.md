@@ -1,6 +1,6 @@
 # Architecture
 
-CommonRoom is a modular monolith. The browser calls a FastAPI REST API for durable commands/queries and an authenticated WebSocket for room events. SQLAlchemy maps the domain to PostgreSQL (SQLite is supported for development/tests). Provider calls execute behind adapters; only `GroupState.visible_to_agent` may assemble memory context.
+Hearthroom is a modular monolith. The browser calls a FastAPI REST API for durable commands/queries and an authenticated WebSocket for room events. SQLAlchemy maps the domain to PostgreSQL (SQLite is supported for development/tests). Provider calls execute behind adapters; only `GroupState.visible_to_agent` may assemble memory context.
 
 ## Domain and data flow
 

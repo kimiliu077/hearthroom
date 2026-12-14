@@ -94,7 +94,7 @@ test("empty rooms handle whitespace, editing, deleting, replies, search, and ref
 test("memory, decisions, actions, and context visibility persist", async ({ page }) => {
   await register(page);
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
 
   await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
   await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("Revoke me later");

@@ -125,7 +125,7 @@ test("stopping a run while its message is still sending cancels the reply", asyn
   test.setTimeout(180_000);
   await register(page, "Stop While Sending Tester");
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
   await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
   // Hold the message POST so the Thinking card stays up long enough to
   // Stop it; only POSTs are held, the 2s poll GETs pass through.
@@ -221,7 +221,7 @@ test("Escape closes the add-helper dialog at 390px", async ({ page }) => {
   test.setTimeout(180_000);
   await register(page, "Escape Tester");
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Add helper" }).click();
   const dialog = page.locator(".fixed.inset-0.z-50");
@@ -430,7 +430,7 @@ test("the share link dialog states the 72 hour expiry", async ({ page }) => {
   test.setTimeout(180_000);
   await register(page, "Share Tester");
   await page.getByRole("button", { name: "Try a shared plan" }).click();
-  await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+  await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
   const article = page.locator("article[data-message-id]").first();
   await expect(article).toBeVisible();
   await article.hover();
@@ -3109,7 +3109,7 @@ test("stopping a run while its message is still sending cancels the reply on iPh
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -3163,7 +3163,7 @@ test("stopping a run while its message is still sending cancels the reply on Gal
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -3217,7 +3217,7 @@ test("stopping a run while its message is still sending cancels the reply on iPh
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -3271,7 +3271,7 @@ test("stopping a run while its message is still sending cancels the reply on Pix
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -3325,7 +3325,7 @@ test("stopping a run while its message is still sending cancels the reply on iPh
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -3379,7 +3379,7 @@ test("stopping a run while its message is still sending cancels the reply on Pix
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Try a shared plan" }).click();
-    await expect(page.locator("header").getByText("CommonRoom Demo")).toBeVisible();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
     await expect(page.locator(".agent-strip").getByRole("button", { name: "Planner" })).toBeVisible();
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();

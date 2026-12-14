@@ -1,5 +1,5 @@
 [project]
-name = "commonroom"
+name = "hearthroom"
 version = "0.1.0"
 description = "Permission-aware multi-human, multi-agent collaboration"
 license = "Apache-2.0"

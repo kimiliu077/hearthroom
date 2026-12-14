@@ -1,9 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import pytest
-import commonroom.main as main_module
-from commonroom.db import SessionLocal
-from commonroom.models import Message, Decision, Approval, User, Membership, GroupAgent, Agent, Memory, Group
+import hearthroom.main as main_module
+from hearthroom.db import SessionLocal
+from hearthroom.models import Message, Decision, Approval, User, Membership, GroupAgent, Agent, Memory, Group
 from .conftest import reg,auth
 
 def setup_group(c):
@@ -26,8 +26,8 @@ def test_registration_requires_explicit_terms_acceptance(client):
     assert response.status_code==422
 
 def test_email_verification_uses_single_use_hashed_token(client,monkeypatch):
-    from commonroom.config import settings
-    from commonroom.models import AccountToken
+    from hearthroom.config import settings
+    from hearthroom.models import AccountToken
     captured={}
     monkeypatch.setattr(settings,"email_verification_required",True)
     monkeypatch.setattr(main_module,"send_account_email",lambda email,purpose,token: captured.update(email=email,purpose=purpose,token=token))
@@ -57,7 +57,7 @@ def test_password_reset_is_generic_single_use_and_revokes_sessions(client,monkey
     assert client.post("/auth/login",json={"email":"reset@example.com","password":"new-safe-password-456"}).status_code==200
 
 def test_admin_console_is_allowlisted_and_redacts_security_identifiers(client,monkeypatch):
-    from commonroom.config import settings
+    from hearthroom.config import settings
     admin=reg(client,"admin@example.com","Admin"); member=reg(client,"member@example.com","Member")
     monkeypatch.setattr(settings,"admin_emails","admin@example.com")
     client.post("/auth/login",json={"email":"member@example.com","password":"wrong-password"})
@@ -114,7 +114,7 @@ def test_concurrent_first_mark_read_does_not_500(client):
     # failed 3/3 on /read and 2/3 on /messages/read).
     import threading
     from fastapi.testclient import TestClient
-    from commonroom.main import app
+    from hearthroom.main import app
     for i in range(3):
         # Fresh users per repetition: setup_group reuses fixed emails.
         a=reg(client,f"r57-a-{i}@example.com","Alice"); b=reg(client,f"r57-b-{i}@example.com","Bob")
@@ -216,7 +216,7 @@ def test_concurrent_direct_thread_creates_collapse_to_one_thread(client):
     # threads — the pair would split the conversation in two and each
     # side would see only its own thread.
     from threading import Barrier
-    from commonroom.models import DirectThread
+    from hearthroom.models import DirectThread
     a,b,g=setup_group(client)
     start=Barrier(10)
     def create(_):
@@ -277,8 +277,8 @@ def test_memory_replay_after_revoke_creates_fresh_memory(client):
     # did not clear it): replaying that key must still create fresh, not
     # return the dead row. Simulate one by revoking directly in the DB.
     legacy=client.post("/memories",headers=auth(a),json={"content":"legacy allergy","visibility":"group","group_id":g["id"],"client_request_id":"r9-replay-legacy"}).json()
-    from commonroom.db import SessionLocal
-    from commonroom.models import Memory
+    from hearthroom.db import SessionLocal
+    from hearthroom.models import Memory
     with SessionLocal() as db:
         row=db.query(Memory).filter_by(id=legacy["id"]).one()
         row.revoked=True
@@ -750,7 +750,7 @@ def test_free_and_cloud_provider_options(client,monkeypatch):
         assert response.status_code==201 and response.json()["provider"]==provider
     retired=client.post("/agents",headers=auth(a),json={"name":"Hosted","provider":"commonroom_hosted","model":"default"})
     assert retired.status_code==422
-    monkeypatch.setattr("commonroom.main.settings.environment","production")
+    monkeypatch.setattr("hearthroom.main.settings.environment","production")
     internal=client.post("/agents",headers=auth(a),json={"name":"Internal","provider":"mock","model":"deterministic"})
     assert internal.status_code==422
 
@@ -858,8 +858,8 @@ def test_proactive_noop_is_visible_to_realtime_clients(client,monkeypatch):
     async def capture_event(group_id,event):
         if group_id==g["id"]: events.append(event)
 
-    monkeypatch.setattr("commonroom.main.get_adapter",lambda *args,**kwargs:QuietAdapter())
-    monkeypatch.setattr("commonroom.main.hub.emit",capture_event)
+    monkeypatch.setattr("hearthroom.main.get_adapter",lambda *args,**kwargs:QuietAdapter())
+    monkeypatch.setattr("hearthroom.main.hub.emit",capture_event)
     assert client.post(f"/groups/{g['id']}/messages",headers=auth(b),json={"content":"Just sharing a small update"}).status_code==201
     import time; time.sleep(.1)
     event_types=[event["type"] for event in events]
@@ -1135,7 +1135,7 @@ def test_cookie_mutations_require_trusted_origin(client):
     assert client.post("/groups",headers={"Origin":"http://testserver"},json={"name":"allowed"}).status_code==201
 
 def test_invite_only_registration_binds_email_and_group(client,monkeypatch):
-    from commonroom.config import settings
+    from hearthroom.config import settings
     owner=reg(client,"owner-invite@example.com","Owner")
     room=client.post("/groups",headers=auth(owner),json={"name":"Private"}).json()
     monkeypatch.setattr(settings,"registration_mode","invite_only")
@@ -1202,7 +1202,7 @@ def test_invite_left_member_can_be_reinvited(client):
     assert again.json()["pending"] is True
 
 def test_production_bootstrap_owner_is_email_bound(client,monkeypatch):
-    from commonroom.config import settings
+    from hearthroom.config import settings
     monkeypatch.setattr(settings,"environment","production")
     monkeypatch.setattr(settings,"bootstrap_admin_email","owner@example.com")
     monkeypatch.setattr(settings,"bootstrap_admin_token","b"*64)
@@ -1211,8 +1211,8 @@ def test_production_bootstrap_owner_is_email_bound(client,monkeypatch):
     assert client.post("/auth/register",json={"email":"owner@example.com","display_name":"Owner","password":"safe-password-123","invite_token":"b"*64,"accept_terms":True}).status_code==200
 
 def test_deleting_room_removes_pending_invites(client):
-    from commonroom.db import SessionLocal
-    from commonroom.models import RegistrationInvite
+    from hearthroom.db import SessionLocal
+    from hearthroom.models import RegistrationInvite
     owner=reg(client,"delete-room-owner@example.com","Owner")
     room=client.post("/groups",headers=auth(owner),json={"name":"Temporary"}).json()
     client.post(f"/groups/{room['id']}/members",headers=auth(owner),json={"email":"pending-delete@example.com"})
@@ -1224,8 +1224,8 @@ def test_retention_job_removes_old_messages(client):
     import runpy
     from datetime import datetime, timezone, timedelta
     from pathlib import Path
-    from commonroom.db import SessionLocal
-    from commonroom.models import Group, Message
+    from hearthroom.db import SessionLocal
+    from hearthroom.models import Group, Message
     owner=reg(client,"retention@example.com","Owner")
     room=client.post("/groups",headers=auth(owner),json={"name":"Ephemeral"}).json()
     sent=client.post(f"/groups/{room['id']}/messages",headers=auth(owner),json={"content":"old"}).json()
@@ -1283,8 +1283,8 @@ def test_update_display_name(client):
     assert client.get("/auth/me",headers=auth(a)).json()["display_name"]=="New Name"
 
 def test_persistent_rate_limit_survives_process_limiter_reset(client):
-    from commonroom.db import SessionLocal
-    from commonroom.limits import require_limit, limiter
+    from hearthroom.db import SessionLocal
+    from hearthroom.limits import require_limit, limiter
     with SessionLocal() as db:
         require_limit(db,"durable:test",1,60); db.commit()
     limiter.reset()
@@ -1302,8 +1302,8 @@ def test_registration_burst_allowed_in_test_environment(client):
         reg(client, f"burst-{i}@example.com", f"Burst {i}")
 
 def test_room_ai_budget_is_durable_and_token_bounded(client):
-    from commonroom.db import SessionLocal
-    from commonroom.limits import consume_ai_budget
+    from hearthroom.db import SessionLocal
+    from hearthroom.limits import consume_ai_budget
     with SessionLocal() as db:
         consume_ai_budget(db,"u","g",1,80,user_request_limit=10,room_request_limit=10,room_token_limit=100); db.commit()
     with SessionLocal() as db:
@@ -1311,8 +1311,8 @@ def test_room_ai_budget_is_durable_and_token_bounded(client):
         assert getattr(exc.value,"status_code",None)==429
 
 def test_attachment_scanner_accepts_clean_and_rejects_infected(tmp_path,monkeypatch):
-    from commonroom.config import settings
-    from commonroom.main import scan_attachment
+    from hearthroom.config import settings
+    from hearthroom.main import scan_attachment
     sample=tmp_path/"sample.txt"; sample.write_text("safe fixture")
 
     class Scanner:
@@ -1325,12 +1325,12 @@ def test_attachment_scanner_accepts_clean_and_rejects_infected(tmp_path,monkeypa
     monkeypatch.setattr(settings,"require_attachment_scan",True)
     monkeypatch.setattr(settings,"attachment_scanner_address","scanner.test:3310")
     clean=Scanner(b"stream: OK\0")
-    monkeypatch.setattr("commonroom.main.socket.create_connection",lambda *_args,**_kwargs: clean)
+    monkeypatch.setattr("hearthroom.main.socket.create_connection",lambda *_args,**_kwargs: clean)
     scan_attachment(sample)
     assert clean.sent.startswith(b"zINSTREAM\0") and clean.sent.endswith(b"\0\0\0\0")
 
     infected=Scanner(b"stream: Eicar-Signature FOUND\0")
-    monkeypatch.setattr("commonroom.main.socket.create_connection",lambda *_args,**_kwargs: infected)
+    monkeypatch.setattr("hearthroom.main.socket.create_connection",lambda *_args,**_kwargs: infected)
     with pytest.raises(Exception) as exc:
         scan_attachment(sample)
     assert getattr(exc.value,"status_code",None)==422
@@ -1338,8 +1338,8 @@ def test_attachment_scanner_accepts_clean_and_rejects_infected(tmp_path,monkeypa
 def test_concurrent_room_ai_budget_allows_only_one_request(client):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
-    from commonroom.db import SessionLocal
-    from commonroom.limits import consume_ai_budget
+    from hearthroom.db import SessionLocal
+    from hearthroom.limits import consume_ai_budget
 
     start=Barrier(2)
     def consume(user_id):
@@ -1508,7 +1508,7 @@ def test_message_list_boundary_501_keeps_the_newest(client):
 
 def test_direct_message_list_returns_newest_500(client):
     from datetime import datetime, timedelta, timezone
-    from commonroom.models import DirectMessage
+    from hearthroom.models import DirectMessage
     a = reg(client, "dm-a@example.com", "DM A")
     b = reg(client, "dm-b@example.com", "DM B")
     thread = client.post("/direct-threads", headers=auth(a), json={"user_id": b["user"]["id"]}).json()

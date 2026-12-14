@@ -23,7 +23,7 @@ from packages.groupstate import GroupState
 from packages.agent_adapters import get_adapter, ProviderError
 
 app=FastAPI(
-    title="CommonRoom API",
+    title="Hearthroom API",
     version="0.1.0",
     docs_url=None if settings.environment.lower()=="production" else "/docs",
     redoc_url=None if settings.environment.lower()=="production" else "/redoc",
@@ -111,7 +111,7 @@ class Hub:
 # only ids, provider/model, stage, elapsed time, chunk counts, text
 # lengths, and error types/statuses, so a stuck run can be located to
 # one stage (never spawned / provider never returned / reply not saved).
-gen_log = logging.getLogger("commonroom.generation")
+gen_log = logging.getLogger("hearthroom.generation")
 if not gen_log.handlers:
     _h = logging.StreamHandler()
     _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
@@ -559,7 +559,7 @@ def export_account(u:User=Depends(current_user),db:Session=Depends(get_db)):
                     yield json.dumps(jsonable_encoder(serializer(row)),ensure_ascii=False,separators=(",",":"))
                 yield "]"
             yield "}"
-    return StreamingResponse(stream_export(),media_type="application/json",headers={"Content-Disposition":"attachment; filename=commonroom-export.json","Cache-Control":"no-store"})
+    return StreamingResponse(stream_export(),media_type="application/json",headers={"Content-Disposition":"attachment; filename=hearthroom-export.json","Cache-Control":"no-store"})
 @app.post("/auth/logout-all")
 async def logout_all(response:Response,u:User=Depends(current_user),db:Session=Depends(get_db)):
     u.token_version+=1; audit(db,u.id,"sessions.revoked",u); db.commit(); cancel_generations_for_user(u.id); await hub.disconnect_user_everywhere(u.id); response.delete_cookie("cr_session"); return {"ok":True}
@@ -1739,9 +1739,9 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
     enforce_user_rate_limit(db,u.id,"demo-bootstrap",5,"Too many demo requests; try again later")
     if db.query(Agent).filter_by(owner_id=u.id).count()>=50: raise HTTPException(422,"Agent limit reached")
     if db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Membership.active==True).count()>=50: raise HTTPException(422,"Room limit reached")
-    existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="CommonRoom Demo").first()
+    existing=db.query(Group).join(Membership,Membership.group_id==Group.id).filter(Membership.user_id==u.id,Group.name=="Hearthroom Demo").first()
     if existing:return out(existing)
-    g=Group(name="CommonRoom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))
+    g=Group(name="Hearthroom Demo",created_by=u.id); db.add(g); db.flush(); db.add(Membership(group_id=g.id,user_id=u.id,role="owner"))
     for name,role in (("Planner","Turns ideas into a simple plan"),("Critic","Checks the plan for missed details and different preferences")):
         provider,model=("mock","deterministic") if settings.environment.lower()=="test" else ("ollama","qwen3:1.7b")
         a=Agent(owner_id=u.id,name=name,provider=provider,model=model,role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))

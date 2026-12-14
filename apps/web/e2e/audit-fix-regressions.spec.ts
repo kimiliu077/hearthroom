@@ -118,7 +118,7 @@ test("F-19: production rejects the example bootstrap placeholder, accepts real v
   const script = [
     "import sys",
     "try:",
-    "    import commonroom.config",
+    "    import hearthroom.config",
     "    print('OK')",
     "except ValueError as e:",
     "    print('REJECTED ' + ' | '.join(str(e).splitlines())[:400])",
@@ -583,7 +583,7 @@ test("F-25: delete-and-re-bootstrap mints exactly two agents per bootstrap", asy
     expect(fresh.length).toBe(2);
     const groups = await api(page, "GET", "/groups");
     expect(
-      (groups.json as any[]).some((g) => g.name === "CommonRoom Demo"),
+      (groups.json as any[]).some((g) => g.name === "Hearthroom Demo"),
     ).toBe(true);
   } finally {
     await ctx.close();

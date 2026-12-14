@@ -4,7 +4,7 @@ from pydantic import model_validator
 class Settings(BaseSettings):
     environment: str = "development"
     postgres_password: str | None = None
-    database_url: str = "sqlite:///./commonroom.db"
+    database_url: str = "sqlite:///./hearthroom.db"
     jwt_secret: str = "dev-only-change-me"
     credential_key: str | None = None
     demo_mode: bool = True

@@ -20,14 +20,14 @@ import asyncio
 
 import pytest
 
-from commonroom import main as main_module
-from commonroom.chatgpt_subscription import (
+from hearthroom import main as main_module
+from hearthroom.chatgpt_subscription import (
     REQUIRED_SCOPE,
     ChatGPTOAuthError,
     access_token_for,
 )
-from commonroom.db import SessionLocal
-from commonroom.models import ChatGPTConnection
+from hearthroom.db import SessionLocal
+from hearthroom.models import ChatGPTConnection
 
 from .conftest import auth, reg
 

@@ -38,7 +38,7 @@ test("exporting account data downloads a JSON dump of my data (round 10 round 30
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
   await page.locator("aside").getByRole("button", { name: "Export data" }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
   const path = `/tmp/r30-export-${Date.now()}.json`;
   await download.saveAs(path);
   const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -86,7 +86,7 @@ test("exporting account data downloads a JSON dump of my data at 320px (round 12
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r120-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -133,7 +133,7 @@ test("exporting account data downloads a JSON dump of my data at 390px (round 12
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r127-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -183,7 +183,7 @@ test("exporting account data downloads a JSON dump of my data on Galaxy S24 (rou
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r435-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -233,7 +233,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone SE (roun
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r436-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -284,7 +284,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6a (round
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r437-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -335,7 +335,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone 14 (roun
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r438-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
@@ -387,7 +387,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6 (round 
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByRole("button", { name: "Export data" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^commonroom-data-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r439-export-${Date.now()}.json`;
     await download.saveAs(path);
     const data = JSON.parse(fs.readFileSync(path, "utf-8"));
