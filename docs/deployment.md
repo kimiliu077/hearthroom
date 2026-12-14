@@ -4,9 +4,9 @@ This guide deploys the first public Alpha on one Ubuntu VPS using Docker Compose
 
 Reference production deployment (verified 2026-10-26):
 
-- App: `https://commonroomai.duckdns.org`
-- API health through the same-origin proxy: `https://commonroomai.duckdns.org/api/health`
-- Direct API health: `https://commonroomai-api.duckdns.org/health`
+- App: `https://your-domain.example`
+- API health through the same-origin proxy: `https://your-domain.example/api/health`
+- Direct API health: `https://api.your-domain.example/health`
 
 GitHub Actions automatically deploys `main` only after CI succeeds. Its SSH key is deployment-specific and its VPS host keys are pinned in the protected `production` environment.
 

@@ -7,7 +7,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backend:
-    runs-on: [self-hosted, Linux, X64, instabox]
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -77,7 +77,7 @@ jobs:
         run: docker rm -f ci-postgres
   frontend:
     name: frontend (checks)
-    runs-on: [self-hosted, Linux, X64, instabox]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults: {run: {working-directory: apps/web}}
     steps:
@@ -122,7 +122,7 @@ jobs:
   # the last shard taking everything the first two greps miss.
   frontend-e2e:
     name: frontend-e2e (${{ matrix.shard }})
-    runs-on: [self-hosted, Linux, X64, instabox]
+    runs-on: ubuntu-latest
     timeout-minutes: 75
     defaults: {run: {working-directory: apps/web}}
     strategy:
@@ -156,7 +156,7 @@ jobs:
       - run: npx playwright install chromium
       - run: npx playwright test ${{ matrix.args }}
   security:
-    runs-on: [self-hosted, Linux, X64, instabox]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read

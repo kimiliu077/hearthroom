@@ -7,7 +7,6 @@
 Hearthroom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
 
 <p align="center">
-  <a href="https://commonroomai.duckdns.org"><strong>Open the live app</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
@@ -63,7 +62,7 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 
 ## Try the demo
 
-The public alpha is available at **[commonroomai.duckdns.org](https://commonroomai.duckdns.org)**. Production registration is invitation-only, so join with an invite there; to try it without an invite, run it locally (see Quick start) and register freely.
+To try it, run it locally (see Quick start) and register freely. A self-hosted production deployment (for example at `https://your-domain.example`) can be set to invitation-only registration.
 
 The fastest path is deliberately no-cost:
 
@@ -123,7 +122,7 @@ Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypte
 
 The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
 
-The reference deployment runs at [commonroomai.duckdns.org](https://commonroomai.duckdns.org). Every push to `main` must pass the backend, frontend, and security checks (including migration, container, and browser E2E steps) before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
+A reference deployment runs at `https://your-domain.example`. Every push to `main` must pass the backend, frontend, and security checks (including migration, container, and browser E2E steps) before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
 
 ## Architecture
 
