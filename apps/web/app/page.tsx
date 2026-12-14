@@ -2329,14 +2329,14 @@ export default function Home() {
           </div>
         )}
         {showSidebar && (<>
-        <div className="brand mb-5 flex items-center gap-3 px-2 text-lg font-bold">
-          <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-3" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
+        <div className="brand mb-5 flex items-center gap-2 px-2 text-lg font-bold">
+          <button type="button" onClick={() => goBackToRooms()} className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={language === "zh" ? "返回首页" : "Back to home"} title={language === "zh" ? "返回首页" : "Back to home"}>
             <b className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#8b7cf6]">
               C
             </b>
             <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
-          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /></button>
+          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 rounded-lg bg-[#191f2c] px-1.5 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /></button>
         </div>
         {/* List-view error banner. It used to live in the Welcome card,
             but that card sits inside the <section>, which is
