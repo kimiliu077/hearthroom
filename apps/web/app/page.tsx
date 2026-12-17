@@ -894,10 +894,15 @@ export default function Home() {
   const setLanguage = (next: Language) => { setLanguageState(next); localStorage.setItem("cr_language", next); };
   const t = (key: string) => copy[`${key}.${language}`] || copy[key] || key;
   const i18n = { language, setLanguage, t };
-  const loadGroups = () =>
-    token &&
-    call("/groups", token)
+  const loadGroups = () => {
+    if (!token) return;
+    // A poll still in flight at sign-out lands in whoever signed
+    // in next on the shared browser: drop it when the session
+    // generation moved on (round 1128, same guard as summary).
+    const gen = sessionGenRef.current;
+    return call("/groups", token)
       .then((x) => {
+        if (gen !== sessionGenRef.current) return;
         setGroups(x);
         // Auto-select the first room on first load only. This must read
         // the CURRENT room through the functional updater, not the `gid`
@@ -916,31 +921,54 @@ export default function Home() {
           setGid((cur: string) => cur || x[0].id);
         }
       })
-      .catch((e) => { if (navigator.onLine) failUnlessPriority(e); });
+      .catch((e) => { if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e); });
+  };
   useEffect(() => {
     if (!token || !me?.id || !inviteToken) return;
+    // Session-generation guard as in loadGroups: an accept
+    // still in flight at sign-out must not drag whoever
+    // signed in next into the invited room (round 1131).
+    const gen = sessionGenRef.current;
     void call("/groups/invites/accept",token,{method:"POST",body:JSON.stringify({invite_token:inviteToken})})
-      .then((result) => { setInviteToken(""); void loadGroups(); if (result.group_id) setGid(result.group_id); })
-      .catch(fail);
+      .then((result) => { if (gen !== sessionGenRef.current) return; setInviteToken(""); void loadGroups(); if (result.group_id) setGid(result.group_id); })
+      .catch((e) => { if (gen === sessionGenRef.current) fail(e); });
   }, [token,me?.id,inviteToken]);
   const loadNotifications = async () => {
     if (!token) return;
     // While offline the poll would fail and clobber a more specific
     // banner (e.g. the WS-interrupted banner) with a generic
     // "Failed to fetch" — same guard as refresh() (round 9 round 4).
-    try { setNotifications(await call("/notifications", token)); } catch (e) { if (navigator.onLine) failUnlessPriority(e); }
+    // Session-generation guard as in loadGroups: a poll in flight
+    // at sign-out must not install the previous account's
+    // notification previews into the next account (round 1128).
+    const gen = sessionGenRef.current;
+    try {
+      const result = await call("/notifications", token);
+      if (gen === sessionGenRef.current) setNotifications(result);
+    } catch (e) { if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e); }
   };
   const loadHighlights = async () => {
     if (!gid || !token) return;
     const requestGid = gid;
-    const [pinned, saved] = await Promise.all([
-      call(`/groups/${requestGid}/pinned`, token),
-      call(`/groups/${requestGid}/saved`, token),
-    ]);
+    const gen = sessionGenRef.current;
+    let pinned, saved;
+    try {
+      [pinned, saved] = await Promise.all([
+        call(`/groups/${requestGid}/pinned`, token),
+        call(`/groups/${requestGid}/saved`, token),
+      ]);
+    } catch (e) {
+      // A load that fails after sign-out must not banner the
+      // next account (round 1135).
+      if (gen !== sessionGenRef.current) return;
+      throw e;
+    }
     // A load that lands after a room switch belongs to the old
     // room; installing it would show that room's pinned/saved
-    // lists as the new room's own.
-    if (requestGid === summaryGidRef.current) setHighlights({ pinned, saved });
+    // lists as the new room's own. Same after sign-out into
+    // the same room: "Saved by me" is the previous account's
+    // personal list (round 1135).
+    if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) setHighlights({ pinned, saved });
   };
   const markMessageVisible = (message: Obj) => {
     if (!gid || !token || !me || message.sender_id === me.id || document.visibilityState !== "visible") return;
@@ -992,13 +1020,17 @@ export default function Home() {
   useEffect(() => {
     if (!gid || !token) return;
     const requestGid = gid;
+    const gen = sessionGenRef.current;
     entryReadAtRef.current = undefined;
     // A fetch that lands after a room switch belongs to the old
     // room; installing its boundary would eat the new room's
-    // unread divider (or invent one) and mark it read.
+    // unread divider (or invent one) and mark it read. The room
+    // guard alone cannot tell accounts apart: a fetch in flight
+    // at sign-out lands in the next account opening the same
+    // room, so the session generation must match too.
     void call(`/groups/${requestGid}/read-state`, token).then(
-      (d) => { if (requestGid === summaryGidRef.current) entryReadAtRef.current = d.last_read_at ?? null; },
-    ).catch(() => { if (requestGid === summaryGidRef.current) entryReadAtRef.current = null; });
+      (d) => { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) entryReadAtRef.current = d.last_read_at ?? null; },
+    ).catch(() => { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) entryReadAtRef.current = null; });
   }, [gid, token]);
   useEffect(() => {
     pendingReads.current.clear();
@@ -1098,6 +1130,11 @@ export default function Home() {
     refreshInFlight.current = true;
     const request = refreshParams.current;
     const requestContextVersion = contextVersion.current;
+    // The token guard below cannot tell accounts apart (it is
+    // the literal "cookie" for all of them), so a refresh in
+    // flight at sign-out needs the session generation too
+    // (round 1136).
+    const gen = sessionGenRef.current;
     try {
       const [m, c, s, receipts] = await Promise.all([
         call(
@@ -1110,6 +1147,7 @@ export default function Home() {
       ]);
       const latest = refreshParams.current;
       if (
+        gen !== sessionGenRef.current ||
         request.gid !== latest.gid ||
         request.token !== latest.token ||
         request.search !== latest.search ||
@@ -1177,7 +1215,7 @@ export default function Home() {
       try { const p = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); queuedOffline = Array.isArray(p) && p.length > 0; } catch { queuedOffline = false; }
       setError((cur) => (cur === "Failed to fetch" || cur === WS_INTERRUPTED_EN || cur === WS_INTERRUPTED_ZH || ((cur === OFFLINE_SAVED_EN || cur === OFFLINE_SAVED_ZH) && !queuedOffline) ? "" : cur));
     } catch (e) {
-      if (navigator.onLine) failUnlessPriority(e);
+      if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e);
     } finally {
       refreshInFlight.current = false;
       if (refreshQueued.current) {
@@ -1193,10 +1231,12 @@ export default function Home() {
   const loadSuggestions = () => {
     if (!gid || !token) return;
     const forGid = gid;
+    const gen = sessionGenRef.current;
     void call(`/groups/${forGid}/suggestions`, token).then((s) => {
       // A fetch that lands after a room switch must not install
-      // the previous room's chips in the new room.
-      if (refreshParams.current.gid === forGid) setSuggestions(s);
+      // the previous room's chips in the new room, nor the
+      // previous account's chips after sign-out (round 1136).
+      if (gen === sessionGenRef.current && refreshParams.current.gid === forGid) setSuggestions(s);
     }).catch(() => {});
   };
   useEffect(() => {
@@ -1651,6 +1691,12 @@ export default function Home() {
     // parked draft, the busy flag) belongs to this room, not to
     // whichever room is on screen when the POST lands.
     const sendGid = gid;
+    // Session generation at send time: a POST still in flight
+    // at sign-out must not retry, queue, banner, or clear the
+    // composer under whoever signs in next on this browser —
+    // the cookie token would auth the retry as them (round
+    // 1134, the DM send's round 1133 guard).
+    const gen = sessionGenRef.current;
     const onScreen = () => refreshParams.current.gid === sendGid;
     setBusyRooms((current) => ({ ...current, [sendGid]: true }));
     // Agents @-mentioned by this send, and its client_request_id: the
@@ -1666,6 +1712,7 @@ export default function Home() {
           method: "PATCH",
           body: JSON.stringify({ content }),
         });
+        if (gen !== sessionGenRef.current) return;
         if (onScreen()) setEditing(null);
       } else {
         invoked = (ctx.agents || []).filter((agent: Obj) =>
@@ -1718,10 +1765,26 @@ export default function Home() {
           // client_request_id is safe: the server dedupes on
           // (group, sender, client_request_id), so a first attempt that
           // did land returns the same message instead of duplicating it.
-          if ((e as any)?.status >= 500) sent = await call(`/groups/${gid}/messages`, token, postBody);
+          if ((e as any)?.status >= 500 && gen === sessionGenRef.current) sent = await call(`/groups/${gid}/messages`, token, postBody);
           else throw e;
         }
         postLanded = true;
+        if (gen !== sessionGenRef.current) {
+          // Landed after sign-out: drop this send's run cards
+          // and flags, but touch nothing of the next account's
+          // view (no append, no composer clear, no generation
+          // cancel authed as them).
+          invoked.forEach((agent: Obj) => {
+            delete pendingSendRef.current[agent.id];
+            if (stoppedWhileSendingRef.current[agent.id] === requestId) delete stoppedWhileSendingRef.current[agent.id];
+          });
+          setRuns((current) => {
+            const next = { ...current };
+            invoked.forEach((agent: Obj) => { if (next[agent.id]?.startedAt === startedAt) delete next[agent.id]; });
+            return next;
+          });
+          return;
+        }
         // Append only if the sending room is still on screen: after
         // a mid-flight switch the list on screen is another room's,
         // and the sent message flashed into it until the next
@@ -1843,6 +1906,9 @@ export default function Home() {
           return next;
         });
       }
+      // Failed after sign-out: no offline queue entry and no
+      // banner under the next account (round 1134).
+      if (gen !== sessionGenRef.current) return;
       // Queue when the message never reached the server: the browser is
       // offline, or the request failed before any response (server down,
       // connection refused — fetch rejects with a TypeError). An HTTP
@@ -1871,6 +1937,7 @@ export default function Home() {
     // after the user switched rooms, and must not touch the composer's
     // upload state. Interactive uploads keep the defaults.
     if (setChip) setUploadingRooms((rooms) => ({ ...rooms, [groupId]: (rooms[groupId] || 0) + 1 }));
+    const gen = sessionGenRef.current;
     try {
       const form = new FormData();
       form.append("file", file);
@@ -1878,7 +1945,10 @@ export default function Home() {
       const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
       if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
       const uploaded=await response.json();
-      if (setChip) {
+      // An upload still in flight at sign-out must not stage its
+      // chip into the next account on the shared browser, even
+      // in the same room (round 1129, same guard as the polls).
+      if (setChip && gen === sessionGenRef.current) {
         // The user may have switched rooms while this uploaded: the
         // chip belongs to the room it was staged for, so park it
         // there instead of surfacing it in the room now on screen.
@@ -1976,6 +2046,10 @@ export default function Home() {
   // a landed or queued take clears exactly that chip — on screen
   // or parked — never whatever another room has staged.
   async function sendVoice(file: File, transcript: string, groupId: string) {
+    // Session-generation guard as in uploadAttachment: a take
+    // still uploading at sign-out must not post afterwards
+    // authed as whoever signed in next (round 1132).
+    const gen = sessionGenRef.current;
     const content = transcript.trim() || "🎙️ Voice message";
     const clientRequestId = crypto.randomUUID();
     let attachmentId: string | null = null;
@@ -1989,6 +2063,7 @@ export default function Home() {
     };
     try {
       const attachment = await uploadAttachment(file, groupId);
+      if (gen !== sessionGenRef.current) return;
       attachmentId = attachment.id;
       const sent = await call(`/groups/${groupId}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachment.id }) });
       clearStagedTake();
@@ -2003,6 +2078,7 @@ export default function Home() {
       // payload reuses its attachment id instead of re-uploading. An
       // HTTP error is different — the server answered, so re-sending
       // could duplicate.
+      if (gen !== sessionGenRef.current) return;
       if (!navigator.onLine || e instanceof TypeError) {
         const queued = await queueVoiceOffline(file, content, clientRequestId, attachmentId, groupId);
         if (queued) { clearStagedTake(); setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN); }
@@ -2055,46 +2131,61 @@ export default function Home() {
     if (name === undefined) { setCreateRoomName(""); setCreateRoomError(""); setCreateRoomOpen(true); return false; }
     const value = name.trim();
     if (!value) return false;
+    const gen = sessionGenRef.current;
     try {
       const g = await call("/groups", token, {
         method: "POST",
         body: JSON.stringify({ name: value }),
       });
+      // A creation still in flight at sign-out must not drag
+      // the next account on the shared browser into the room
+      // (round 1130, same guard as the polls).
+      if (gen !== sessionGenRef.current) return false;
       await loadGroups();
+      if (gen !== sessionGenRef.current) return false;
       setGid(g.id);
       return true;
     } catch (e) {
-      fail(e);
+      if (gen === sessionGenRef.current) fail(e);
       return false;
     }
   }
   async function deleteRoom() {
     // Owner-only: the backend cascade-deletes messages, memories, polls,
     // decisions and attachments, and closes every room socket with 1008.
+    const gen = sessionGenRef.current;
     try {
       await call(`/groups/${gid}`, token, { method: "DELETE" });
+      // Landing after sign-out must not kick the next account
+      // out of the room it just opened (round 1137).
+      if (gen !== sessionGenRef.current) return;
       setGid("");
       await loadGroups();
     } catch (e) {
-      fail(e);
+      if (gen === sessionGenRef.current) fail(e);
     }
   }
   async function leaveRoom() {
+    const gen = sessionGenRef.current;
     try {
       await call(`/groups/${gid}/members/${me?.id}`, token, { method: "DELETE" });
+      if (gen !== sessionGenRef.current) return;
       setGid("");
       await loadGroups();
     } catch (e) {
-      fail(e);
+      if (gen === sessionGenRef.current) fail(e);
     }
   }
   async function bootstrap() {
+    const gen = sessionGenRef.current;
     try {
       const g = await call("/demo/bootstrap", token, { method: "POST" });
+      if (gen !== sessionGenRef.current) return;
       await loadGroups();
+      if (gen !== sessionGenRef.current) return;
       setGid(g.id);
     } catch (e) {
-      fail(e);
+      if (gen === sessionGenRef.current) fail(e);
     }
   }
   function signOut() {
@@ -2115,6 +2206,12 @@ export default function Home() {
     setMe(null);
     setGroups([]);
     setGid("");
+    // A pending invite belongs to the outgoing account: left
+    // set, the next sign-in would await (and consume) an
+    // accept for whoever signs in next (round 1131).
+    setInviteToken("");
+    setInviteEmail("");
+    setInviteInvalid(false);
     // Per-user transient state must not survive into the next
     // account on a shared browser: the parked room drafts /
     // staged attachments / summary cards are keyed by room id
@@ -2150,10 +2247,22 @@ export default function Home() {
     roomPushedRef.current = false;
     overlayPushedRef.current = false;
     setMessages([]);
+    // Run cards belong to the outgoing account too: left set, a
+    // Generating/Failed card (e.g. a retry's optimistic card)
+    // renders in the next account opening the same room
+    // (round 1139).
+    setRuns({});
     // The auth screen defaults to sign-in; without this a user who
     // registered (registering=true) signs out back into the register
     // form and must switch to sign-in by hand.
     setRegistering(false);
+    // A recording still running at sign-out belongs to the
+    // outgoing account: discard it instead of letting its
+    // onstop send under the next account (round 1132).
+    discardVoiceRef.current = true;
+    recorder.current?.stop();
+    recorder.current = null;
+    setRecording(false);
   }
   async function exportAccount() {
     try {
@@ -2246,6 +2355,10 @@ export default function Home() {
   // room's latest human message; the prompt is the last 20 messages
   // either way.
   async function retryGeneration(aid: string) {
+    // A retry still in flight at sign-out must not land in the
+    // next account: its failure banner (and 180s fallback card)
+    // would install there (round 1139).
+    const gen = sessionGenRef.current;
     const agent = (ctx.agents || []).find((a: Obj) => a.id === aid);
     const startedAt = Date.now();
     // Show the new run immediately: the WS agent.started event
@@ -2264,6 +2377,7 @@ export default function Home() {
     try {
       await call(`/groups/${gid}/generations/${aid}/retry`, token, { method: "POST" });
     } catch (e) {
+      if (gen !== sessionGenRef.current) return;
       // No generation started: drop the optimistic card and say so.
       setRuns((current) => {
         const n = { ...current };
@@ -2274,6 +2388,7 @@ export default function Home() {
       return;
     }
     window.setTimeout(() => {
+      if (gen !== sessionGenRef.current) return;
       setRuns((current) => {
         const r = current[aid];
         if (!r || r.status !== "Generating" || r.startedAt !== startedAt) return current;
@@ -2336,7 +2451,7 @@ export default function Home() {
             </b>
             <span className="min-w-0 truncate">{t("app.name")}</span>
           </button>
-          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 rounded-lg bg-[#191f2c] px-1.5 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /></button>
+          <button onClick={() => setShowSidebar(false)} className="brand-collapse ml-auto shrink-0 rounded-lg bg-[#191f2c] px-2 py-1 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse sidebar"} title={language === "zh" ? "收起侧边栏" : "Collapse sidebar"}><Icon name="chevron-left" size={16} style={{ verticalAlign: "-2px" }} /></button>
         </div>
         {/* List-view error banner. It used to live in the Welcome card,
             but that card sits inside the <section>, which is
@@ -2828,6 +2943,7 @@ export default function Home() {
             setCtx(updater);
           }}
           fail={fail}
+          sessionGenRef={sessionGenRef}
           onMessage={setDirectTarget}
           onCollapse={() => setShowContext(false)}
         />
@@ -2866,7 +2982,7 @@ export default function Home() {
           this with the fresh member; fall back to the snapshot if the
           member has left the room. */}
       {directTarget && (
-        <DirectDialog token={token} me={me} target={(ctx.members || []).find((m: Obj) => m.id === directTarget.id) ?? directTarget} close={() => setDirectTarget(null)} fail={fail} lightboxOpen={!!lightbox} onZoom={(url: string) => setLightbox({ src: url, mid: null })} />
+        <DirectDialog token={token} me={me} sessionGenRef={sessionGenRef} target={(ctx.members || []).find((m: Obj) => m.id === directTarget.id) ?? directTarget} close={() => setDirectTarget(null)} fail={fail} lightboxOpen={!!lightbox} onZoom={(url: string) => setLightbox({ src: url, mid: null })} />
       )}
       {createRoomOpen && (
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
@@ -3392,6 +3508,7 @@ function ContextPanel({
   refresh,
   updateCtx,
   fail,
+  sessionGenRef,
   onMessage,
   onCollapse,
 }: any) {
@@ -3454,6 +3571,7 @@ function ContextPanel({
             me={me}
             refresh={refresh}
             fail={fail}
+            sessionGenRef={sessionGenRef}
           />
         )}{" "}
         {active === "polls" && (
@@ -3463,6 +3581,7 @@ function ContextPanel({
             gid={gid}
             refresh={refresh}
             fail={fail}
+            sessionGenRef={sessionGenRef}
           />
         )}{" "}
         {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} />}{" "}
@@ -3474,6 +3593,7 @@ function ContextPanel({
             me={me}
             refresh={refresh}
             fail={fail}
+            sessionGenRef={sessionGenRef}
           />
         )}
       </div>
@@ -4028,11 +4148,13 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
                     )}
                     <button
                       onClick={async () => {
-                        await call(`/memories/${m.id}`, token, { method: "DELETE" });
-                        updateCtx((current: Obj) => ({
-                          ...current,
-                          memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
-                        }));
+                        try {
+                          await call(`/memories/${m.id}`, token, { method: "DELETE" });
+                          updateCtx((current: Obj) => ({
+                            ...current,
+                            memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
+                          }));
+                        } catch (err) { fail(err); }
                       }}
                       className="text-red-300"
                     >
@@ -4047,7 +4169,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
     </>
   );
 }
-function PollPanel({ ctx, token, gid, refresh, fail }: any) {
+function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [question, setQuestion] = useState(""),
     [options, setOptions] = useState(""),
@@ -4062,16 +4184,21 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
         onSubmit={async (e) => {
           e.preventDefault();
           const values = options.split("\n").map((x) => x.trim()).filter(Boolean);
+          // A create still in flight at sign-out must not land its
+          // form clear / refresh / error banner in the next account
+          // on this page (round 1140).
+          const gen = sessionGenRef?.current;
           try {
             await call("/groups/" + gid + "/polls", token, {
               method: "POST",
               body: JSON.stringify({ question, options: values }),
             });
+            if (sessionGenRef && gen !== sessionGenRef.current) return;
             setQuestion("");
             setOptions("");
             refresh();
           } catch (e) {
-            fail(e);
+            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
           }
         }}
         className="mb-4"
@@ -4118,14 +4245,16 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
             <button
               onClick={async () => {
                 if (!selected.length) return;
+                const gen = sessionGenRef?.current;
                 try {
                   await call("/polls/" + poll.id + "/vote", token, {
                     method: "POST",
                     body: JSON.stringify({ option_ids: selected }),
                   });
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   refresh();
                 } catch (e) {
-                  fail(e);
+                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
                 }
               }}
               className="small-primary"
@@ -4139,7 +4268,7 @@ function PollPanel({ ctx, token, gid, refresh, fail }: any) {
   );
 }
 
-function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
+function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState(""),
@@ -4155,6 +4284,10 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          // A create still in flight at sign-out must not land its
+          // form clear / refresh / error banner in the next account
+          // on this page (round 1141).
+          const gen = sessionGenRef?.current;
           try {
             await call(`/groups/${gid}/decisions`, token, {
               method: "POST",
@@ -4164,12 +4297,13 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 approval_policy: policy,
               }),
             });
+            if (sessionGenRef && gen !== sessionGenRef.current) return;
             setTitle("");
             setDescription("");
             setPolicy("all_humans");
             refresh();
           } catch (e) {
-            fail(e);
+            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
           }
         }}
         className="mb-4"
@@ -4219,10 +4353,17 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
               onClick={async () => {
-                await call(`/decisions/${d.id}/approve`, token, {
-                  method: "POST",
-                  body: JSON.stringify({ approved: true }),
-                }).catch(fail);
+                const gen = sessionGenRef?.current;
+                try {
+                  await call(`/decisions/${d.id}/approve`, token, {
+                    method: "POST",
+                    body: JSON.stringify({ approved: true }),
+                  });
+                } catch (e) {
+                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                  return;
+                }
+                if (sessionGenRef && gen !== sessionGenRef.current) return;
                 refresh();
               }}
               className="ml-2 text-xs text-emerald-300"
@@ -4233,10 +4374,17 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
               onClick={async () => {
-                await call(`/decisions/${d.id}/approve`, token, {
-                  method: "POST",
-                  body: JSON.stringify({ approved: false }),
-                }).catch(fail);
+                const gen = sessionGenRef?.current;
+                try {
+                  await call(`/decisions/${d.id}/approve`, token, {
+                    method: "POST",
+                    body: JSON.stringify({ approved: false }),
+                  });
+                } catch (e) {
+                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                  return;
+                }
+                if (sessionGenRef && gen !== sessionGenRef.current) return;
                 refresh();
               }}
               className="ml-2 text-xs text-red-300"
@@ -4291,7 +4439,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail }: any) {
     </>
   );
 }
-function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
+function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [v, setV] = useState(""), [dueAt, setDueAt] = useState(""), [ownerId, setOwnerId] = useState(me.id);
   // "now" lives in state, refreshed by an effect + a 60s timer: calling
@@ -4309,6 +4457,10 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          // A create still in flight at sign-out must not land its
+          // form clear / refresh / error banner in the next account
+          // on this page (round 1142).
+          const gen = sessionGenRef?.current;
           try {
             await call(`/groups/${gid}/actions`, token, {
               method: "POST",
@@ -4318,12 +4470,13 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
                 due_at: dueAt ? new Date(dueAt).toISOString() : null,
               }),
             });
+            if (sessionGenRef && gen !== sessionGenRef.current) return;
             setV("");
             setDueAt("");
             setOwnerId(me.id);
             refresh();
           } catch (e) {
-            fail(e);
+            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
           }
         }}
         className="mb-4"
@@ -4373,13 +4526,16 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
             <select
               value={a.status}
               onChange={async (e) => {
+                const gen = sessionGenRef?.current;
                 try {
                   await call(`/actions/${a.id}`, token, {
                     method: "PATCH",
                     body: JSON.stringify({ status: e.target.value }),
                   });
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   refresh();
                 } catch (err) {
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   // The select is controlled by server state, but without
                   // a re-render the browser keeps the user's pick: on a
                   // failed PATCH the card and the dropdown would disagree.
@@ -4400,13 +4556,16 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail }: any) {
               value={a.owner_id || ""}
               aria-label={language === "zh" ? "负责人" : "Owner"}
               onChange={async (e) => {
+                const gen = sessionGenRef?.current;
                 try {
                   await call(`/actions/${a.id}`, token, {
                     method: "PATCH",
                     body: JSON.stringify({ owner_id: e.target.value || null }),
                   });
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   refresh();
                 } catch (err) {
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   fail(err);
                   refresh();
                 }
@@ -4593,7 +4752,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
 // parks its draft per room). Keyed by me.id too so a draft never
 // surfaces for a different account signing in on this browser.
 const dmDrafts = new Map<string, { text: string; attachment: Obj | null }>();
-function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: any) {
+function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, sessionGenRef }: any) {
   const { language } = useI18n();
   const draftKey = `${me?.id ?? ""}:${target.id}`;
   const [thread, setThread] = useState<Obj | null>(null), [messages, setMessages] = useState<Obj[]>([]), [text, setText] = useState(() => dmDrafts.get(draftKey)?.text ?? ""), [busy, setBusy] = useState(false);
@@ -4643,8 +4802,25 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: 
     const interval = window.setInterval(() => void load(thread.id).catch(fail), 2500);
     return () => window.clearInterval(interval);
   }, [thread?.id]);
+  // Async completions must settle the parked draft themselves:
+  // if the dialog closed while a send/upload was in flight, the
+  // setState calls land on the unmounted dialog and the sync
+  // effect never runs — a sent draft would resurrect on reopen
+  // (round 1127). The match guards keep a newer draft typed
+  // after reopening from being wiped by the older completion.
+  function clearParkedAttachment(attachmentId: string | null) {
+    const parked = dmDrafts.get(draftKey);
+    if (!parked || (parked.attachment?.id ?? null) !== attachmentId) return;
+    if (parked.text) dmDrafts.set(draftKey, { text: parked.text, attachment: null });
+    else dmDrafts.delete(draftKey);
+  }
+  function clearParkedDraft(content: string, attachmentId: string | null) {
+    const parked = dmDrafts.get(draftKey);
+    if (parked && parked.text.trim() === content && (parked.attachment?.id ?? null) === attachmentId) dmDrafts.delete(draftKey);
+  }
   async function uploadAttachment(file: File) {
     if (!thread) return;
+    const genAtUpload = sessionGenRef?.current;
     setUploadingAttachment(true);
     try {
       const form = new FormData();
@@ -4652,28 +4828,47 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: 
       form.append("thread_id", thread.id);
       const response = await fetch(`${API}/attachments`, { method: "POST", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
       if (!response.ok) throw new Error((await response.json()).detail || "Upload failed");
-      const uploaded = await response.json(); setAttachment(uploaded); return uploaded;
+      const uploaded = await response.json();
+      // Session-generation guard as in the room upload: a
+      // file landing after sign-out must not park its chip
+      // (round 1133).
+      if (sessionGenRef && genAtUpload !== sessionGenRef.current) return uploaded;
+      // Park the chip directly, not only via setAttachment: if
+      // the dialog closed while the upload was in flight, this
+      // component is unmounted and the sync effect never runs,
+      // so the landed file would silently vanish instead of
+      // waiting in the parked draft (round 1127). The parked
+      // text is the latest the effect synced, open or closed.
+      dmDrafts.set(draftKey, { text: dmDrafts.get(draftKey)?.text ?? "", attachment: uploaded });
+      setAttachment(uploaded); return uploaded;
     } finally { setUploadingAttachment(false); }
   }
   async function sendVoiceDM(file: File) {
     if (!thread) return;
+    // Session-generation guard as in the room voice path: a
+    // take still uploading at sign-out must not post
+    // afterwards authed as the next account (round 1133).
+    const gen = sessionGenRef?.current;
     const content = "🎙️ Voice message";
     const clientRequestId = crypto.randomUUID();
     const tid = thread.id;
     let attachmentId: string | null = null;
     try {
       const attachment = await uploadAttachment(file);
+      if (sessionGenRef && gen !== sessionGenRef.current) return;
       attachmentId = attachment?.id || null;
       const message = await call(`/direct-threads/${tid}/messages`, token, { method: "POST", body: JSON.stringify({ content, client_request_id: clientRequestId, attachment_id: attachmentId }) });
       setMessages((old) => [...old, message]);
+      clearParkedAttachment(attachmentId);
       setAttachment(null);
     } catch (e) {
+      if (sessionGenRef && gen !== sessionGenRef.current) return;
       // Queue when the message never reached the server, like the room
       // voice path (round 9 round 8): the take rides as a base64 data
       // URL and flushOffline re-uploads it into the thread.
       if (!navigator.onLine || e instanceof TypeError) {
         const queued = await queueVoiceOfflineDM(file, content, clientRequestId, attachmentId, tid);
-        if (queued) { setAttachment(null); fail(new Error(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN)); }
+        if (queued) { clearParkedAttachment(attachmentId); setAttachment(null); fail(new Error(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN)); }
         else fail(e);
       } else fail(e);
     }
@@ -4736,6 +4931,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: 
     if (uploadingAttachment) return;
     if (!thread || !text.trim()) return;
     setBusy(true);
+    const gen = sessionGenRef?.current;
     const content = text.trim();
     const postBody = { content, client_request_id: crypto.randomUUID(), attachment_id: attachment?.id || null };
     try {
@@ -4748,11 +4944,12 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: 
         // (thread, sender, client_request_id), so a first attempt that did
         // land returns the same message instead of duplicating it.
         // (Room sends already retry this way since round 6; DMs did not.)
-        if ((err as any)?.status >= 500) message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify(postBody) });
+        if ((err as any)?.status >= 500 && (!sessionGenRef || gen === sessionGenRef.current)) message = await call(`/direct-threads/${thread.id}/messages`, token, { method: "POST", body: JSON.stringify(postBody) });
         else throw err;
       }
-      setMessages((old) => [...old, message]); setText(""); setAttachment(null);
+      setMessages((old) => [...old, message]); clearParkedDraft(content, attachment?.id ?? null); setText(""); setAttachment(null);
     } catch (e) {
+      if (sessionGenRef && gen !== sessionGenRef.current) return;
       // Queue when the message never reached the server (browser offline,
       // or the request failed before any response): flushOffline picks
       // these up by thread_id, like room messages by gid. An HTTP error
@@ -4762,6 +4959,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen }: 
         try { const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]"); pending = Array.isArray(parsed) ? parsed.slice(-99) : []; } catch { pending = []; }
         pending.push({ owner_id: me?.id, created_at: Date.now(), thread_id: thread.id, payload: postBody });
         localStorage.setItem("cr_offline_messages", JSON.stringify(pending));
+        clearParkedDraft(content, attachment?.id ?? null);
         setText(""); setAttachment(null);
         fail(new Error(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN));
       } else fail(e);
