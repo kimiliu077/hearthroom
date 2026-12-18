@@ -1002,7 +1002,7 @@ export default function Home() {
   // (round 1027).
   useEffect(() => {
     if (!showHighlights || !gid || !token) return;
-    const interval = window.setInterval(() => void loadHighlights().catch(fail), 2_000);
+    const interval = window.setInterval(() => void loadHighlights().catch(failIfCurrent(sessionGenRef.current)), 2_000);
     return () => window.clearInterval(interval);
   }, [showHighlights, gid, token]);
   // While a digest card is open, keep its numbers fresh: another
@@ -1609,6 +1609,7 @@ export default function Home() {
   // "Failed to fetch" adds nothing on top of the WS-interrupted state or
   // the offline-saved confirmation, and overwriting them made the banner
   // flap between three texts during an outage.
+  function failIfCurrent(gen: number) { return (e: any) => { if (gen === sessionGenRef.current) fail(e); }; }
   function failUnlessPriority(e: any) {
     if (signingOutRef.current) return;
     const msg = e instanceof Error ? e.message : String(e);
@@ -2590,7 +2591,7 @@ export default function Home() {
                 >
                   <span className="action-label-full">{t("room.invite")}</span><span className="action-label-short">{language === "zh" ? "邀请" : "Invite"}</span>
                 </button>}
-                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(fail); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
+                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(failIfCurrent(sessionGenRef.current)); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
                   <span className="hl-label-full">{language === "zh" ? "重点" : "Highlights"}</span><span className="hl-label-short"><Icon name="star" size={14} filled /></span>
                 </button>
                 <button
@@ -2640,7 +2641,7 @@ export default function Home() {
                 <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}><Icon name="x" size={16} /></button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => void call("/notifications/read-all", token, { method: "POST" }).then(loadNotifications).catch(fail)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(loadNotifications).catch(fail); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => { const gen = sessionGenRef.current; void call("/notifications/read-all", token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); }} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { const gen = sessionGenRef.current; void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
@@ -2698,19 +2699,20 @@ export default function Home() {
                   }}
                   onDelete={async () => {
                     if (confirm("Delete this message?")) {
+                      const gen = sessionGenRef.current;
                       await call(`/groups/${gid}/messages/${m.id}`, token, {
                         method: "DELETE",
-                      }).catch(fail);
+                      }).catch(failIfCurrent(gen));
                     }
                   }}
                   onDownload={downloadAttachment}
                   onOpenAttachment={loadAttachment}
                   onZoom={(url: string) => setLightbox({ src: url, mid: m.id })}
                   onBodyClick={search ? () => exitSearchAndJump(m.id) : undefined}
-                  onPin={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }).catch(fail); if (result) setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
-                  onSave={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }).catch(fail); if (result) { setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); } }}
-                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(fail); }}
-                  onHistory={async () => { const history = await call(`/groups/${gid}/messages/${m.id}/history`, token).catch(fail); if (history) alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
+                  onPin={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
+                  onSave={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) { setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); } }}
+                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); const gen = sessionGenRef.current; await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(failIfCurrent(gen)); }}
+                  onHistory={async () => { const gen = sessionGenRef.current; const history = await call(`/groups/${gid}/messages/${m.id}/history`, token).catch(failIfCurrent(gen)); if (history && gen === sessionGenRef.current) alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
                   canShare={m.sender_id === me?.id || ctx.my_role === "owner"}
                   // Translate needs a non-mock helper; without one the menu
@@ -2720,15 +2722,17 @@ export default function Home() {
                   onTranslate={translateMessage}
                   onTranslateError={fail}
                   onReact={async (emoji: string) => {
-                    const result = await call(`/groups/${gid}/messages/${m.id}/reactions`, token, { method: "POST", body: JSON.stringify({ emoji }) }).catch(fail);
-                    if (result) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, reactions: result.reactions } : item));
+                    const gen = sessionGenRef.current;
+                    const result = await call(`/groups/${gid}/messages/${m.id}/reactions`, token, { method: "POST", body: JSON.stringify({ emoji }) }).catch(failIfCurrent(gen));
+                    if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, reactions: result.reactions } : item));
                   }}
                   onRemember={async () => {
-                    const result = await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) }).catch(fail);
-                    return !!result;
+                    const gen = sessionGenRef.current;
+                    const result = await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) }).catch(failIfCurrent(gen));
+                    return !!result && gen === sessionGenRef.current;
                   }}
-                  onFeedback={async (rating: number) => { const result = await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }).catch(fail); if (result) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
-                  onShare={async () => { const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); const url = `${window.location.origin}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
+                  onFeedback={async (rating: number) => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
+                  onShare={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); if (gen !== sessionGenRef.current) return ""; const url = `${window.location.origin}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
                 />
                 {Object.entries(runs)
                   .filter(([, r]) => r.messageId === m.id && r.gid === gid)
@@ -2955,6 +2959,7 @@ export default function Home() {
           close={() => setDialog(null)}
           done={refresh}
           fail={fail}
+          sessionGenRef={sessionGenRef}
         />
       )}{" "}
       {dialog === "agent" && (
@@ -2964,6 +2969,7 @@ export default function Home() {
           close={() => setDialog(null)}
           done={refresh}
           fail={fail}
+          sessionGenRef={sessionGenRef}
         />
       )}{" "}
       {shareLinksOpen && (
@@ -2973,6 +2979,7 @@ export default function Home() {
           messages={messages}
           close={() => setShareLinksOpen(false)}
           fail={fail}
+          sessionGenRef={sessionGenRef}
         />
       )}{" "}
       {/* The DM header must track live ctx.members: directTarget is the
@@ -3550,6 +3557,7 @@ function ContextPanel({
             fail={fail}
             me={me}
             onMessage={onMessage}
+            sessionGenRef={sessionGenRef}
           />
         )}{" "}
         {active === "memory" && (
@@ -3561,6 +3569,7 @@ function ContextPanel({
             refresh={refresh}
             updateCtx={updateCtx}
             fail={fail}
+            sessionGenRef={sessionGenRef}
           />
         )}{" "}
         {active === "decisions" && (
@@ -3584,7 +3593,7 @@ function ContextPanel({
             sessionGenRef={sessionGenRef}
           />
         )}{" "}
-        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} />}{" "}
+        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} sessionGenRef={sessionGenRef} />}{" "}
         {active === "actions" && (
           <ActionPanel
             ctx={ctx}
@@ -3600,7 +3609,7 @@ function ContextPanel({
     </aside>
   );
 }
-function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
+function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   // datetime-local needs a local YYYY-MM-DDTHH:MM string; the server
@@ -3638,6 +3647,10 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
     // Only a complete start+end pair is a real quiet-hours setting.
     if (next.quiet_hours && !(next.quiet_hours.start && next.quiet_hours.end)) next.quiet_hours = null;
     const version = ++prefsSaveVersion.current;
+    // A prefs save still in flight at sign-out must not land its
+    // state / refresh / error banner in the next account (round 1144).
+    const gen = sessionGenRef?.current;
+    const stale = () => !!sessionGenRef && gen !== sessionGenRef.current;
     prefsDirty.current=true;
     prefsRef.current=next;
     setPrefs(next);
@@ -3645,14 +3658,14 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
     prefsSaveQueue.current = prefsSaveQueue.current.then(async () => {
       try {
         const saved = await call(`/groups/${gid}/notifications`,token,{method:"PUT",body:JSON.stringify(next)});
-        if (version !== prefsSaveVersion.current) return;
+        if (version !== prefsSaveVersion.current || stale()) return;
         prefsRef.current=saved;
         setPrefs(saved);
         await refresh();
         prefsDirty.current=false;
         setPrefsSaveState("saved");
       } catch (error) {
-        if (version !== prefsSaveVersion.current) return;
+        if (version !== prefsSaveVersion.current || stale()) return;
         prefsDirty.current=false;
         prefsRef.current=serverPrefsRef.current;
         setPrefs(serverPrefsRef.current);
@@ -3697,7 +3710,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); form.reset(); refresh(); } catch (err) { fail(err); } }}>
+    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); if (sessionGenRef && gen !== sessionGenRef.current) return; form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } }}>
       <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
       <input name="starts_at" type="datetime-local" className="field" required />
       <input name="ends_at" type="datetime-local" className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
@@ -3713,7 +3726,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
     </form>
     <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}>
       {editingEventId === event.id ? (
-        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); setEditingEventId(null); refresh(); } catch (err) { fail(err); } }}>
+        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } }}>
           <input name="title" defaultValue={event.title} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
           <input name="starts_at" type="datetime-local" defaultValue={toLocalInput(event.starts_at)} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
           <input name="ends_at" type="datetime-local" defaultValue={event.ends_at ? toLocalInput(event.ends_at) : ""} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
@@ -3732,7 +3745,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
           </div>
         </form>
       ) : (
-        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(refresh).catch(fail)} aria-label="×"><Icon name="x" size={14} /></button></div></div>
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => { const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
       )}
     </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
@@ -3744,7 +3757,10 @@ function EventPanel({ ctx, token, gid, me, refresh, fail }: any) {
     <p className="mt-2 text-[11px] text-[#8d99ad]">{language === "zh" ? "静默时段按此设备的本地时间暂停浏览器弹窗，消息仍会保留在通知中心。" : "Quiet hours use this device's local time and pause browser pop-ups; notifications remain in your inbox."}</p>
   </>;
 }
-function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: any) {
+function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sessionGenRef }: any) {
+  // Requests still in flight at sign-out must not land their ctx
+  // installs / refresh / error banner in the next account (round 1146).
+  const stale = (gen: any) => !!sessionGenRef && gen !== sessionGenRef.current;
   const { language } = useI18n();
   const isOwner = me?.id === ctx.owner_id;
   const [savingAgent, setSavingAgent] = useState("");
@@ -3769,6 +3785,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
     }));
     setSavingAgent(a.id);
     setSavedAgent("");
+    const gen = sessionGenRef?.current;
     try {
       await call(`/groups/${gid}/agents`, token, {
         method: "POST",
@@ -3781,16 +3798,19 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
           proactive_daily_limit: next.proactive_daily_limit,
         }),
       });
+      if (stale(gen)) return;
       await refresh();
+      if (stale(gen)) return;
       setSavedAgent(a.id);
     } catch (error) {
+      if (stale(gen)) return;
       updateCtx((current: Obj) => ({
         ...current,
         agents: (current.agents || []).map((item: Obj) => item.id === a.id ? a : item),
       }));
       fail(error);
     } finally {
-      setSavingAgent("");
+      if (!stale(gen)) setSavingAgent("");
     }
   };
   return (
@@ -3804,9 +3824,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
             value={ctx.retention_days ?? ""}
             onChange={(e) => {
               const retention_days=e.target.value ? Number(e.target.value) : null;
+              const gen = sessionGenRef?.current;
               void call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
-                .then(() => { updateCtx((current:Obj) => ({...current,retention_days})); })
-                .catch(fail);
+                .then(() => { if (!stale(gen)) updateCtx((current:Obj) => ({...current,retention_days})); })
+                .catch((err) => { if (!stale(gen)) fail(err); });
             }}
           >
             <option value="">{language === "zh" ? "永久保留" : "Keep forever"}</option>
@@ -3825,8 +3846,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               const members_can_add_agents=e.target.checked;
               const previous=!!ctx.members_can_add_agents;
               updateCtx((current:Obj) => ({...current,members_can_add_agents}));
+              const gen = sessionGenRef?.current;
               void call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
                 .catch((error) => {
+                  if (stale(gen)) return;
                   updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
                   fail(error);
                 });
@@ -3839,7 +3862,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-words"><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(refresh).catch((err) => alert(err.message))} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); refresh(); } catch (err) { fail(err); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const gen = sessionGenRef?.current; call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); }); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
@@ -3863,12 +3886,13 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               onClick={async () => {
                 if (confirmRemoveAgentId !== a.id) { setConfirmRemoveAgentId(a.id); return; }
                 setConfirmRemoveAgentId(null);
+                const gen = sessionGenRef?.current;
                 try {
                   await call(`/groups/${gid}/agents/${a.id}`, token, {
                     method: "DELETE",
                   });
-                  refresh();
-                } catch (err) { fail(err); }
+                  if (!stale(gen)) refresh();
+                } catch (err) { if (!stale(gen)) fail(err); }
               }}
               className="text-xs text-red-300"
             >
@@ -3880,12 +3904,13 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               onClick={async () => {
                 if (confirmDeleteAgentId !== a.id) { setConfirmDeleteAgentId(a.id); return; }
                 setConfirmDeleteAgentId(null);
+                const gen = sessionGenRef?.current;
                 try {
                   await call(`/agents/${a.id}`, token, {
                     method: "DELETE",
                   });
-                  refresh();
-                } catch (err) { fail(err); }
+                  if (!stale(gen)) refresh();
+                } catch (err) { if (!stale(gen)) fail(err); }
               }}
               className="text-xs text-red-300"
             >
@@ -3901,6 +3926,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
               onSubmit={async (e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
+                const gen = sessionGenRef?.current;
                 try {
                   const body: Obj = {
                     name: f.get("name"),
@@ -3913,9 +3939,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
                   const key = String(f.get("api_key") || "");
                   if (key) body.api_key = key;
                   await call(`/agents/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                  if (stale(gen)) return;
                   setEditingAgentId(null);
                   refresh();
-                } catch (err) { fail(err); }
+                } catch (err) { if (!stale(gen)) fail(err); }
               }}
             >
               <p className="text-xs text-[#8d99ad]">
@@ -4017,7 +4044,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage }: an
     </>
   );
 }
-function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
+function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [v, setV] = useState(""), [expiry, setExpiry] = useState("");
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
@@ -4039,6 +4066,10 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          // A create still in flight at sign-out must not land its
+          // ctx install / form clear / error banner in the next
+          // account on this page (round 1145).
+          const gen = sessionGenRef?.current;
           try {
             const created = await call("/memories", token, {
               method: "POST",
@@ -4049,6 +4080,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
                 expires_at: expiry ? new Date(Date.now() + Number(expiry) * 86400_000).toISOString() : null,
               }),
             });
+            if (sessionGenRef && gen !== sessionGenRef.current) return;
             updateCtx((current: Obj) => ({
               ...current,
               memories: [
@@ -4059,7 +4091,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
             setV("");
             setExpiry("");
           } catch (e) {
-            fail(e);
+            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
           }
         }}
         className="mb-4"
@@ -4105,17 +4137,19 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
+                  const gen = sessionGenRef?.current;
                   try {
                     const body: Obj = { content: f.get("content"), validity: f.get("validity") || "current" };
                     const exp = String(f.get("expiry") ?? "keep");
                     if (exp !== "keep") body.expires_at = exp === "" ? null : new Date(Date.now() + Number(exp) * 86400_000).toISOString();
                     const updated = await call(`/memories/${m.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                    if (sessionGenRef && gen !== sessionGenRef.current) return;
                     updateCtx((current: Obj) => ({
                       ...current,
                       memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
                     }));
                     setEditingMemoryId(null);
-                  } catch (err) { fail(err); }
+                  } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }
                 }}
               >
                 <textarea name="content" defaultValue={m.content} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
@@ -4148,13 +4182,15 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail }: any) {
                     )}
                     <button
                       onClick={async () => {
+                        const gen = sessionGenRef?.current;
                         try {
                           await call(`/memories/${m.id}`, token, { method: "DELETE" });
+                          if (sessionGenRef && gen !== sessionGenRef.current) return;
                           updateCtx((current: Obj) => ({
                             ...current,
                             memories: (current.memories || []).filter((memory: Obj) => memory.id !== m.id),
                           }));
-                        } catch (err) { fail(err); }
+                        } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }
                       }}
                       className="text-red-300"
                     >
@@ -4402,10 +4438,20 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
               onClick={async () => {
                 const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
                 if (!title) return;
-                await call(`/groups/${gid}/actions`, token, {
-                  method: "POST",
-                  body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
-                }).catch(fail);
+                // A next-step request still in flight at sign-out
+                // must not land its refresh / error banner in the
+                // next account on this page (round 1143).
+                const gen = sessionGenRef?.current;
+                try {
+                  await call(`/groups/${gid}/actions`, token, {
+                    method: "POST",
+                    body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
+                  });
+                } catch (e) {
+                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                  return;
+                }
+                if (sessionGenRef && gen !== sessionGenRef.current) return;
                 refresh();
               }}
               className="ml-2 text-xs text-cyan-300"
@@ -4419,13 +4465,22 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
                 const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
                 const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
                 if (t && x) {
-                  await call(`/decisions/${d.id}/supersede`, token, {
-                    method: "POST",
-                    body: JSON.stringify({
-                      replacement_title: t,
-                      replacement_description: x,
-                    }),
-                  }).catch(fail);
+                  // Same in-flight sign-out guard as the next-step
+                  // handler above (round 1143).
+                  const gen = sessionGenRef?.current;
+                  try {
+                    await call(`/decisions/${d.id}/supersede`, token, {
+                      method: "POST",
+                      body: JSON.stringify({
+                        replacement_title: t,
+                        replacement_description: x,
+                      }),
+                    });
+                  } catch (e) {
+                    if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                    return;
+                  }
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
                   refresh();
                 }
               }}
@@ -4588,7 +4643,8 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
 // message snippet, expiry and status, with a per-link revoke. Members
 // only see their own links (the endpoint scopes by role); the revoke
 // endpoint itself enforces creator-or-owner.
-function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
+function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef }: any) {
+  const stale = (gen: number) => gen !== sessionGenRef.current;
   const { language } = useI18n();
   const [links, setLinks] = useState<Obj[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -4601,7 +4657,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [close]);
-  const load = () => call(`/groups/${gid}/share-links`, token).then((rows: Obj[]) => { setLinks(rows); setLoaded(true); }).catch(fail);
+  const load = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/share-links`, token).then((rows: Obj[]) => { if (!stale(gen)) { setLinks(rows); setLoaded(true); } }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
   // Load once on open: `load` is re-created each render, so listing it
   // as a dep would refetch the list in a loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4622,13 +4678,15 @@ function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
     return "active";
   };
   const revokeOne = async (id: string) => {
-    try { await call(`/groups/${gid}/share-links/${id}`, token, { method: "DELETE" }); await load(); } catch (e) { fail(e); }
+    const gen = sessionGenRef.current;
+    try { await call(`/groups/${gid}/share-links/${id}`, token, { method: "DELETE" }); if (!stale(gen)) await load(); } catch (e) { if (!stale(gen)) fail(e); }
   };
   const revokeAll = async () => {
     const active = links.filter((l) => statusOf(l) === "active");
     if (!active.length) return;
     if (!confirm(language === "zh" ? `撤销 ${active.length} 个分享链接？` : `Revoke ${active.length} active share link(s)?`)) return;
-    try { await Promise.all(active.map((l) => call(`/groups/${gid}/share-links/${l.id}`, token, { method: "DELETE" }))); await load(); } catch (e) { fail(e); }
+    const gen = sessionGenRef.current;
+    try { await Promise.all(active.map((l) => call(`/groups/${gid}/share-links/${l.id}`, token, { method: "DELETE" }))); if (!stale(gen)) await load(); } catch (e) { if (!stale(gen)) fail(e); }
   };
   return (
     <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -4671,13 +4729,14 @@ function ShareLinksDialog({ token, gid, messages, close, fail }: any) {
     </div>
   );
 }
-function InviteDialog({ token, gid, close, done, fail }: any) {
+function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteExpires, setInviteExpires] = useState("");
   const [alreadyMember, setAlreadyMember] = useState("");
   const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
-  const loadInvites = () => call(`/groups/${gid}/invites`,token).then(setPendingInvites).catch(fail);
+  const stale = (gen: number) => gen !== sessionGenRef.current;
+  const loadInvites = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
   // Pending rows and the link box show date + time: a date alone hides
   // when exactly the 7-day link lapses (round 9 round 5).
   const fmtExpiry = (d: string) => {
@@ -4701,11 +4760,13 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
+          const gen = sessionGenRef.current;
           try {
             const result=await call(`/groups/${gid}/members`, token, {
               method: "POST",
               body: JSON.stringify({ email: f.get("email") }),
             });
+            if (stale(gen)) return;
             if (result.already_member) {
               // Already an active member: say so in the dialog instead
               // of minting a useless pending invite (round 9 round 5).
@@ -4724,7 +4785,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
             done();
             close();
           } catch (e) {
-            fail(e);
+            if (!stale(gen)) fail(e);
           }
         }}
       >
@@ -4742,7 +4803,7 @@ function InviteDialog({ token, gid, close, done, fail }: any) {
         {alreadyMember && <p className="mt-2 text-sm text-[var(--danger)]">{language === "zh" ? `${alreadyMember} 已是本房间成员。` : `${alreadyMember} is already a member of this room.`}</p>}
         {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p>{inviteExpires && <p className="mb-2 text-xs">{language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(inviteExpires)}</p>}<button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
       </form>
-      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(loadInvites).catch(fail)}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => { const gen = sessionGenRef.current; void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(() => { if (!stale(gen)) void loadInvites(); }).catch((e: any) => { if (!stale(gen)) fail(e); }); }}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }
@@ -4987,7 +5048,8 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   );
 }
 
-function AgentDialog({ token, gid, close, done, fail }: any) {
+function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
+  const stale = (gen: number) => gen !== sessionGenRef.current;
   const { language } = useI18n();
   const [provider, setProvider] = useState("ollama");
   const [advanced, setAdvanced] = useState(false);
@@ -5008,15 +5070,18 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
   const [model, setModel] = useState(defaults.ollama);
   const loadChatGPT = async () => {
+    const gen = sessionGenRef.current;
     try {
       const status = await call("/model-connections/chatgpt", token);
+      if (stale(gen)) return;
       setChatgpt(status);
       if (status.connected && status.scope_authorized) {
         const discovered = await call("/model-connections/chatgpt/models", token);
+        if (stale(gen)) return;
         setChatgptModels(discovered.models || []);
         setModel((current) => current || discovered.models?.[0]?.id || "");
       } else setChatgptModels([]);
-    } catch (e) { fail(e); }
+    } catch (e) { if (!stale(gen)) fail(e); }
   };
   // `loadChatGPT` intentionally reads the current dialog token/failure handler.
   // Re-running on every render would repeat model discovery indefinitely.
@@ -5048,17 +5113,20 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [chatgpt?.connected, connectInfo, language, provider, token]);
   const beginChatGPTConnect = async () => {
+    const gen = sessionGenRef.current;
     setConnecting(true);
-    try { setConnectInfo(await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" })); }
-    catch (e) { fail(e); }
-    finally { setConnecting(false); }
+    try { const info = await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" }); if (!stale(gen)) setConnectInfo(info); }
+    catch (e) { if (!stale(gen)) fail(e); }
+    finally { if (!stale(gen)) setConnecting(false); }
   };
   const disconnectChatGPT = async () => {
+    const gen = sessionGenRef.current;
     try {
       const result=await call("/model-connections/chatgpt",token,{method:"DELETE"});
+      if (stale(gen)) return;
       setConnectInfo(null); await loadChatGPT();
-      if (result && !result.revocation_confirmed) fail(new Error(language === "zh" ? "本地凭证已删除，但远程撤销未确认；请在 ChatGPT 设置中断开应用。" : "Local credentials were deleted, but remote revocation was not confirmed. Disconnect the app in ChatGPT Settings."));
-    } catch (e) { fail(e); }
+      if (!stale(gen) && result && !result.revocation_confirmed) fail(new Error(language === "zh" ? "本地凭证已删除，但远程撤销未确认；请在 ChatGPT 设置中断开应用。" : "Local credentials were deleted, but remote revocation was not confirmed. Disconnect the app in ChatGPT Settings."));
+    } catch (e) { if (!stale(gen)) fail(e); }
   };
   return (
     <Modal title={language === "zh" ? "添加 AI 助手" : "Add a helpful AI"} close={close}>
@@ -5066,6 +5134,7 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
         onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
+          const gen = sessionGenRef.current;
           setSubmitting(true);
           try {
             const selectedProvider = String(f.get("provider"));
@@ -5080,11 +5149,11 @@ function AgentDialog({ token, gid, close, done, fail }: any) {
                 can_read_group_memory: f.get("memory") === "on",
               }),
             });
+            if (stale(gen)) return;
             close();
-            void Promise.resolve(done()).catch(fail);
+            void Promise.resolve(done()).catch((err: any) => { if (!stale(gen)) fail(err); });
           } catch (e) {
-            fail(e);
-            setSubmitting(false);
+            if (!stale(gen)) { fail(e); setSubmitting(false); }
           }
         }}
       >
