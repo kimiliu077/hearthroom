@@ -33622,26 +33622,22 @@ test("deleting an AI helper surfaces a banner and keeps the helper when the DELE
   }
 });
 
-test("revoking an own memory fails silently and keeps the card when the DELETE 500s at 390px (round 1097)", async ({ browser }: { browser: Browser }) => {
-  // Round 1097: FUNCTIONAL-FLOW PROBE #222 — characterization of
-  // the memory-card Revoke owner 500 leg. The Revoke handler
-  // (DELETE /memories/{mid}) has no try/catch and no .catch, so
-  // a failed DELETE is an unhandled rejection: no banner, the
-  // card stays. Round 923 proved the same silence for a
-  // non-owner 404 (the button is not owner-gated in the UI,
-  // the backend 404s), and whether that silence should change
-  // is a pending product decision — wrapping the handler in
-  // try/catch fail(err) would also surface the non-owner 404,
-  // so this round only records the current owner-500 behavior
-  // and deliberately does not change product code. Flow: owner
-  // remembers a message -> member sees the card (no Edit,
-  // Revoke present) -> owner revokes while the DELETE 500s
-  // (exactly one attempt, NO error banner, card and Revoke
-  // button stay, member unaffected) -> second revoke also
-  // 500s silently -> route lifted, revoke succeeds, card gone
-  // for both after reload. If the product decision lands and
-  // the handler gains error feedback, this test must be
-  // updated to expect the banner instead.
+test("revoking an own memory shows an error banner and keeps the card when the DELETE 500s at 390px (round 1097)", async ({ browser }: { browser: Browser }) => {
+  // Round 1097: FUNCTIONAL-FLOW PROBE #222 — memory-card Revoke
+  // owner 500 leg. Originally characterization of the silent
+  // failure (handler had no try/catch, failed DELETE was an
+  // unhandled rejection: no banner, card stayed; round 923
+  // proved the same silence for a non-owner 404). Product
+  // decision landed 2026-12-14: failure must surface. The
+  // handler now wraps the DELETE in try/catch fail(err), so a
+  // 500 (and the non-owner 404) shows the app-error banner.
+  // Flow: owner remembers a message -> member sees the card
+  // (no Edit, Revoke present) -> owner revokes while the
+  // DELETE 500s (exactly one attempt, error banner with the
+  // server detail, card and Revoke button stay, member
+  // unaffected) -> second revoke also 500s with the banner
+  // still up -> route lifted, revoke succeeds, card gone for
+  // both after reload.
   test.setTimeout(300_000);
   const unique = Date.now();
   const memberEmail = `r1097-memory-member-${unique}@example.com`;
@@ -33713,17 +33709,17 @@ test("revoking an own memory fails silently and keeps the card when the DELETE 5
       }
     });
     // Leg A: owner revokes while the DELETE 500s — exactly one
-    // attempt (no retry), and characterization of the current
-    // behavior: NO error banner appears, the card and its
-    // Revoke button stay.
+    // attempt (no retry), the error banner surfaces the server
+    // detail, and the card and its Revoke button stay.
     await ownerPanel.getByRole("button", { name: "Revoke", exact: true }).click();
     await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await expect(owner.locator(".app-error")).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator(".app-error")).toContainText("REVOKEFAIL1097");
     await owner.waitForTimeout(2000);
     expect(deleteAttempts, "memory revoke DELETE must not retry on 500").toBe(1);
-    await expect(owner.locator(".app-error")).toHaveCount(0);
     await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
     await expect(ownerPanel.getByRole("button", { name: "Revoke", exact: true })).toBeVisible();
-    console.log("round 1097: exactly 1 revoke attempt, NO banner (silent failure), card stays");
+    console.log("round 1097: exactly 1 revoke attempt, error banner shown, card stays");
     await member.waitForTimeout(2000);
     await expect(memberPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
     await expect(member.locator(".app-error")).toHaveCount(0);
@@ -33733,9 +33729,10 @@ test("revoking an own memory fails silently and keeps the card when the DELETE 5
     await expect.poll(async () => deleteAttempts, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
     await owner.waitForTimeout(2000);
     expect(deleteAttempts, "second revoke must be exactly one more DELETE").toBe(2);
-    await expect(owner.locator(".app-error")).toHaveCount(0);
+    await expect(owner.locator(".app-error")).toBeVisible({ timeout: 15000 });
+    await expect(owner.locator(".app-error")).toContainText("REVOKEFAIL1097");
     await expect(ownerPanel.getByText("MEMORY 1097: the gate code is 4815")).toBeVisible({ timeout: 15000 });
-    console.log("round 1097: second revoke also 500s silently, card still present");
+    console.log("round 1097: second revoke also 500s with banner, card still present");
     // Leg B: recovery — lift the route and revoke for real.
     await owner.unroute("**/memories/*");
     await ownerPanel.getByRole("button", { name: "Revoke", exact: true }).click();
@@ -35788,4 +35785,1362 @@ test("brand badge shows the Hearthroom logo, not the old C initial (round 1126)"
   await expect(collapsedBadge).toBeVisible({ timeout: 15000 });
   await expect(collapsedBadge.locator('img[src="/logo.svg"]')).toBeVisible();
   await expect(collapsedBadge).not.toHaveText("C");
+});
+
+test("DM in-flight upload and send settle the parked draft after the dialog closes (round 1127)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #251 — DM parked-draft settlement.
+  // Round 1122 parks the DM draft (text + staged chip) in a
+  // module-level map, synced by an effect while the dialog is
+  // mounted. But the async completions only call setState: an
+  // upload that lands after the dialog closes sets the chip on
+  // the unmounted dialog, so it never parks and reopening loses
+  // the uploaded file; a send that lands after close likewise
+  // never clears the parked draft, so reopening resurrects the
+  // already-sent text, ready to double-send. Flow at phone
+  // width: hold the upload POST, close, release, reopen — chip
+  // and text are there; then hold the send POST, close,
+  // release, reopen — composer is empty, message in thread.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1127-dmsettle-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "DM Settle Member 1127", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("DM Settle Owner 1127");
+    await owner.getByPlaceholder("Email").fill(`r1127-dmsettle-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Settle Room 1127");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Settle Room 1127")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    const dialog = owner.locator(".fixed.inset-0.z-50");
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    // Leg A: hold the upload POST, close mid-upload, then release.
+    let releaseUpload!: () => void;
+    let uploadEntered!: () => void;
+    const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+    const uploadHit = new Promise<void>((r) => { uploadEntered = r; });
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() === "POST") { uploadEntered(); await uploadGate; }
+      await route.continue();
+    });
+    await dialog.getByPlaceholder("Write a private message").fill("dm settle keep 1127");
+    await dialog.locator('input[type="file"]').setInputFiles({ name: "dm-settle-1127.png", buffer: tinyPng, mimeType: "image/png" });
+    await uploadHit;
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator(".fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    const uploadDone = owner.waitForResponse((res) => res.url().includes("/attachments") && res.request().method() === "POST", { timeout: 30000 });
+    releaseUpload();
+    await uploadDone;
+    await owner.unroute("**/attachments");
+    await owner.waitForTimeout(1000);
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toHaveValue("dm settle keep 1127");
+    await expect(dialog.getByText("dm-settle-1127.png", { exact: true })).toBeVisible({ timeout: 15000 });
+    console.log("round 1127: upload landing after close parked its chip");
+    // Leg B: hold the send POST, close mid-send, then release.
+    let releaseSend!: () => void;
+    let sendEntered!: () => void;
+    const sendGate = new Promise<void>((r) => { releaseSend = r; });
+    const sendHit = new Promise<void>((r) => { sendEntered = r; });
+    await owner.route("**/direct-threads/*/messages", async (route) => {
+      if (route.request().method() === "POST") { sendEntered(); await sendGate; }
+      await route.continue();
+    });
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await sendHit;
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator(".fixed.inset-0.z-50")).toHaveCount(0, { timeout: 15000 });
+    const sendDone = owner.waitForResponse((res) => res.url().includes("/direct-threads/") && res.request().method() === "POST", { timeout: 30000 });
+    releaseSend();
+    await sendDone;
+    await owner.unroute("**/direct-threads/*/messages");
+    await owner.waitForTimeout(1000);
+    await owner.getByRole("button", { name: "Message", exact: true }).click();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByText("dm settle keep 1127")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toHaveValue("");
+    await expect(dialog.getByText("dm-settle-1127.png", { exact: true })).toHaveCount(0);
+    console.log("round 1127: send landing after close cleared the parked draft");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("in-flight room-list and notification polls never land in the next account after sign-out (round 1128)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #252 — in-flight poll ownership.
+  // loadGroups/loadNotifications install whatever lands with no
+  // session guard (the summary/digest paths got one in round
+  // 1124, the polls did not): a poll still in flight at sign-out
+  // completes afterwards and installs the previous account's
+  // room list and notification previews into whoever signed in
+  // next on the shared browser. Flow at phone width: member
+  // messages the owner (creating an owner notification), hold
+  // the owner's next /groups and /notifications polls, sign
+  // out, register a third account on the same page, release —
+  // the owner's room and notification preview never appear.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1128-poll-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "Poll Member 1128", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Poll Owner 1128");
+    await owner.getByPlaceholder("Email").fill(`r1128-poll-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Poll Room 1128");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Poll Room 1128")).toBeVisible({ timeout: 30000 });
+    const memberComposer = member.getByPlaceholder(/Share a thought/);
+    await memberComposer.fill("owner secret preview 1128");
+    await memberComposer.press("Enter");
+    await expect(member.getByRole("article").getByText("owner secret preview 1128")).toBeVisible({ timeout: 15000 });
+    console.log("round 1128: member message created an owner notification");
+    // Hold only the owner's next poll of each kind; the third
+    // account's own loads (same routes, later) pass through.
+    let releasePolls!: () => void;
+    const pollGate = new Promise<void>((r) => { releasePolls = r; });
+    let groupsHits = 0;
+    let notifHits = 0;
+    let groupsHeld!: () => void;
+    let notifHeld!: () => void;
+    const groupsHit = new Promise<void>((r) => { groupsHeld = r; });
+    const notifHit = new Promise<void>((r) => { notifHeld = r; });
+    // Fulfill the held polls with the owner's payload: the real
+    // request was already dispatched and authed as the owner,
+    // only its response is in flight — route.continue() after
+    // the account switch would re-auth as the third account
+    // via the session cookie and mask the leak. Later polls
+    // (the third account's own) are held forever so they
+    // cannot overwrite a leaked install before the asserts.
+    const neverGate = new Promise<void>(() => {});
+    let holdLaterPolls = false;
+    await owner.route("**/groups", async (route) => {
+      if (route.request().method() === "GET") {
+        if (++groupsHits === 1) {
+          groupsHeld(); await pollGate;
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "owner-room-1128", name: "Poll Room 1128", unread_count: 0, last_message: null }]) });
+          return;
+        }
+        if (holdLaterPolls) await neverGate;
+      }
+      await route.continue();
+    });
+    await owner.route("**/notifications", async (route) => {
+      if (route.request().method() === "GET" && !route.request().url().includes("/groups/")) {
+        if (++notifHits === 1) {
+          notifHeld(); await pollGate;
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [{ id: "notif-1128", group_id: "owner-room-1128", message_id: "msg-1128", kind: "message", preview: "owner secret preview 1128", read_at: null, created_at: new Date().toISOString() }], unread_count: 1 }) });
+          return;
+        }
+        if (holdLaterPolls) await neverGate;
+      }
+      await route.continue();
+    });
+    await Promise.all([
+      Promise.race([groupsHit, owner.waitForTimeout(30000).then(() => { throw new Error("groups poll never fired"); })]),
+      Promise.race([notifHit, owner.waitForTimeout(30000).then(() => { throw new Error("notifications poll never fired"); })]),
+    ]);
+    console.log("round 1128: owner polls held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Poll Third 1128");
+    await owner.getByPlaceholder("Email").fill(`r1128-poll-third-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    // Give the third account its own room (and a header with a
+    // bell) before the owner's stale polls land.
+    await createRoom(owner, "Poll Third Room 1128");
+    await expect(owner.locator("header").getByText("Poll Third Room 1128")).toBeVisible({ timeout: 15000 });
+    // Let the third account's own room list settle so its
+    // in-flight load cannot overwrite a leaked owner install.
+    await owner.waitForTimeout(2000);
+    console.log("round 1128: third account signed in, releasing owner polls");
+    holdLaterPolls = true;
+    releasePolls();
+    await owner.waitForTimeout(2000);
+    // The owner's notification preview must not install over
+    // the third account's panel.
+    await expect(owner.locator("header").getByText("Poll Third Room 1128")).toBeVisible();
+    await owner.getByRole("button", { name: "Notifications", exact: true }).click();
+    const panel = owner.locator(".floating-panel");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/owner secret preview 1128/)).toHaveCount(0);
+    console.log("round 1128: owner notification never landed");
+    // Nor the owner's room list over the third account's: back
+    // at the list, only the third room is there.
+    await owner.keyboard.press("Escape");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /Poll Third Room 1128/ })).toHaveCount(1, { timeout: 15000 });
+    await expect(owner.locator("aside").getByRole("button", { name: /Poll Room 1128/ })).toHaveCount(0);
+    console.log("round 1128: owner room list never landed");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room upload never stages its chip in the next account after sign-out (round 1129)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #253 — in-flight upload ownership.
+  // Sign-out clears the parked chips, but a room upload still
+  // in flight at sign-out installs its chip when it lands —
+  // into whoever signed in next on the shared browser and
+  // opened the same room, sendable by them (the poll paths got
+  // a session guard in round 1128, the upload did not). Flow
+  // at phone width: owner stages a file against a held stub,
+  // signs out, the member signs in on the same page and opens
+  // the room, the stub is released — no chip for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1129-upload-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  let uploadEntered!: () => void;
+  const uploadHit = new Promise<void>((r) => { uploadEntered = r; });
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST") {
+      uploadEntered();
+      await uploadGate;
+      // The real request was already dispatched and authed as
+      // the owner; only its response is in flight.
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "att-1129", name: "owner-secret-1129.png", content_type: "image/png", size: 123 }) });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Upload Member 1129", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Upload Owner 1129");
+    await owner.getByPlaceholder("Email").fill(`r1129-upload-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Upload Room 1129");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Upload Room 1129")).toBeVisible({ timeout: 30000 });
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "owner-secret-1129.png", buffer: tinyPng, mimeType: "image/png" });
+    await uploadHit;
+    console.log("round 1129: owner upload held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Upload Room 1129")).toBeVisible({ timeout: 60000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    console.log("round 1129: member signed in, releasing owner upload");
+    releaseUpload();
+    await owner.waitForTimeout(2000);
+    await expect(owner.getByText("owner-secret-1129.png")).toHaveCount(0);
+    console.log("round 1129: owner chip never staged for member");
+    // The member's own upload still stages normally afterwards.
+    await owner.unroute("**/attachments");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "member-own-1129.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(owner.getByText("member-own-1129.png")).toBeVisible({ timeout: 15000 });
+    console.log("round 1129: member own upload stages fine");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room creation never drags the next account into the room after sign-out (round 1130)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #254 — in-flight creation ownership.
+  // createGroup installs its result with a bare setGid: a room
+  // creation still in flight at sign-out completes afterwards
+  // and drags whoever signed in next on the shared browser
+  // into the previous account's new room (loadGroups got a
+  // session guard in round 1128, the setGid did not). Flow at
+  // phone width: owner submits the create dialog against a
+  // held stub, closes it, signs out, the member signs in on
+  // the same page into their own room, the stub is released —
+  // the member stays in their room.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1130-create-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseCreate!: () => void;
+  const createGate = new Promise<void>((r) => { releaseCreate = r; });
+  let createEntered!: () => void;
+  const createHit = new Promise<void>((r) => { createEntered = r; });
+  await owner.route("**/groups", async (route) => {
+    if (route.request().method() === "POST") {
+      createEntered();
+      await createGate;
+      // The real request was already dispatched and authed as
+      // the owner; only its response is in flight.
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "owner-room-1130", name: "Create Room 1130" }) });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Create Member 1130", memberEmail);
+    await createRoom(member, "Member Room 1130");
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Create Owner 1130");
+    await owner.getByPlaceholder("Email").fill(`r1130-create-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await owner.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await owner.getByPlaceholder("Room name").fill("Create Room 1130");
+    await owner.getByRole("button", { name: "Create", exact: true }).click();
+    await createHit;
+    console.log("round 1130: owner room creation held in flight");
+    await owner.keyboard.press("Escape");
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Member Room 1130")).toBeVisible({ timeout: 60000 });
+    console.log("round 1130: member signed in, releasing owner creation");
+    releaseCreate();
+    await owner.waitForTimeout(2000);
+    await expect(owner.locator("header").getByText("Member Room 1130")).toBeVisible();
+    await expect(owner.locator("header").getByText("Create Room 1130")).toHaveCount(0);
+    console.log("round 1130: member stayed in their room");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight invite accept never drags the next account into the invited room after sign-out (round 1131)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #255 — in-flight invite ownership.
+  // The invite-accept effect installs its result with a bare
+  // setGid and signOut never clears the invite token: an
+  // accept still in flight at sign-out completes afterwards
+  // and drags whoever signed in next on the shared browser
+  // into the invited room (and the surviving token re-fires
+  // the accept for the next account). Flow at phone width:
+  // owner opens an invite link against a held stub, signs
+  // out, the member signs in on the same page into their own
+  // room, the stub is released — the member stays put.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1131-invite-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseAccept!: () => void;
+  const acceptGate = new Promise<void>((r) => { releaseAccept = r; });
+  let acceptEntered!: () => void;
+  const acceptHit = new Promise<void>((r) => { acceptEntered = r; });
+  let acceptHits = 0;
+  await owner.route("**/groups/invites/accept", async (route) => {
+    acceptHits += 1;
+    acceptEntered();
+    await acceptGate;
+    // The real request was already dispatched and authed as
+    // the owner; only its response is in flight.
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ group_id: "invite-room-1131" }) });
+  });
+  try {
+    await register(member, "Invite Member 1131", memberEmail);
+    await createRoom(member, "Member Room 1131");
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Invite Owner 1131");
+    await owner.getByPlaceholder("Email").fill(`r1131-invite-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await owner.goto("/?invite=r1131heldinvitetoken000000000");
+    await acceptHit;
+    console.log("round 1131: owner invite accept held in flight");
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The surviving token makes the member's sign-in await its
+    // own accept too; wait for that second hit, then release.
+    await owner.waitForTimeout(3000);
+    console.log(`round 1131: accept hits before release=${acceptHits}`);
+    releaseAccept();
+    await expect(owner.locator("header").getByText("Member Room 1131")).toBeVisible({ timeout: 60000 });
+    await owner.waitForTimeout(2000);
+    await expect(owner.locator("header").getByText("Member Room 1131")).toBeVisible();
+    console.log("round 1131: member stayed in their room");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight voice take never posts into the next account after sign-out (round 1132)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #256 — in-flight voice ownership.
+  // The upload chip got a session guard in round 1129, but
+  // sendVoice itself has none: a take whose upload is still
+  // in flight at sign-out posts its message afterwards —
+  // authed as whoever signed in next on the shared browser
+  // (the cookie token) and appended to their view of the
+  // same room. Flow at phone width: owner records and stops
+  // a take against a held upload stub, signs out, the member
+  // signs in on the same page into the same room, the stub
+  // is released — no voice message posts for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1132-voice-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  let uploadEntered!: () => void;
+  const uploadHit = new Promise<void>((r) => { uploadEntered = r; });
+  let messagePosts = 0;
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST") {
+      uploadEntered();
+      await uploadGate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "att-1132", name: "voice-1132.webm", content_type: "audio/webm", size: 123 }) });
+      return;
+    }
+    await route.continue();
+  });
+  await owner.route("**/groups/*/messages", async (route) => {
+    if (route.request().method() === "POST") {
+      messagePosts += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "voice-msg-1132", content: "🎙️ Voice message", sender_id: "whoever", sender_type: "human", created_at: new Date().toISOString(), attachment: { id: "att-1132", name: "voice-1132.webm", content_type: "audio/webm" } }) });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Voice Member 1132", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Voice Owner 1132");
+    await owner.getByPlaceholder("Email").fill(`r1132-voice-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Voice Room 1132");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Voice Room 1132")).toBeVisible({ timeout: 30000 });
+    const mic = owner.getByTitle("Record voice");
+    await mic.click();
+    await expect(owner.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(1200);
+    await owner.getByTitle("Record voice").click();
+    await uploadHit;
+    console.log("round 1132: owner voice upload held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Voice Room 1132")).toBeVisible({ timeout: 60000 });
+    console.log("round 1132: member signed in, releasing owner upload");
+    releaseUpload();
+    await owner.waitForTimeout(2500);
+    console.log(`round 1132: message posts after release=${messagePosts}`);
+    await expect(owner.getByText("🎙️ Voice message")).toHaveCount(0);
+    expect(messagePosts).toBe(0);
+    console.log("round 1132: owner take never posted for member");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight DM voice take never posts into the next account after sign-out (round 1133)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #257 — in-flight DM voice ownership.
+  // The room voice path got a session guard in round 1132;
+  // the DM dialog's sendVoiceDM has none and the dialog has
+  // no access to the session generation: a take whose upload
+  // is still in flight at sign-out posts afterwards authed
+  // as whoever signed in next on the shared browser. Flow at
+  // phone width: owner records a DM take against a held
+  // upload stub, closes the dialog, signs out, the member
+  // signs in on the same page, the stub is released — no DM
+  // message posts for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1133-dmvoice-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  let uploadEntered!: () => void;
+  const uploadHit = new Promise<void>((r) => { uploadEntered = r; });
+  let messagePosts = 0;
+  await owner.route("**/attachments", async (route) => {
+    if (route.request().method() === "POST") {
+      uploadEntered();
+      await uploadGate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "att-1133", name: "voice-1133.webm", content_type: "audio/webm", size: 123 }) });
+      return;
+    }
+    await route.continue();
+  });
+  await owner.route("**/direct-threads/*/messages", async (route) => {
+    if (route.request().method() === "POST") {
+      messagePosts += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "dm-voice-msg-1133", content: "🎙️ Voice message", sender_id: "whoever", created_at: new Date().toISOString(), attachment: { id: "att-1133", name: "voice-1133.webm", content_type: "audio/webm" } }) });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "DM Voice Member 1133", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("DM Voice Owner 1133");
+    await owner.getByPlaceholder("Email").fill(`r1133-dmvoice-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Voice Room 1133");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Voice Room 1133")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = owner.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByTitle("Record voice")).toBeEnabled({ timeout: 15000 });
+    await card.getByTitle("Record voice").click();
+    await expect(card.locator(".recording-active")).toHaveCount(1);
+    await owner.waitForTimeout(1200);
+    await card.getByTitle("Record voice").click();
+    await uploadHit;
+    console.log("round 1133: owner DM voice upload held in flight");
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+    await owner.getByRole("button", { name: "Collapse side panel" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("DM Voice Room 1133")).toBeVisible({ timeout: 60000 });
+    console.log("round 1133: member signed in, releasing owner upload");
+    releaseUpload();
+    await owner.waitForTimeout(2500);
+    console.log(`round 1133: DM message posts after release=${messagePosts}`);
+    expect(messagePosts).toBe(0);
+    console.log("round 1133: owner DM take never posted for member");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room text send never retries into the next account after sign-out (round 1134)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #258 — in-flight room send ownership.
+  // The DM send got a session guard in round 1133, but the room
+  // send() has none: a text POST still in flight at sign-out
+  // that lands as a 5xx retries once — authed as whoever
+  // signed in next on the shared browser (the cookie token) —
+  // and its failure banner lands in their view. Flow at phone
+  // width: owner sends against a held stub, signs out, the
+  // member signs in on the same page into the same room and
+  // types a draft, the stub is released as a 500 — no retry
+  // posts for the member, no banner, draft untouched.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1134-send-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releasePost!: () => void;
+  const postGate = new Promise<void>((r) => { releasePost = r; });
+  let postEntered!: () => void;
+  const postHit = new Promise<void>((r) => { postEntered = r; });
+  let messagePosts = 0;
+  await owner.route("**/groups/*/messages", async (route) => {
+    if (route.request().method() === "POST") {
+      messagePosts += 1;
+      if (messagePosts === 1) {
+        postEntered();
+        await postGate;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "SENDFAIL1134" }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "send-msg-1134", content: "OWNER TEXT 1134", sender_id: "whoever", sender_type: "human", created_at: new Date().toISOString() }) });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Send Member 1134", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Send Owner 1134");
+    await owner.getByPlaceholder("Email").fill(`r1134-send-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Send Room 1134");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Send Room 1134")).toBeVisible({ timeout: 30000 });
+    const composer = owner.getByPlaceholder(/Share a thought/);
+    await composer.fill("OWNER TEXT 1134");
+    await composer.press("Enter");
+    await postHit;
+    console.log("round 1134: owner text post held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Send Room 1134")).toBeVisible({ timeout: 60000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("MEMBER DRAFT 1134");
+    console.log("round 1134: member signed in, releasing owner post as 500");
+    releasePost();
+    await owner.waitForTimeout(2500);
+    console.log(`round 1134: message posts after release=${messagePosts}`);
+    await expect(owner.getByText("OWNER TEXT 1134")).toHaveCount(0);
+    await expect(owner.locator(".app-error")).toHaveCount(0);
+    await expect(owner.getByPlaceholder(/Share a thought/)).toHaveValue("MEMBER DRAFT 1134");
+    expect(messagePosts).toBe(1);
+    console.log("round 1134: owner send never retried for member");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight highlights load never installs the previous account's saved list after sign-out (round 1135)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #259 — in-flight highlights ownership.
+  // loadHighlights guards only the room id, not the session:
+  // a pinned/saved fetch still in flight at sign-out installs
+  // afterwards into whoever signed in next on the shared
+  // browser — and "Saved by me" is a personal list. Flow at
+  // phone width: owner opens Highlights against held stubs,
+  // signs out, the member signs in on the same page into the
+  // same room and opens Highlights (their own load lands
+  // empty), the stubs are released — the owner's saved entry
+  // never appears in the member's panel.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1135-highlights-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseLoad!: () => void;
+  const loadGate = new Promise<void>((r) => { releaseLoad = r; });
+  let loadEntered!: () => void;
+  const loadHit = new Promise<void>((r) => { loadEntered = r; });
+  let pinnedHits = 0;
+  let savedHits = 0;
+  // Later panel polls are held forever so they cannot
+  // overwrite an installed stale list before the assert.
+  const never = new Promise<void>(() => {});
+  await owner.route("**/groups/*/pinned", async (route) => {
+    if (route.request().method() === "GET") {
+      pinnedHits += 1;
+      if (pinnedHits === 1) {
+        await loadGate;
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+        return;
+      }
+      if (pinnedHits >= 3) { await never; return; }
+    }
+    await route.continue();
+  });
+  await owner.route("**/groups/*/saved", async (route) => {
+    if (route.request().method() === "GET") {
+      savedHits += 1;
+      if (savedHits === 1) {
+        loadEntered();
+        await loadGate;
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "saved-1135", content: "OWNER SAVED 1135", created_at: new Date().toISOString() }]) });
+        return;
+      }
+      if (savedHits >= 3) { await never; return; }
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Highlights Member 1135", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Highlights Owner 1135");
+    await owner.getByPlaceholder("Email").fill(`r1135-highlights-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Highlights Room 1135");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Highlights Room 1135")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    await loadHit;
+    console.log("round 1135: owner highlights load held in flight");
+    await owner.keyboard.press("Escape");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Highlights Room 1135")).toBeVisible({ timeout: 60000 });
+    await owner.getByRole("button", { name: "Highlights", exact: true }).click();
+    await expect(owner.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    console.log("round 1135: member highlights empty, releasing owner load");
+    releaseLoad();
+    await owner.waitForTimeout(700);
+    await expect(owner.getByText("OWNER SAVED 1135")).toHaveCount(0);
+    await expect(owner.getByText("No saved messages yet")).toBeVisible();
+    console.log("round 1135: owner saved list never installed for member");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room refresh never installs into the next account after sign-out (round 1136)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #260 — in-flight refresh ownership.
+  // refresh() guards gid/token/search, but the token is the
+  // literal "cookie" for every account, so a refresh still in
+  // flight at sign-out installs its messages/context/
+  // suggestions into whoever signs in next into the same
+  // room. Flow at phone width: owner arms a held messages
+  // stub and waits for the 2s poll refresh to hit it, signs
+  // out, the member signs in on the same page into the same
+  // room (later refreshes held so they cannot overwrite),
+  // the stub is released with a marker message — it never
+  // appears in the member's room.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1136-refresh-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseLoad!: () => void;
+  const loadGate = new Promise<void>((r) => { releaseLoad = r; });
+  let loadEntered!: () => void;
+  const loadHit = new Promise<void>((r) => { loadEntered = r; });
+  const never = new Promise<void>(() => {});
+  let armed = false;
+  let heldHits = 0;
+  await owner.route("**/groups/*/messages*", async (route) => {
+    if (armed && route.request().method() === "GET") {
+      heldHits += 1;
+      if (heldHits === 1) {
+        loadEntered();
+        await loadGate;
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "refresh-msg-1136", content: "OWNER REFRESH 1136", sender_id: "whoever", sender_type: "human", created_at: new Date().toISOString() }]) });
+        return;
+      }
+      await never;
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(member, "Refresh Member 1136", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Refresh Owner 1136");
+    await owner.getByPlaceholder("Email").fill(`r1136-refresh-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Refresh Room 1136");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Refresh Room 1136")).toBeVisible({ timeout: 30000 });
+    armed = true;
+    await loadHit;
+    console.log("round 1136: owner refresh held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Refresh Room 1136")).toBeVisible({ timeout: 60000 });
+    console.log("round 1136: member signed in, releasing owner refresh");
+    releaseLoad();
+    await owner.waitForTimeout(900);
+    await expect(owner.getByText("OWNER REFRESH 1136")).toHaveCount(0);
+    console.log("round 1136: owner refresh never installed for member");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight leave-room never kicks the next account out of the room after sign-out (round 1137)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #261 — in-flight leave ownership.
+  // leaveRoom/deleteRoom land with a bare setGid("") and no
+  // session guard: a leave still in flight at sign-out kicks
+  // whoever signed in next out of the room they just opened.
+  // Flow at phone width: member starts leaving against a
+  // held stub, signs out, the owner signs in on the same
+  // page into the same room, the stub is released — the
+  // owner stays in the room.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1137-leave-owner-${unique}@example.com`;
+  const memberEmail = `r1137-leave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  let releaseLeave!: () => void;
+  const leaveGate = new Promise<void>((r) => { releaseLeave = r; });
+  let leaveEntered!: () => void;
+  const leaveHit = new Promise<void>((r) => { leaveEntered = r; });
+  await member.route("**/groups/*/members/*", async (route) => {
+    if (route.request().method() === "DELETE") {
+      leaveEntered();
+      await leaveGate;
+      await route.fulfill({ status: 204, body: "" });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await register(owner, "Leave Owner 1137", ownerEmail);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Leave Member 1137");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Leave Room 1137");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Leave Room 1137")).toBeVisible({ timeout: 30000 });
+    member.on("dialog", (dialog) => dialog.accept());
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.locator(".room-more-menu").getByRole("button", { name: "Leave room" }).click();
+    await leaveHit;
+    console.log("round 1137: member leave held in flight");
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    await member.getByRole("button", { name: "Sign out" }).click();
+    await expect(member.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await member.getByPlaceholder("Email").fill(ownerEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("button", { name: "Sign in" }).click();
+    await expect(member.locator("header").getByText("Leave Room 1137")).toBeVisible({ timeout: 60000 });
+    console.log("round 1137: owner signed in, releasing member leave");
+    releaseLeave();
+    await member.waitForTimeout(900);
+    await expect(member.locator("header").getByText("Leave Room 1137")).toBeVisible();
+    console.log("round 1137: owner stayed in the room");
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an in-flight entry read-state never installs the previous account's unread boundary after sign-out (round 1138)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #262 — in-flight entry read-state
+  // ownership. The entry read-state fetch guards only the room
+  // id, not the session: a fetch still in flight at sign-out
+  // lands in the next account opening the same room and its
+  // last_read_at boundary drives that account's unread jump,
+  // inventing a divider from the previous account's marker.
+  // Flow at phone width: member re-enters the room against a
+  // held read-state stub, signs out, the owner signs in on the
+  // same page into the same room (own read-state also held),
+  // the member fetch is released with an ancient boundary —
+  // no unread divider may appear for the owner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1138-entry-owner-${unique}@example.com`;
+  const memberEmail = `r1138-entry-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ownerCtx = await browser.newContext();
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  let armed = false;
+  const releases: Array<() => void> = [];
+  const hits: Array<Promise<void>> = [];
+  const hitResolvers: Array<() => void> = [];
+  for (let i = 0; i < 2; i++) hits.push(new Promise<void>((r) => { hitResolvers.push(r); }));
+  await member.route("**/groups/*/read-state", async (route) => {
+    if (!armed) { await route.continue(); return; }
+    const idx = releases.length;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    releases.push(release);
+    hitResolvers[idx]();
+    await gate;
+    const body = idx === 0
+      ? { last_read_at: "2000-01-01T00:00:00Z" }
+      : { last_read_at: null };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  try {
+    await register(owner, "Entry Owner 1138", ownerEmail);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Entry Member 1138");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Entry Room 1138");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Entry Room 1138")).toBeVisible({ timeout: 30000 });
+    await sendMessage(member, "ZZBOUNDARYZZ marker message");
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    armed = true;
+    await member.locator("aside .room-list").getByRole("button", { name: /Entry Room 1138/ }).click();
+    await hits[0];
+    await expect(member.locator("header").getByText("Entry Room 1138")).toBeVisible({ timeout: 30000 });
+    console.log("round 1138: member entry read-state held in flight");
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    await member.getByRole("button", { name: "Sign out" }).click();
+    await expect(member.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await member.getByPlaceholder("Email").fill(ownerEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("button", { name: "Sign in" }).click();
+    await expect(member.locator("header").getByText("Entry Room 1138")).toBeVisible({ timeout: 60000 });
+    await hits[1];
+    await expect(member.locator("article[data-message-id]").filter({ hasText: "ZZBOUNDARYZZ" }).first()).toBeVisible({ timeout: 30000 });
+    console.log("round 1138: owner signed in, releasing member read-state");
+    releases[0]();
+    await member.waitForTimeout(3500);
+    await expect(member.locator("[data-unread-divider]")).toHaveCount(0);
+    releases[1]();
+    await member.waitForTimeout(2500);
+    await expect(member.locator("[data-unread-divider]")).toHaveCount(0);
+    await expect(member.locator("header").getByText("Entry Room 1138")).toBeVisible();
+    console.log("round 1138: previous boundary never installed for owner");
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("an in-flight generation retry never installs its run card or error in the next account after sign-out (round 1139)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #263 — in-flight generation retry
+  // ownership. retryGeneration has no session guard and sign-out
+  // never clears the runs record: a retry still in flight at
+  // sign-out leaves its optimistic Generating card installed for
+  // whoever signs in next into the same room, and when the held
+  // retry then fails, its error banner lands in that account too
+  // (fail() only checks signingOutRef, which the next sign-in
+  // resets). Earlier retry rounds probed success/failure legs
+  // within one session, never across sign-out. Flow at phone
+  // width: the owner gets a Failed card from a stubbed provider,
+  // clicks Retry against a held retry POST, signs out, the
+  // member signs in on the same page into the same room, then
+  // the retry is released with a 500 — no run card and no retry
+  // error may appear for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1139-retry-owner-${unique}@example.com`;
+  const memberEmail = `r1139-retry-member-${unique}@example.com`;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      setTimeout(() => {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "RETRY1139_PROVIDER_FAIL" }));
+      }, 2_000);
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseRetry!: () => void;
+  const retryGate = new Promise<void>((r) => { releaseRetry = r; });
+  let retryHit!: () => void;
+  const retryHeld = new Promise<void>((r) => { retryHit = r; });
+  await owner.route("**/generations/*/retry", async (route) => {
+    retryHit();
+    await retryGate;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ZZRETRYFAILZZ retry exploded" }) });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Retry Owner 1139", ownerEmail);
+    await registerMobile(member, "Retry Member 1139", memberEmail);
+    await createRoom(owner, "Retry Room 1139");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.getByText(/invite=/).first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Retry Room 1139")).toBeVisible({ timeout: 30000 });
+    console.log("round 1139: member joined");
+    await owner.getByRole("button", { name: "Add helper" }).click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Retry1139");
+    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("retry1139");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Retry1139" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1139: owner added Retry1139 (ollama, stub always fails)");
+    await owner.getByPlaceholder(/Share a thought/).fill("@Retry1139 tell me something ZZASKZZ");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "ZZASKZZ" }).first()).toBeVisible({ timeout: 30000 });
+    const failedCard = owner.locator(".agent-run-card.agent-run-failed").first();
+    await expect(failedCard).toBeVisible({ timeout: 60000 });
+    await expect(failedCard.getByRole("button", { name: "Retry" })).toBeVisible();
+    console.log("round 1139: owner sees Failed card with Retry");
+    await failedCard.getByRole("button", { name: "Retry" }).click();
+    await retryHeld;
+    await expect(owner.locator(".agent-run-card.agent-run-generating").first()).toBeVisible({ timeout: 15000 });
+    console.log("round 1139: retry POST held in flight, optimistic card up");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Retry Room 1139")).toBeVisible({ timeout: 60000 });
+    await expect(owner.locator("article[data-message-id]").filter({ hasText: "ZZASKZZ" }).first()).toBeVisible({ timeout: 30000 });
+    await owner.waitForTimeout(3500);
+    const cardsBeforeRelease = await owner.locator(".agent-run-card").count();
+    console.log(`round 1139: member in room, run cards before release=${cardsBeforeRelease}`);
+    releaseRetry();
+    await owner.waitForTimeout(3000);
+    const bannerCount = await owner.getByText("ZZRETRYFAILZZ").count();
+    const cardsAfterRelease = await owner.locator(".agent-run-card").count();
+    console.log(`round 1139: after release banner=${bannerCount} run cards=${cardsAfterRelease}`);
+    expect(cardsBeforeRelease, "previous account retry card in member room").toBe(0);
+    expect(bannerCount, "previous account retry error in member room").toBe(0);
+    expect(cardsAfterRelease, "run cards after retry release").toBe(0);
+    await expect(owner.locator("header").getByText("Retry Room 1139")).toBeVisible();
+    console.log("round 1139: retry card and error never landed for member");
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("an in-flight poll creation never lands its error in the next account after sign-out (round 1140)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #264 — in-flight context-panel poll
+  // creation ownership. PollPanel receives no session generation:
+  // its create handler awaits the POST and then unconditionally
+  // clears the form, refreshes, or calls fail() on error. A poll
+  // creation still in flight at sign-out therefore drops its
+  // failure banner into whoever signs in next on the same page
+  // (fail() only checks signingOutRef, which the next sign-in
+  // resets). Earlier poll rounds probed create/vote/re-vote legs
+  // within one session, never across sign-out. Flow at phone
+  // width: the owner starts a vote against a held create POST,
+  // signs out, the member signs in on the same page into the
+  // same room, then the create is released with a 500 — no poll
+  // error may appear for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1140-poll-owner-${unique}@example.com`;
+  const memberEmail = `r1140-poll-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseCreate!: () => void;
+  const createGate = new Promise<void>((r) => { releaseCreate = r; });
+  let createHit!: () => void;
+  const createHeld = new Promise<void>((r) => { createHit = r; });
+  await owner.route("**/groups/*/polls", async (route) => {
+    if (route.request().method() !== "POST") { await route.continue(); return; }
+    createHit();
+    await createGate;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ZZPOLLFAILZZ poll exploded" }) });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Poll Owner 1140", ownerEmail);
+    await registerMobile(member, "Poll Member 1140", memberEmail);
+    await createRoom(owner, "Poll Room 1140");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Poll Room 1140")).toBeVisible({ timeout: 30000 });
+    console.log("round 1140: member joined");
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context").getByRole("button", { name: "Vote" }).click();
+    await owner.getByPlaceholder("What should we choose?").fill("ZZPOLLQZZ weekend plan?");
+    await owner.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    await owner.getByRole("button", { name: "Start a vote" }).click();
+    await createHeld;
+    console.log("round 1140: poll create POST held in flight");
+    await owner.getByRole("button", { name: "Collapse side panel" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Poll Room 1140")).toBeVisible({ timeout: 60000 });
+    await owner.waitForTimeout(3500);
+    const bannerBeforeRelease = await owner.getByText("ZZPOLLFAILZZ").count();
+    console.log(`round 1140: member in room, banner before release=${bannerBeforeRelease}`);
+    releaseCreate();
+    await owner.waitForTimeout(3000);
+    const bannerCount = await owner.getByText("ZZPOLLFAILZZ").count();
+    console.log(`round 1140: after release banner=${bannerCount}`);
+    expect(bannerBeforeRelease, "poll error before release").toBe(0);
+    expect(bannerCount, "previous account poll error in member room").toBe(0);
+    await expect(owner.locator("header").getByText("Poll Room 1140")).toBeVisible();
+    console.log("round 1140: poll error never landed for member");
+  } finally {
+    releaseCreate();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight plan creation never lands its error in the next account after sign-out (round 1141)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #265 — in-flight context-panel plan
+  // creation ownership. DecisionPanel receives no session
+  // generation: its create handler awaits the POST and then
+  // unconditionally clears the form, refreshes, or calls fail()
+  // on error (the agree/disagree handlers share the shape). A
+  // plan creation still in flight at sign-out therefore drops
+  // its failure banner into whoever signs in next on the same
+  // page. Earlier decision rounds probed create/agree legs
+  // within one session, never across sign-out. Flow at phone
+  // width: the owner creates a plan against a held create POST,
+  // signs out, the member signs in on the same page into the
+  // same room, then the create is released with a 500 — no plan
+  // error may appear for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1141-plan-owner-${unique}@example.com`;
+  const memberEmail = `r1141-plan-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseCreate!: () => void;
+  const createGate = new Promise<void>((r) => { releaseCreate = r; });
+  let createHit!: () => void;
+  const createHeld = new Promise<void>((r) => { createHit = r; });
+  await owner.route("**/groups/*/decisions", async (route) => {
+    if (route.request().method() !== "POST") { await route.continue(); return; }
+    createHit();
+    await createGate;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ZZPLANFAILZZ plan exploded" }) });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Plan Owner 1141", ownerEmail);
+    await registerMobile(member, "Plan Member 1141", memberEmail);
+    await createRoom(owner, "Plan Room 1141");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Plan Room 1141")).toBeVisible({ timeout: 30000 });
+    console.log("round 1141: member joined");
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await owner.getByPlaceholder("What are we planning?").fill("ZZPLANQZZ weekend trip");
+    await owner.getByPlaceholder(/Add details, options/).fill("Saturday or Sunday");
+    await owner.getByRole("button", { name: "Create plan" }).click();
+    await createHeld;
+    console.log("round 1141: plan create POST held in flight");
+    await owner.getByRole("button", { name: "Collapse side panel" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Plan Room 1141")).toBeVisible({ timeout: 60000 });
+    await owner.waitForTimeout(3500);
+    const bannerBeforeRelease = await owner.getByText("ZZPLANFAILZZ").count();
+    console.log(`round 1141: member in room, banner before release=${bannerBeforeRelease}`);
+    releaseCreate();
+    await owner.waitForTimeout(3000);
+    const bannerCount = await owner.getByText("ZZPLANFAILZZ").count();
+    console.log(`round 1141: after release banner=${bannerCount}`);
+    expect(bannerBeforeRelease, "plan error before release").toBe(0);
+    expect(bannerCount, "previous account plan error in member room").toBe(0);
+    await expect(owner.locator("header").getByText("Plan Room 1141")).toBeVisible();
+    console.log("round 1141: plan error never landed for member");
+  } finally {
+    releaseCreate();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight next-step creation never lands its error in the next account after sign-out (round 1142)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #266 — in-flight context-panel next-step
+  // creation ownership. ActionPanel receives no session
+  // generation: its create handler awaits the POST and then
+  // unconditionally clears the form, refreshes, or calls fail()
+  // on error (the status and owner PATCH handlers share the
+  // shape). A next-step creation still in flight at sign-out
+  // therefore drops its failure banner into whoever signs in
+  // next on the same page. Earlier action rounds probed create
+  // and status legs within one session, never across sign-out.
+  // Flow at phone width: the owner creates a next step against
+  // a held create POST, signs out, the member signs in on the
+  // same page into the same room, then the create is released
+  // with a 500 — no next-step error may appear for the member.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1142-step-owner-${unique}@example.com`;
+  const memberEmail = `r1142-step-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  let releaseCreate!: () => void;
+  const createGate = new Promise<void>((r) => { releaseCreate = r; });
+  let createHit!: () => void;
+  const createHeld = new Promise<void>((r) => { createHit = r; });
+  await owner.route("**/groups/*/actions", async (route) => {
+    if (route.request().method() !== "POST") { await route.continue(); return; }
+    createHit();
+    await createGate;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "ZZSTEPFAILZZ next step exploded" }) });
+  });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Step Owner 1142", ownerEmail);
+    await registerMobile(member, "Step Member 1142", memberEmail);
+    await createRoom(owner, "Step Room 1142");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Step Room 1142")).toBeVisible({ timeout: 30000 });
+    console.log("round 1142: member joined");
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context").getByRole("button", { name: "Next" }).click();
+    await owner.getByPlaceholder("What needs to happen next?").fill("ZZSTEPQZZ book the van");
+    await owner.getByRole("button", { name: "Add next step" }).click();
+    await createHeld;
+    console.log("round 1142: next-step create POST held in flight");
+    await owner.getByRole("button", { name: "Collapse side panel" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Step Room 1142")).toBeVisible({ timeout: 60000 });
+    await owner.waitForTimeout(3500);
+    const bannerBeforeRelease = await owner.getByText("ZZSTEPFAILZZ").count();
+    console.log(`round 1142: member in room, banner before release=${bannerBeforeRelease}`);
+    releaseCreate();
+    await owner.waitForTimeout(3000);
+    const bannerCount = await owner.getByText("ZZSTEPFAILZZ").count();
+    console.log(`round 1142: after release banner=${bannerCount}`);
+    expect(bannerBeforeRelease, "next-step error before release").toBe(0);
+    expect(bannerCount, "previous account next-step error in member room").toBe(0);
+    await expect(owner.locator("header").getByText("Step Room 1142")).toBeVisible();
+    console.log("round 1142: next-step error never landed for member");
+  } finally {
+    releaseCreate();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
 });

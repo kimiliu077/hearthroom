@@ -30,6 +30,11 @@ export default defineConfig({
   // fixed by a generous test-environment cap in the API middleware.)
   timeout: 120_000,
   expect: { timeout: 15_000 },
+  // One retry on CI only: hosted-runner timing flakes (slow 2-core
+  // machines) were failing whole shards on single tests that pass
+  // on rerun; a real failure still fails the retry. Local runs
+  // stay at 0 so flakes surface immediately during development.
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: externalBaseURL ?? "http://127.0.0.1:3100",
     trace: "retain-on-failure",
