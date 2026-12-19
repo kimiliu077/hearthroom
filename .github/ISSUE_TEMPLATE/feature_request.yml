@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest an improvement or new feature for Hearthroom
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the pain point or use case motivating this request.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or feature you would like added.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any workarounds or alternative designs you considered.
+    validations:
+      required: false
+  - type: dropdown
+    id: willingness
+    attributes:
+      label: Are you willing to implement this?
+      options:
+        - "Yes, I'd like to submit a PR"
+        - Maybe, with guidance
+        - "No, just suggesting"
+    validations:
+      required: true
