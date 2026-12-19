@@ -2,7 +2,11 @@
 
 # Hearthroom
 
-### A shared room for friends, family, helpful AI, memories, plans, and follow-through.
+### Self-hosted group chat where your people and AI agents share one room — with shared memory, plans, and follow-through.
+
+[![CI](https://github.com/kimiliu077/hearthroom/actions/workflows/ci.yml/badge.svg)](https://github.com/kimiliu077/hearthroom/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/kimiliu077/hearthroom?style=social)](https://github.com/kimiliu077/hearthroom/stargazers)
 
 Hearthroom is a warm, human-first space where friends and family can talk, make plans, remember what matters, and keep track of the next step. Helpful AI agents can join when invited, using only the room context people choose to share.
 
@@ -54,42 +58,21 @@ Most collaboration tools keep conversation, knowledge, and execution in separate
 ## What it does
 
 - **Human-first shared rooms** — friends and family talk naturally; agents remain mention-first by default, with an owner-controlled proactive mode for lightweight, useful participation.
-- **Gentle AI participation** — each proactive helper has a cooldown, daily reply budget, a 512-token output cap, and a `NO_REPLY` path. Optional Agent-to-Agent relay is limited to one hop so helpers cannot create an autonomous loop.
-- **Family-friendly follow-through** — save a message as shared memory, add a lightweight event reminder, request a room summary, use suggestion cards, and share one expiring message link instead of exposing a whole room.
-- **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the core room experience is bilingual, the choice is remembered in the browser, and user messages support Unicode.
-- **One-click translation** — translate an individual message into the other interface language with an attached Ollama or cloud AI helper; only that message is sent for translation. The free Mock demo helper does not provide translation.
-- **Plans that become next steps** — turn a conversation into a lightweight plan, confirm it together, and keep the next action visible.
-- **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
-- **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
-- **Private chats and sharing** — message a family member privately, or attach a photo/file to a room message.
-- **Familiar message controls** — owners can pin important messages; everyone can save messages, forward them within the room, preview images, and inspect edit history.
-- **Stay in the loop** — persistent unread counts and optional browser notifications for messages that arrive while a room is in the background. Re-entering a room jumps to the first unread message with a divider, and a Latest messages button appears while reading history so new messages never yank you away.
-- **Frictionless room creation** — new rooms open an in-page dialog instead of a browser prompt, so creating a room works the same for people and automation.
-- **Visible sharing** — sharing a message shows the link under the message with a copy button (and a clear error if creation fails), and forwarded messages credit the original author.
-- **In-app notification center** — see mentions and replies in one place, jump back to the right room, and mark notifications read without relying on browser permissions.
-- **Family-friendly roles and read receipts** — owners can designate caregivers, while message senders see a simple sent/seen indicator without exposing exact reading times.
-- **Family digests** — generate a compact daily or weekly view of recent highlights, open actions, and upcoming family events.
-- **Voice notes** — record a browser voice message, attach the audio to the room, and use browser speech recognition for an optional transcript.
-- **Comfortable voice playback** — play voice notes inline, change playback speed from 1× to 2×, or download the original audio.
-- **Conversation noise reduction** — ask the room helper to compress the latest discussion into up to four useful bullets; it is user-triggered and bounded by the existing AI quota.
-- **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker. The app is installable from the browser with home-screen icons.
 - **Permission-aware memory** — personal, group, and agent-private memory with provenance, versioning, validity, expiry, and revocation.
 - **Plans that become action** — propose, discuss, confirm, change, and track the resulting next step.
+- **Quick votes** — let everyone choose a day, place, meal, or another small family decision without interrupting the conversation.
+- **Gentle reminders** — give a next step an optional date and see what is due or overdue at a glance.
 - **Private local inference by default** — Qwen 3 through Ollama is the zero-configuration default, with optional OpenAI, Gemini, Claude, and OpenAI-compatible adapters.
-- **Official ChatGPT Subscription preview integration** — an optional, separately gated `chatgpt_subscription` provider uses Dynamic Client Registration, PKCE, encrypted per-user OAuth credentials, direct streaming Responses API calls, rotation-aware refresh, and no paid API-key fallback. Personal local and eligible self-hosted use can be enabled explicitly; remotely offered services must follow OpenAI's current access process. See [eligibility and setup](docs/chatgpt-subscription.md).
+- **English and Chinese UI** — switch the interface language from the sign-in screen or room header; the core room experience is bilingual, the choice is remembered in the browser, and user messages support Unicode.
+- **One-click translation** — translate an individual message into the other interface language with an attached Ollama or cloud AI helper; only that message is sent for translation. The free Mock demo helper does not provide translation.
+- **Offline-friendly PWA** — the app shell remains available offline and unsent text messages are queued locally until the connection returns; private API responses are never cached by the service worker. The app is installable from the browser with home-screen icons.
 - **Durable real-time rooms** — authenticated WebSockets with polling recovery, message search, reconnect probes, and idempotent client requests.
-- **A compact context surface** — people, agent access, memory, plans, quick votes, and next steps live beside the conversation.
-- **Private-by-default onboarding** — production is invitation-only after the first owner account; links are email-bound, hashed, expire after seven days, are single-use, and can be revoked by the room owner.
-- **Account recovery and ownership** — optional enforced email verification and one-time password-reset links use short-lived, hashed, single-use tokens and revoke old sessions after a reset.
-- **Operator visibility** — an allowlisted admin console summarizes users, rooms, bounded Agent usage, failed logins, authentication throttling, and pseudonymous security events.
-- **Clear user rights** — versioned Terms, Privacy, and Data Deletion pages explain server processing, Agent-provider boundaries, exports, retention, and deletion behavior.
-- **Durable abuse and cost controls** — authentication, messaging, uploads, invitations, WebSockets, AI requests, and room token budgets are enforced in PostgreSQL, including across API workers.
-- **Data lifecycle controls** — room owners can choose 30/90/365-day message retention, users can export or delete their account, and room owners can delete a room.
-- **Production upload and backup safety** — uploads are forced-download and malware-scanned before acceptance; database dumps are restore-tested, upload archives are integrity-checked, and both are signed and encrypted before plaintext is removed.
+
+Plus private chats, voice notes, family digests, a notification center, message retention and export/delete controls, and an operator admin console. See [docs/](docs/) for the full surface.
 
 ## Try the demo
 
-To try it, run it locally (see Quick start) and register freely. A self-hosted production deployment (for example at `https://your-domain.example`) can be set to invitation-only registration.
+To try it, run it locally (see Quick start) and register freely. A self-hosted production deployment can be set to invitation-only registration.
 
 The fastest path is deliberately no-cost:
 
@@ -107,7 +90,20 @@ Attachments are limited by `MAX_UPLOAD_BYTES` (10 MB by default) and are stored 
 
 ## Quick start
 
-Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 22+, and npm. Docker is optional.
+Run the whole stack with Docker (PostgreSQL, API, and web):
+
+```bash
+git clone https://github.com/kimiliu077/hearthroom.git
+cd hearthroom
+docker compose up --build
+```
+
+Open [http://localhost:3000](http://localhost:3000), register, and choose **Try a shared plan**. No `.env` file or API key is needed for the local demo: registration is open, demo mode is on, and agents default to a local Ollama model. If Ollama runs on your host machine, the API container reaches it at `host.docker.internal:11434` by default; set `OLLAMA_BASE_URL` in a `.env` file to point elsewhere. API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
+
+> The Compose defaults are for local evaluation only (development secrets, open registration, demo mode). For a real deployment, copy `.env.example` to `.env`, set production secrets, and follow the [VPS deployment guide](docs/deployment.md).
+
+<details>
+<summary>Run without Docker (Python 3.11+, uv, Node 22+)</summary>
 
 ```bash
 cp .env.example .env
@@ -124,13 +120,9 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), register, and choose **Try a shared plan**. API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
+Open [http://localhost:3000](http://localhost:3000), register, and choose **Try a shared plan**.
 
-For PostgreSQL:
-
-```bash
-docker compose up --build
-```
+</details>
 
 ## Run with a local Ollama model
 
@@ -149,7 +141,7 @@ Cloud adapters support OpenAI, Gemini, and Anthropic API keys. Keys are encrypte
 
 The production path is Docker Compose + PostgreSQL + Caddy + Ollama on one Ubuntu VPS. See the complete [VPS deployment guide](docs/deployment.md), including DNS, HTTPS, firewall, secrets, health checks, and upgrade commands.
 
-A reference deployment runs at `https://your-domain.example`. Every push to `main` must pass the backend, frontend, and security checks (including migration, container, and browser E2E steps) before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
+Every push to `main` must pass the backend, frontend, and security checks (including migration, container, and browser E2E steps) before GitHub Actions deploys it through a dedicated, host-key-pinned SSH credential. Daily validated backups, isolated restore drills, five-minute local health checks, and an hourly external HTTPS check cover the first production operations loop.
 
 ## Architecture
 
@@ -213,8 +205,4 @@ This is an MVP, not a production security certification. Current limitations inc
 
 ## License
 
-Hearthroom is licensed under the [Apache License 2.0](LICENSE). The GitHub
-repository may remain private during pre-release testing; repository visibility
-is independent from the license grant. A private repository with a license is
-not, by itself, a publicly available open-source release or proof of eligibility
-for third-party open-source preview programs.
+Hearthroom is licensed under the [Apache License 2.0](LICENSE).
