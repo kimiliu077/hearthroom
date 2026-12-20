@@ -38976,3 +38976,726 @@ test("a double-tapped Create account registers once and shows no error (round 11
     await ctx.close();
   }
 });
+
+test("a double-tapped Create room creates one room (round 1167)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #291 — create-room submit ownership.
+  // createGroup() has no in-flight guard (auth() got one in the
+  // previous round), so a double-tap on Create in the new-room
+  // dialog fires two POST /groups and leaves two identical rooms
+  // in the list. Flow at phone width: hold the create response,
+  // tap Create twice, release; exactly one create call and one
+  // room row may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let createCalls = 0;
+    await page.route("**/groups", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      createCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Room 1167");
+    await page.getByPlaceholder("Email").fill(`r1167-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await page.getByPlaceholder("Room name").fill("ZZDOUBLEROOMZZ");
+    const create = page.getByRole("button", { name: "Create", exact: true });
+    await create.click();
+    await page.waitForTimeout(400);
+    await create.click({ force: true }).catch(() => {});
+    await expect(page.locator("header").getByText("ZZDOUBLEROOMZZ")).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    await page.getByRole("button", { name: "Back to rooms" }).click().catch(() => {});
+    await page.waitForTimeout(1000);
+    const roomRows = await page.locator("aside").locator("button").filter({ hasText: "ZZDOUBLEROOMZZ" }).count();
+    console.log(`round 1167: createCalls=${createCalls} roomRows=${roomRows}`);
+    expect(createCalls, "double-tap fired two create calls").toBe(1);
+    expect(roomRows, "duplicate room rows in list").toBe(1);
+    console.log("round 1167: single room created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Invite sends one invitation (round 1168)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #292 — invite submit ownership.
+  // InviteDialog's submit has no in-flight guard, so a
+  // double-tap on Invite fires two POST /members and mints
+  // two pending invitations (two live links) for the same
+  // email. Flow at phone width: hold the invite response,
+  // tap Invite twice, release; exactly one invite call and
+  // one pending row may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let inviteCalls = 0;
+    await page.route("**/groups/*/members", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      inviteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Invite 1168");
+    await page.getByPlaceholder("Email").fill(`r1168-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite Room 1168");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await page.getByPlaceholder("Their email").fill(`r1168-guest-${unique}@example.com`);
+    const invite = page.getByRole("button", { name: "Invite", exact: true });
+    await invite.click();
+    await page.waitForTimeout(400);
+    await invite.click({ force: true }).catch(() => {});
+    await expect(page.locator("text=/invite=/").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const pendingRows = await page.getByRole("button", { name: "Revoke" }).count();
+    console.log(`round 1168: inviteCalls=${inviteCalls} pendingRows=${pendingRows}`);
+    expect(inviteCalls, "double-tap fired two invite calls").toBe(1);
+    expect(pendingRows, "duplicate pending invitations").toBe(1);
+    console.log("round 1168: single invitation sent");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Start a vote creates one poll (round 1169)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #293 — poll-create submit ownership.
+  // PollPanel's create handler has no in-flight guard, so a
+  // double-tap on Start a vote fires two POST /polls and
+  // leaves two identical votes in the panel. Flow at phone
+  // width: hold the create response, tap Start a vote twice,
+  // release; exactly one create call and one poll card may
+  // exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let pollCalls = 0;
+    await page.route("**/groups/*/polls", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      pollCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Poll 1169");
+    await page.getByPlaceholder("Email").fill(`r1169-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Room 1169");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Vote" }).click();
+    await page.getByPlaceholder("What should we choose?").fill("ZZDOUBLEPOLLZZ weekend?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    const start = page.getByRole("button", { name: "Start a vote" });
+    await start.click();
+    await page.waitForTimeout(400);
+    await start.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEPOLLZZ weekend?").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const pollCards = await page.locator(".context").getByText("ZZDOUBLEPOLLZZ weekend?", { exact: true }).count();
+    console.log(`round 1169: pollCalls=${pollCalls} pollCards=${pollCards}`);
+    expect(pollCalls, "double-tap fired two poll create calls").toBe(1);
+    expect(pollCards, "duplicate poll cards in panel").toBe(1);
+    console.log("round 1169: single poll created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Add memory creates one memory (round 1170)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #294 — memory-create submit ownership.
+  // MemoryPanel's create handler has no in-flight guard, so a
+  // double-tap on Add memory fires two POST /memories and
+  // leaves two identical memory cards. Flow at phone width:
+  // hold the create response, tap Add memory twice, release;
+  // exactly one create call and one memory card may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let memoryCalls = 0;
+    await page.route("**/memories", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      memoryCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Memory 1170");
+    await page.getByPlaceholder("Email").fill(`r1170-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Room 1170");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("ZZDOUBLEMEMZZ dad is allergic to peanuts");
+    const add = page.getByRole("button", { name: "Add memory" });
+    await add.click();
+    await page.waitForTimeout(400);
+    await add.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEMEMZZ dad is allergic to peanuts").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const memoryCards = await page.locator(".context").getByText("ZZDOUBLEMEMZZ dad is allergic to peanuts", { exact: true }).count();
+    console.log(`round 1170: memoryCalls=${memoryCalls} memoryCards=${memoryCards}`);
+    expect(memoryCalls, "double-tap fired two memory create calls").toBe(1);
+    expect(memoryCards, "duplicate memory cards in panel").toBe(1);
+    console.log("round 1170: single memory created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Create plan creates one plan (round 1171)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #295 — plan-create submit ownership.
+  // DecisionPanel's create handler has no in-flight guard, so a
+  // double-tap on Create plan fires two POST decisions and
+  // leaves two identical plan cards. Flow at phone width:
+  // hold the create response, tap Create plan twice, release;
+  // exactly one create call and one plan card may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let planCalls = 0;
+    await page.route("**/decisions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      planCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Plan 1171");
+    await page.getByPlaceholder("Email").fill(`r1171-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Plan Room 1171");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZDOUBLEPLANZZ weekend trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    const add = page.getByRole("button", { name: "Create plan" });
+    await add.click();
+    await page.waitForTimeout(400);
+    await add.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEPLANZZ weekend trip").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const planCards = await page.locator(".context").getByText("ZZDOUBLEPLANZZ weekend trip", { exact: true }).count();
+    console.log(`round 1171: planCalls=${planCalls} planCards=${planCards}`);
+    expect(planCalls, "double-tap fired two plan create calls").toBe(1);
+    expect(planCards, "duplicate plan cards in panel").toBe(1);
+    console.log("round 1171: single plan created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Add next step creates one next step (round 1172)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #296 — action-create submit ownership.
+  // ActionPanel's create handler has no in-flight guard, so a
+  // double-tap on Add next step fires two POST actions and
+  // leaves two identical next-step cards. Flow at phone width:
+  // hold the create response, tap Add next step twice, release;
+  // exactly one create call and one card may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let actionCalls = 0;
+    await page.route("**/actions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      actionCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Action 1172");
+    await page.getByPlaceholder("Email").fill(`r1172-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Room 1172");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Next" }).click();
+    await page.getByPlaceholder("What needs to happen next?").fill("ZZDOUBLEACTIONZZ book the tickets");
+    const add = page.getByRole("button", { name: "Add next step" });
+    await add.click();
+    await page.waitForTimeout(400);
+    await add.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEACTIONZZ book the tickets").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const actionCards = await page.locator(".context").getByText("ZZDOUBLEACTIONZZ book the tickets").count();
+    console.log(`round 1172: actionCalls=${actionCalls} actionCards=${actionCards}`);
+    expect(actionCalls, "double-tap fired two action create calls").toBe(1);
+    expect(actionCards, "duplicate next-step cards in panel").toBe(1);
+    console.log("round 1172: single next step created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a double-tapped Add reminder creates one event (round 1173)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #297 — event-create submit ownership.
+  // EventPanel's create handler has no in-flight guard, so a
+  // double-tap on Add reminder fires two POST events and
+  // leaves two identical event cards. Flow at phone width:
+  // hold the create response, tap Add reminder twice, release;
+  // exactly one create call and one card may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let eventCalls = 0;
+    await page.route("**/events", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      eventCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Event 1173");
+    await page.getByPlaceholder("Email").fill(`r1173-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Room 1173");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    await page.getByPlaceholder("Event name").fill("ZZDOUBLEEVENTZZ grandma birthday");
+    await page.locator('.context input[name="starts_at"]').fill("2030-01-02T18:00");
+    const add = page.getByRole("button", { name: "Add reminder" });
+    await add.click();
+    await page.waitForTimeout(400);
+    await add.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEEVENTZZ grandma birthday").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const eventCards = await page.locator(".context").getByText("ZZDOUBLEEVENTZZ grandma birthday", { exact: true }).count();
+    console.log(`round 1173: eventCalls=${eventCalls} eventCards=${eventCards}`);
+    expect(eventCalls, "double-tap fired two event create calls").toBe(1);
+    expect(eventCards, "duplicate event cards in panel").toBe(1);
+    console.log("round 1173: single event created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("sharing a message twice while the first link is in flight creates one link (round 1174)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #298 — share-link submit ownership.
+  // The message Share action has no in-flight guard, so tapping
+  // Share message link again while the first POST is still in
+  // flight creates a second live share link for the same
+  // message. Flow at phone width: hold the share response,
+  // share, reopen the menu, share again, release; exactly one
+  // share call may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let shareCalls = 0;
+    await page.route("**/share", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      shareCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Share 1174");
+    await page.getByPlaceholder("Email").fill(`r1174-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Share Room 1174");
+    await sendMessage(page, "ZZDOUBLESHAREZZ share me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLESHAREZZ share me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Share message link/ }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Share message link/ }).click();
+    await expect(article.getByRole("button", { name: "Copy link" })).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    console.log(`round 1174: shareCalls=${shareCalls}`);
+    expect(shareCalls, "second share tap fired another share create call").toBe(1);
+    console.log("round 1174: single share link created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("pressing Enter twice while a room send is in flight sends once (round 1175)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #299 — room-send submit ownership.
+  // The Send button is disabled while a send is in flight, but
+  // the composer's Enter handler never checks busy, so a second
+  // Enter during a slow POST fires a second send with a fresh
+  // client_request_id and the room gets the message twice. Flow
+  // at phone width: hold the send response, press Enter twice,
+  // release; exactly one send call and one message may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let sendCalls = 0;
+    await page.route("**/groups/*/messages", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      sendCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Send 1175");
+    await page.getByPlaceholder("Email").fill(`r1175-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Send Room 1175");
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.fill("ZZDOUBLESENDZZ send me once");
+    await composer.press("Enter");
+    await page.waitForTimeout(400);
+    await composer.press("Enter");
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLESENDZZ send me once" }).first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const messageCount = await page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLESENDZZ send me once" }).count();
+    console.log(`round 1175: sendCalls=${sendCalls} messageCount=${messageCount}`);
+    expect(sendCalls, "second Enter fired another send call").toBe(1);
+    expect(messageCount, "duplicate messages in room").toBe(1);
+    console.log("round 1175: single message sent");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("forwarding a message twice while the first forward is in flight forwards once (round 1176)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #300 — forward submit ownership.
+  // The message Forward action has no in-flight guard, so
+  // tapping Forward message again while the first POST is
+  // still in flight creates a second forwarded copy in the
+  // room. Flow at phone width: hold the forward response,
+  // forward, reopen the menu, forward again, release; exactly
+  // one forward call may fire. (A DM Enter double-send probe
+  // ran green before any fix — implicit form submission is
+  // blocked while the Send button is disabled — so that chain
+  // was abandoned and restored; do not reselect it.)
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let forwardCalls = 0;
+    await page.route("**/forward", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      forwardCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("dialog", (dialog) => { void dialog.accept(""); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Forward 1176");
+    await page.getByPlaceholder("Email").fill(`r1176-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Forward Room 1176");
+    await sendMessage(page, "ZZDOUBLEFWDZZ forward me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEFWDZZ forward me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Forward message/ }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Forward message/ }).click();
+    await page.waitForTimeout(4000);
+    const copies = await page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEFWDZZ forward me once" }).count();
+    console.log(`round 1176: forwardCalls=${forwardCalls} copies=${copies}`);
+    expect(forwardCalls, "second forward tap fired another forward call").toBe(1);
+    expect(copies, "original plus more than one forwarded copy").toBe(2);
+    console.log("round 1176: single forward created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("remembering a message twice while the first remember is in flight creates one memory (round 1177)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #301 — remember submit ownership.
+  // The message Remember action has no in-flight guard, so
+  // tapping Remember again while the first POST is still in
+  // flight creates a second identical memory card. Flow at
+  // phone width: hold the remember response, remember, reopen
+  // the menu, remember again, release; exactly one remember
+  // call may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let rememberCalls = 0;
+    await page.route("**/remember", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      rememberCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Remember 1177");
+    await page.getByPlaceholder("Email").fill(`r1177-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Remember Room 1177");
+    await sendMessage(page, "ZZDOUBLEREMZZ remember me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEREMZZ remember me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Remember", exact: true }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Remember", exact: true }).click();
+    await page.waitForTimeout(4000);
+    console.log(`round 1177: rememberCalls=${rememberCalls}`);
+    expect(rememberCalls, "second remember tap fired another remember call").toBe(1);
+    console.log("round 1177: single memory created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("pinning a message twice while the first pin is in flight pins once (round 1178)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #302 — pin toggle submit ownership.
+  // The message Pin action has no in-flight guard and the
+  // endpoint toggles, so tapping Pin message again while the
+  // first POST is still in flight toggles the pin straight
+  // back off — the owner asked to pin and ends unpinned. Flow
+  // at phone width: hold the pin response, pin, reopen the
+  // menu, pin again, release; exactly one pin call may fire
+  // and the message stays pinned.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let pinCalls = 0;
+    await page.route("**/pin", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      pinCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Pin 1178");
+    await page.getByPlaceholder("Email").fill(`r1178-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Pin Room 1178");
+    await sendMessage(page, "ZZDOUBLEPINZZ pin me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEPINZZ pin me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Pin message", exact: true }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Pin message", exact: true }).click();
+    await page.waitForTimeout(4000);
+    const pinnedIcons = await article.locator('[aria-label="Pinned"]').count();
+    console.log(`round 1178: pinCalls=${pinCalls} pinnedIcons=${pinnedIcons}`);
+    expect(pinCalls, "second pin tap fired another pin call").toBe(1);
+    expect(pinnedIcons, "message did not stay pinned").toBe(1);
+    console.log("round 1178: single pin applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saving a message twice while the first save is in flight saves once (round 1179)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #303 — save toggle submit ownership.
+  // The message Save action has no in-flight guard and the
+  // endpoint toggles, so tapping Save message again while the
+  // first POST is still in flight toggles the save straight
+  // back off — the user asked to save and ends unsaved. Flow
+  // at phone width: hold the save response, save, reopen the
+  // menu, save again, release; exactly one save call may fire
+  // and the menu then offers Unsave.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let saveCalls = 0;
+    await page.route("**/save", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      saveCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Save 1179");
+    await page.getByPlaceholder("Email").fill(`r1179-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Save Room 1179");
+    await sendMessage(page, "ZZDOUBLESAVEZZ save me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLESAVEZZ save me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Save message", exact: true }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Save message", exact: true }).click();
+    await page.waitForTimeout(4000);
+    await article.getByRole("button", { name: "More actions" }).click();
+    const unsaveVisible = await article.getByRole("button", { name: "Unsave message", exact: true }).isVisible().catch(() => false);
+    console.log(`round 1179: saveCalls=${saveCalls} unsaveVisible=${unsaveVisible}`);
+    expect(saveCalls, "second save tap fired another save call").toBe(1);
+    expect(unsaveVisible, "message did not stay saved").toBe(true);
+    console.log("round 1179: single save applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reacting to a message twice while the first reaction is in flight reacts once (round 1180)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #304 — reaction toggle submit
+  // ownership. The quick-reaction buttons have no in-flight
+  // guard and the endpoint toggles, so tapping the same emoji
+  // again while the first POST is still in flight removes the
+  // reaction the user just added. Flow at phone width: hold
+  // the reactions response, react, reopen the menu, react the
+  // same emoji again, release; exactly one reactions call may
+  // fire and the reaction chip stays.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let reactCalls = 0;
+    await page.route("**/reactions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      reactCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double React 1180");
+    await page.getByPlaceholder("Email").fill(`r1180-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "React Room 1180");
+    await sendMessage(page, "ZZDOUBLEREACTZZ react to me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEREACTZZ react to me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await page.waitForTimeout(4000);
+    const chips = await article.locator("span").filter({ hasText: "👍 1" }).count();
+    console.log(`round 1180: reactCalls=${reactCalls} chips=${chips}`);
+    expect(reactCalls, "second reaction tap fired another reactions call").toBe(1);
+    expect(chips, "reaction did not stay").toBe(1);
+    console.log("round 1180: single reaction applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("adding a plan next step twice while the first add is in flight creates one step (round 1181)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #305 — plan next-step submit
+  // ownership. The plan card's Add next step button has no
+  // in-flight guard, so tapping it again while the first
+  // POST actions is still in flight (and answering the prompt
+  // again) creates a second identical next-step card. Flow at
+  // phone width: create a plan, hold the actions response,
+  // add a next step twice, release; exactly one actions call
+  // may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let actionCalls = 0;
+    await page.route("**/actions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      actionCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("dialog", (dialog) => { void dialog.accept("ZZDOUBLESTEPZZ book the venue"); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Step 1181");
+    await page.getByPlaceholder("Email").fill(`r1181-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Step Room 1181");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZSTEPPLANZZ launch party");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.locator(".context").getByText("ZZSTEPPLANZZ launch party").first()).toBeVisible({ timeout: 60000 });
+    const addStep = page.locator(".context").getByRole("button", { name: "Add next step", exact: true });
+    await addStep.click();
+    await page.waitForTimeout(400);
+    await addStep.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(4000);
+    console.log(`round 1181: actionCalls=${actionCalls}`);
+    expect(actionCalls, "second add-step tap fired another actions call").toBe(1);
+    console.log("round 1181: single next step created");
+  } finally {
+    await ctx.close();
+  }
+});
