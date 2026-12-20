@@ -190,6 +190,11 @@ export default function Home() {
   // disable the Send button of the room the user switched to.
   const [busyRooms, setBusyRooms] = useState<Record<string, boolean>>({});
   const busy = !!busyRooms[gid];
+  // Synchronous twin of busyRooms for send(): the button reads
+  // busy, but the composer's Enter handler does not, so a second
+  // Enter during a slow POST used to send the message twice
+  // (round 1175).
+  const sendInFlightRef = useRef<Record<string, boolean>>({});
   const [panel, setPanel] = useState<Panel>("people");
   // The drawer is in-grid at ≥1208px but a fixed overlay below it, so it
   // only opens by default where it does not cover the thread: at 851–
@@ -777,6 +782,10 @@ export default function Home() {
   // Create account fired two register calls, and the second
   // one's 409 bannered the signed-in app.
   const authSubmittingRef = useRef(false);
+  // One room creation at a time (round 1167): a double-tap on
+  // Create in the new-room dialog fired two POST /groups and
+  // left two identical rooms in the list.
+  const createGroupSubmittingRef = useRef(false);
   // Bumped on sign-out so insight requests still in flight for the
   // outgoing account drop their result instead of installing it
   // into the next account on a shared browser.
@@ -1725,6 +1734,8 @@ export default function Home() {
     // 1134, the DM send's round 1133 guard).
     const gen = sessionGenRef.current;
     const onScreen = () => refreshParams.current.gid === sendGid;
+    if (sendInFlightRef.current[sendGid]) return;
+    sendInFlightRef.current[sendGid] = true;
     setBusyRooms((current) => ({ ...current, [sendGid]: true }));
     // Agents @-mentioned by this send, and its client_request_id: the
     // stop-while-sending bookkeeping in the catch below needs both after
@@ -1955,6 +1966,7 @@ export default function Home() {
         setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN);
       } else fail(e);
     } finally {
+      sendInFlightRef.current[sendGid] = false;
       setBusyRooms((current) => ({ ...current, [sendGid]: false }));
     }
   }
@@ -2164,6 +2176,8 @@ export default function Home() {
     if (name === undefined) { setCreateRoomName(""); setCreateRoomError(""); setCreateRoomOpen(true); return false; }
     const value = name.trim();
     if (!value) return false;
+    if (createGroupSubmittingRef.current) return false;
+    createGroupSubmittingRef.current = true;
     const gen = sessionGenRef.current;
     try {
       const g = await call("/groups", token, {
@@ -2181,6 +2195,8 @@ export default function Home() {
     } catch (e) {
       if (gen === sessionGenRef.current) fail(e);
       return false;
+    } finally {
+      createGroupSubmittingRef.current = false;
     }
   }
   async function deleteRoom() {
@@ -3351,6 +3367,30 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const [remembered, setRemembered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(null);
+  // One share-link creation at a time (round 1174): tapping
+  // Share message link again while the first POST was still
+  // in flight created a second live share link.
+  const shareSubmittingRef = useRef(false);
+  // Same for forwarding (round 1176): a second Forward tap
+  // while the first POST was in flight created a second
+  // forwarded copy in the room.
+  const forwardSubmittingRef = useRef(false);
+  // Same for Remember (round 1177): a second Remember tap
+  // while the first POST was in flight created a second
+  // identical memory card.
+  const rememberSubmittingRef = useRef(false);
+  // Same for Pin (round 1178): the endpoint toggles, so a
+  // second Pin tap while the first POST was in flight
+  // toggled the pin straight back off.
+  const pinSubmittingRef = useRef(false);
+  // Same for Save (round 1179): the endpoint toggles, so a
+  // second Save tap while the first POST was in flight
+  // toggled the save straight back off.
+  const saveSubmittingRef = useRef(false);
+  // Same for quick reactions (round 1180): the endpoint
+  // toggles, so tapping the same emoji again while the first
+  // POST was in flight removed the reaction just added.
+  const reactSubmittingRef = useRef(false);
   useEffect(() => {
     if (!menuOpen) return;
     // The message menu sits above floating panels (tray): one
@@ -3400,20 +3440,20 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                 <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
                 <div role="menu" className="msg-menu absolute right-0 top-full z-50 mt-1 flex flex-col gap-1">
                   <div className="flex gap-1 border-b border-[#30394b] pb-1">
-                    {quickReactions.map((emoji) => <button key={emoji} onClick={() => { setMenuOpen(false); void onReact(emoji); }} className="flex-1 rounded-md px-1 py-1 text-center text-lg hover:bg-[#dde5d6]" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
+                    {quickReactions.map((emoji) => <button key={emoji} onClick={() => { setMenuOpen(false); if (reactSubmittingRef.current) return; reactSubmittingRef.current = true; void onReact(emoji).finally(() => { reactSubmittingRef.current = false; }); }} className="flex-1 rounded-md px-1 py-1 text-center text-lg hover:bg-[#dde5d6]" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
                   </div>
                   <button onClick={() => { setMenuOpen(false); onReply(); }} className="msg-menu-item"><Icon name="reply" size={16} /> {t("message.reply")}</button>
                   <button
-                    onClick={async () => { setMenuOpen(false); if (await onRemember()) setRemembered(true); }}
+                    onClick={async () => { setMenuOpen(false); if (rememberSubmittingRef.current) return; rememberSubmittingRef.current = true; try { if (await onRemember()) setRemembered(true); } finally { rememberSubmittingRef.current = false; } }}
                     className="msg-menu-item"
                   >
                     {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
                   </button>
-                  {canShare && <button onClick={() => { setMenuOpen(false); void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
-                  <button onClick={() => { setMenuOpen(false); void onSave(); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
-                  <button onClick={() => { setMenuOpen(false); void onForward(); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
+                  {canShare && <button onClick={() => { setMenuOpen(false); if (shareSubmittingRef.current) return; shareSubmittingRef.current = true; void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })).finally(() => { shareSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
+                  <button onClick={() => { setMenuOpen(false); if (saveSubmittingRef.current) return; saveSubmittingRef.current = true; void onSave().finally(() => { saveSubmittingRef.current = false; }); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
+                  <button onClick={() => { setMenuOpen(false); if (forwardSubmittingRef.current) return; forwardSubmittingRef.current = true; void onForward().finally(() => { forwardSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
-                  {canPin && <button onClick={() => { setMenuOpen(false); void onPin(); }} className="msg-menu-item">{m.is_pinned ? <Icon name="pin" size={16} /> : <Icon name="map-pin" size={16} />} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
+                  {canPin && <button onClick={() => { setMenuOpen(false); if (pinSubmittingRef.current) return; pinSubmittingRef.current = true; void onPin().finally(() => { pinSubmittingRef.current = false; }); }} className="msg-menu-item">{m.is_pinned ? <Icon name="pin" size={16} /> : <Icon name="map-pin" size={16} />} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
                   {m.sender_type === "agent" && <>
                     <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{m.my_feedback === 5 ? <Icon name="check" size={16} /> : null}{language === "zh" ? "有帮助" : "Helpful"}</button>
                     <button onClick={() => { setMenuOpen(false); void onFeedback(1); }} className="msg-menu-item">{m.my_feedback === 1 ? <Icon name="check" size={16} /> : null}{language === "zh" ? "没帮助" : "Not helpful"}</button>
@@ -3669,6 +3709,10 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
+  // One event creation at a time (round 1173): a double-tap
+  // on Add reminder fired two POST events and left two
+  // identical event cards.
+  const eventSubmittingRef = useRef(false);
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -3760,7 +3804,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); if (sessionGenRef && gen !== sessionGenRef.current) return; form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } }}>
+    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (eventSubmittingRef.current) return; eventSubmittingRef.current = true; const form = e.currentTarget; const f=new FormData(form); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); if (sessionGenRef && gen !== sessionGenRef.current) return; form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventSubmittingRef.current = false; } }}>
       <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
       <input name="starts_at" type="datetime-local" className="field" required />
       <input name="ends_at" type="datetime-local" className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
@@ -4097,6 +4141,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
 function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [v, setV] = useState(""), [expiry, setExpiry] = useState("");
+  // One memory creation at a time (round 1170): a double-tap
+  // on Add memory fired two POST /memories and left two
+  // identical memory cards.
+  const memorySubmittingRef = useRef(false);
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [memorySearch, setMemorySearch] = useState("");
   // Client-side filter only: GET /memories already returns every visible
@@ -4116,6 +4164,8 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (memorySubmittingRef.current) return;
+          memorySubmittingRef.current = true;
           // A create still in flight at sign-out must not land its
           // ctx install / form clear / error banner in the next
           // account on this page (round 1145).
@@ -4142,6 +4192,8 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
             setExpiry("");
           } catch (e) {
             if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+          } finally {
+            memorySubmittingRef.current = false;
           }
         }}
         className="mb-4"
@@ -4260,6 +4312,10 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
   const [question, setQuestion] = useState(""),
     [options, setOptions] = useState(""),
     [choices, setChoices] = useState<Record<string, string[]>>({});
+  // One poll creation at a time (round 1169): a double-tap on
+  // Start a vote fired two POST /polls and left two identical
+  // votes in the panel.
+  const pollSubmittingRef = useRef(false);
   return (
     <>
       <PanelTitle title={language === "zh" ? "快速投票" : "Quick votes"} />
@@ -4269,6 +4325,8 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (pollSubmittingRef.current) return;
+          pollSubmittingRef.current = true;
           const values = options.split("\n").map((x) => x.trim()).filter(Boolean);
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
@@ -4285,6 +4343,8 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
             refresh();
           } catch (e) {
             if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+          } finally {
+            pollSubmittingRef.current = false;
           }
         }}
         className="mb-4"
@@ -4359,6 +4419,14 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState(""),
     [policy, setPolicy] = useState("all_humans");
+  // One plan creation at a time (round 1171): a double-tap
+  // on Create plan fired two POST decisions and left two
+  // identical plan cards.
+  const planSubmittingRef = useRef(false);
+  // One plan next-step creation at a time (round 1181): a
+  // second Add next step tap while the first POST actions
+  // was in flight created a second identical step card.
+  const stepSubmittingRef = useRef(false);
   return (
     <>
       <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
@@ -4370,6 +4438,8 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (planSubmittingRef.current) return;
+          planSubmittingRef.current = true;
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
           // on this page (round 1141).
@@ -4390,6 +4460,8 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
             refresh();
           } catch (e) {
             if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+          } finally {
+            planSubmittingRef.current = false;
           }
         }}
         className="mb-4"
@@ -4486,23 +4558,29 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           {d.state !== "SUPERSEDED" && (
             <button
               onClick={async () => {
-                const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
-                if (!title) return;
-                // A next-step request still in flight at sign-out
-                // must not land its refresh / error banner in the
-                // next account on this page (round 1143).
-                const gen = sessionGenRef?.current;
+                if (stepSubmittingRef.current) return;
+                stepSubmittingRef.current = true;
                 try {
-                  await call(`/groups/${gid}/actions`, token, {
-                    method: "POST",
-                    body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
-                  });
-                } catch (e) {
-                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                  return;
+                  const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
+                  if (!title) return;
+                  // A next-step request still in flight at sign-out
+                  // must not land its refresh / error banner in the
+                  // next account on this page (round 1143).
+                  const gen = sessionGenRef?.current;
+                  try {
+                    await call(`/groups/${gid}/actions`, token, {
+                      method: "POST",
+                      body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
+                    });
+                  } catch (e) {
+                    if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                    return;
+                  }
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
+                  refresh();
+                } finally {
+                  stepSubmittingRef.current = false;
                 }
-                if (sessionGenRef && gen !== sessionGenRef.current) return;
-                refresh();
               }}
               className="ml-2 text-xs text-cyan-300"
             >
@@ -4547,6 +4625,10 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
 function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [v, setV] = useState(""), [dueAt, setDueAt] = useState(""), [ownerId, setOwnerId] = useState(me.id);
+  // One next-step creation at a time (round 1172): a double-tap
+  // on Add next step fired two POST actions and left two
+  // identical next-step cards.
+  const actionSubmittingRef = useRef(false);
   // "now" lives in state, refreshed by an effect + a 60s timer: calling
   // Date.now() during render trips the React Compiler lint in CI (the
   // Events panel uses the same pattern for its expired tags).
@@ -4562,6 +4644,8 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (actionSubmittingRef.current) return;
+          actionSubmittingRef.current = true;
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
           // on this page (round 1142).
@@ -4582,6 +4666,8 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
             refresh();
           } catch (e) {
             if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+          } finally {
+            actionSubmittingRef.current = false;
           }
         }}
         className="mb-4"
@@ -4785,6 +4871,10 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   const [inviteExpires, setInviteExpires] = useState("");
   const [alreadyMember, setAlreadyMember] = useState("");
   const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
+  // One invite at a time (round 1168): a double-tap on Invite
+  // fired two POST /members and minted two pending invitations
+  // (two live links) for the same email.
+  const inviteSubmittingRef = useRef(false);
   const stale = (gen: number) => gen !== sessionGenRef.current;
   const loadInvites = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
   // Pending rows and the link box show date + time: a date alone hides
@@ -4809,6 +4899,8 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (inviteSubmittingRef.current) return;
+          inviteSubmittingRef.current = true;
           const f = new FormData(e.currentTarget);
           const gen = sessionGenRef.current;
           try {
@@ -4836,6 +4928,8 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
             close();
           } catch (e) {
             if (!stale(gen)) fail(e);
+          } finally {
+            inviteSubmittingRef.current = false;
           }
         }}
       >
