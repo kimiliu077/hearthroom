@@ -39699,3 +39699,830 @@ test("adding a plan next step twice while the first add is in flight creates one
     await ctx.close();
   }
 });
+
+test("changing an approved plan twice while the first supersede is in flight replaces once (round 1182)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #306 — plan supersede submit
+  // ownership. The plan card's Change plan button has no
+  // in-flight guard, so tapping it again while the first
+  // POST supersede is still in flight (and answering both
+  // prompts again) fires a second supersede against the same
+  // plan. Flow at phone width: create and approve a plan,
+  // hold the supersede response, change the plan twice,
+  // release; exactly one supersede call may fire and exactly
+  // one replacement card may exist.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let supersedeCalls = 0;
+    await page.route("**/supersede", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      supersedeCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("dialog", (dialog) => {
+      const msg = dialog.message();
+      void dialog.accept(msg.includes("title") ? "ZZDOUBLECHANGEZZ revised plan" : "revised details");
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Change 1182");
+    await page.getByPlaceholder("Email").fill(`r1182-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Change Room 1182");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZCHANGEPLANZZ original plan");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.locator(".context").getByText("ZZCHANGEPLANZZ original plan").first()).toBeVisible({ timeout: 60000 });
+    await page.locator(".context").getByRole("button", { name: "I agree", exact: true }).click();
+    const change = page.locator(".context").getByRole("button", { name: "Change plan", exact: true });
+    await expect(change).toBeVisible({ timeout: 60000 });
+    await change.click();
+    await page.waitForTimeout(400);
+    await change.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLECHANGEZZ revised plan").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    const replacementCards = await page.locator(".context").getByText("ZZDOUBLECHANGEZZ revised plan", { exact: true }).count();
+    console.log(`round 1182: supersedeCalls=${supersedeCalls} replacementCards=${replacementCards}`);
+    expect(supersedeCalls, "second change-plan tap fired another supersede call").toBe(1);
+    expect(replacementCards, "duplicate replacement plan cards in panel").toBe(1);
+    console.log("round 1182: single replacement created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("revoking a pending invite twice while the first revoke is in flight revokes once (round 1183)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #307 — pending-invite revoke submit
+  // ownership. The Revoke button on a pending-invitation row has
+  // no in-flight guard, so tapping it again while the first
+  // DELETE invites is still in flight fires a second DELETE
+  // against the same invite; the invite is already gone, so the
+  // second call 404s and an "Invitation not found" banner lands
+  // even though the revoke worked. Flow at phone width: invite
+  // a ghost address, hold the DELETE response, tap Revoke
+  // twice, release; exactly one DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ghostEmail = `r1183-ghost-${unique}@example.com`;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let revokeCalls = 0;
+    await page.route("**/invites/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      revokeCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Revoke 1183");
+    await page.getByPlaceholder("Email").fill(`r1183-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Revoke Room 1183");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(page.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Their email").fill(ghostEmail);
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(page.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
+    const row = page.locator("div.mt-2", { hasText: ghostEmail });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    const revoke = row.getByRole("button", { name: "Revoke", exact: true });
+    await revoke.click();
+    await page.waitForTimeout(400);
+    await revoke.click({ force: true }).catch(() => {});
+    await expect(page.locator("div.mt-2", { hasText: ghostEmail })).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.getByText("Invitation not found").count();
+    console.log(`round 1183: revokeCalls=${revokeCalls} banner=${banner}`);
+    expect(revokeCalls, "second revoke tap fired another DELETE").toBe(1);
+    expect(banner, "spurious not-found banner after successful revoke").toBe(0);
+    console.log("round 1183: single revoke applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting an event twice while the first delete is in flight deletes once (round 1184)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #308 — event delete submit ownership.
+  // The event card's delete (x) button has no in-flight guard,
+  // so tapping it again while the first DELETE events is still
+  // in flight fires a second DELETE against the same event;
+  // the event is already gone, so the second call 404s and an
+  // "Event not found" banner lands even though the delete
+  // worked. Flow at phone width: create an event, hold the
+  // DELETE response, tap delete twice, release; exactly one
+  // DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    await page.route("**/events/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Event Delete 1184");
+    await page.getByPlaceholder("Email").fill(`r1184-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Delete Room 1184");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await page.getByPlaceholder("Event name").fill("ZZDOUBLEEVENTZZ picnic");
+    await page.locator(".context").locator("input[name=\"starts_at\"]").fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    const title = page.locator(".context").getByText("ZZDOUBLEEVENTZZ picnic", { exact: true });
+    await expect(title).toBeVisible({ timeout: 60000 });
+    const card = title.locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    const del = card.getByRole("button", { name: "×", exact: true });
+    await del.click();
+    await page.waitForTimeout(400);
+    await del.click({ force: true }).catch(() => {});
+    await expect(page.locator(".context").getByText("ZZDOUBLEEVENTZZ picnic", { exact: true })).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.getByText("Event not found").count();
+    console.log(`round 1184: deleteCalls=${deleteCalls} banner=${banner}`);
+    expect(deleteCalls, "second delete tap fired another DELETE").toBe(1);
+    expect(banner, "spurious not-found banner after successful delete").toBe(0);
+    console.log("round 1184: single delete applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a message twice while the first delete is in flight deletes once (round 1185)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #309 — message delete submit
+  // ownership. The message Delete action has no in-flight
+  // guard, so reopening the menu and deleting again (confirming
+  // again) while the first DELETE messages is still in flight
+  // fires a second DELETE against the same message; the
+  // message is already gone, so the second call 404s and a
+  // "Deletable message not found" banner lands even though the
+  // delete worked. Flow at phone width: send a message, hold
+  // the DELETE response, delete twice, release; exactly one
+  // DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    await page.route("**/messages/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("dialog", (dialog) => { void dialog.accept(); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Msg Delete 1185");
+    await page.getByPlaceholder("Email").fill(`r1185-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Msg Delete Room 1185");
+    await sendMessage(page, "ZZDOUBLEMSGDELZZ delete me once");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEMSGDELZZ delete me once" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.waitForTimeout(400);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.locator("article[data-message-id]").filter({ hasText: "ZZDOUBLEMSGDELZZ delete me once" })).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.getByText("Deletable message not found").count();
+    console.log(`round 1185: deleteCalls=${deleteCalls} banner=${banner}`);
+    expect(deleteCalls, "second delete tap fired another DELETE").toBe(1);
+    expect(banner, "spurious not-found banner after successful delete").toBe(0);
+    console.log("round 1185: single delete applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("removing a member twice while the first remove is in flight removes once (round 1186)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #310 — member remove submit
+  // ownership. The People panel's two-step Remove has no
+  // in-flight guard: after Confirm remove? the button flips
+  // back to Remove while the DELETE members is still in
+  // flight, so walking the two steps again fires a second
+  // DELETE against the same member; the membership is already
+  // inactive, so the second call 403s and an "Active group
+  // membership required" banner lands even though the remove
+  // worked. Flow at phone width: invite a member, hold the
+  // DELETE response, remove twice, release; exactly one
+  // DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1186-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    let removeCalls = 0;
+    await owner.route("**/members/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      removeCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await registerMobile(owner, "Double Remove 1186 Owner", `r1186-owner-${unique}@example.com`);
+    await registerMobile(member, "Double Remove 1186 Member", memberEmail);
+    await createRoom(owner, "Remove Room 1186");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Remove Room 1186")).toBeVisible({ timeout: 60000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = owner.locator(".context");
+    await expect(drawer.getByText("Double Remove 1186 Member")).toBeVisible({ timeout: 15000 });
+    await drawer.getByRole("button", { name: "Remove", exact: true }).click();
+    await drawer.getByRole("button", { name: "Confirm remove?", exact: true }).click();
+    await owner.waitForTimeout(400);
+    await drawer.getByRole("button", { name: "Remove", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await drawer.getByRole("button", { name: "Confirm remove?", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(drawer.getByText("Double Remove 1186 Member")).toHaveCount(0, { timeout: 15000 });
+    await owner.waitForTimeout(4000);
+    const banner = await owner.getByText("Active group membership required").count();
+    console.log(`round 1186: removeCalls=${removeCalls} banner=${banner}`);
+    expect(removeCalls, "second remove walk fired another DELETE").toBe(1);
+    expect(banner, "spurious membership banner after successful remove").toBe(0);
+    console.log("round 1186: single remove applied");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("transferring ownership twice while the first transfer is in flight transfers once (round 1187)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #311 — ownership transfer submit
+  // ownership. The People panel's two-step Transfer has no
+  // in-flight guard: after Confirm transfer? the button flips
+  // back to Transfer while the POST transfer is still in
+  // flight, so walking the two steps again fires a second
+  // POST; ownership has already moved, so the second call
+  // 403s and an "Owner role required" banner lands even
+  // though the transfer worked. Flow at phone width: invite
+  // a member, hold the POST response, transfer twice,
+  // release; exactly one POST may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1187-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    let transferCalls = 0;
+    await owner.route("**/transfer", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      transferCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await registerMobile(owner, "Double Transfer 1187 Owner", `r1187-owner-${unique}@example.com`);
+    await registerMobile(member, "Double Transfer 1187 Member", memberEmail);
+    await createRoom(owner, "Transfer Room 1187");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Transfer Room 1187")).toBeVisible({ timeout: 60000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = owner.locator(".context");
+    await expect(drawer.getByText("Double Transfer 1187 Member")).toBeVisible({ timeout: 15000 });
+    await drawer.getByRole("button", { name: "Transfer", exact: true }).click();
+    await drawer.getByRole("button", { name: "Confirm transfer?", exact: true }).click();
+    await owner.waitForTimeout(400);
+    await drawer.getByRole("button", { name: "Transfer", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await drawer.getByRole("button", { name: "Confirm transfer?", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(drawer.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0, { timeout: 15000 });
+    await owner.waitForTimeout(4000);
+    const banner = await owner.getByText("Owner role required").count();
+    console.log(`round 1187: transferCalls=${transferCalls} banner=${banner}`);
+    expect(transferCalls, "second transfer walk fired another POST").toBe(1);
+    expect(banner, "spurious owner banner after successful transfer").toBe(0);
+    console.log("round 1187: single transfer applied");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("removing a helper twice while the first remove is in flight removes once (round 1188)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #312 — helper remove submit
+  // ownership. The People panel's two-step helper Remove has
+  // no in-flight guard: after Confirm remove? the button
+  // flips back to Remove while the DELETE agents is still in
+  // flight, so walking the two steps again fires a second
+  // DELETE; the link is already inactive, so the second
+  // call 404s and an "Attached agent not found" banner lands
+  // even though the remove worked. Flow at phone width: add
+  // a helper, hold the DELETE response, remove twice,
+  // release; exactly one DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let removeCalls = 0;
+    await page.route("**/groups/*/agents/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      removeCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Helper Remove 1188");
+    await page.getByPlaceholder("Email").fill(`r1188-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Remove Room 1188");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Helper1188");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Helper1188" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Helper1188")).toBeVisible({ timeout: 15000 });
+    const helperCard = drawer.locator("div:has(> div > span > b:text-is('Helper1188'))");
+    await helperCard.getByRole("button", { name: "Remove", exact: true }).click();
+    await helperCard.getByRole("button", { name: "Confirm remove?", exact: true }).click();
+    await page.waitForTimeout(400);
+    await helperCard.getByRole("button", { name: "Remove", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await helperCard.getByRole("button", { name: "Confirm remove?", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(page.getByRole("button", { name: "Helper1188" })).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.getByText("Attached agent not found").count();
+    console.log(`round 1188: removeCalls=${removeCalls} banner=${banner}`);
+    expect(removeCalls, "second remove walk fired another DELETE").toBe(1);
+    expect(banner, "spurious attached-agent banner after successful remove").toBe(0);
+    console.log("round 1188: single helper remove applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a helper twice while the first delete is in flight deletes once (round 1189)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #313 — helper delete submit
+  // ownership. The People panel's two-step helper Delete has
+  // no in-flight guard: after Confirm delete? the button
+  // flips back to Delete while the DELETE agents is still
+  // in flight, so walking the two steps again fires a
+  // second DELETE; the agent row is already gone, so the
+  // second call 404s and an "Agent not found" banner lands
+  // even though the delete worked. Flow at phone width: add
+  // a helper, hold the DELETE response, delete twice,
+  // release; exactly one DELETE may fire.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    await page.route("**/agents/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Helper Delete 1189");
+    await page.getByPlaceholder("Email").fill(`r1189-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Delete Room 1189");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Helper1189");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Helper1189" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Helper1189")).toBeVisible({ timeout: 15000 });
+    const helperCard = drawer.locator("div:has(> div > span > b:text-is('Helper1189'))");
+    await helperCard.getByRole("button", { name: "Delete", exact: true }).click();
+    await helperCard.getByRole("button", { name: "Confirm delete?", exact: true }).click();
+    await page.waitForTimeout(400);
+    await helperCard.getByRole("button", { name: "Delete", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await helperCard.getByRole("button", { name: "Confirm delete?", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(page.getByRole("button", { name: "Helper1189" })).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.getByText("Agent not found").count();
+    console.log(`round 1189: deleteCalls=${deleteCalls} banner=${banner}`);
+    expect(deleteCalls, "second delete walk fired another DELETE").toBe(1);
+    expect(banner, "spurious agent banner after successful delete").toBe(0);
+    console.log("round 1189: single helper delete applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saving a memory edit twice while the first save is in flight saves once (round 1190)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #314 — memory edit-save submit
+  // ownership. MemoryPanel's edit form has no in-flight
+  // guard: the form stays mounted while the PATCH memories
+  // is in flight, so a double-tap on Save fires a second
+  // PATCH and the card version jumps two steps (v1 to v3)
+  // for one edit. Flow at phone width: add a memory, edit
+  // it, hold the PATCH response, tap Save twice, release;
+  // exactly one PATCH may fire and the card must read v2.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/memories/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Memory Edit 1190");
+    await page.getByPlaceholder("Email").fill(`r1190-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Edit Room 1190");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("ZZEDITMEMZZ dad is allergic to peanuts");
+    await page.getByRole("button", { name: "Add memory" }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("ZZEDITMEMZZ dad is allergic to peanuts").first()).toBeVisible({ timeout: 60000 });
+    await drawer.getByRole("button", { name: "Edit", exact: true }).first().click();
+    const contentBox = drawer.getByLabel("Memory content");
+    await expect(contentBox).toBeVisible({ timeout: 15000 });
+    await contentBox.fill("ZZEDITMEMZZ dad is allergic to walnuts");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await page.waitForTimeout(400);
+    await save.click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(drawer.getByText("ZZEDITMEMZZ dad is allergic to walnuts").first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    const v3 = await drawer.getByText("v3 · current").count();
+    const v2 = await drawer.getByText("v2 · current").count();
+    console.log(`round 1190: patchCalls=${patchCalls} v2=${v2} v3=${v3}`);
+    expect(patchCalls, "double-tap fired two memory edit PATCH calls").toBe(1);
+    expect(v3, "memory version jumped two steps for one edit").toBe(0);
+    expect(v2, "memory card does not read v2 after one edit").toBe(1);
+    console.log("round 1190: single memory edit applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saving an event edit twice while the first save is in flight saves once (round 1191)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #315 — event edit-save submit
+  // ownership. EventPanel's edit form has no in-flight
+  // guard: the form stays mounted while the PATCH events
+  // is in flight, so a double-tap on Save fires a second
+  // PATCH for the same edit. Flow at phone width: create
+  // an event, edit it, hold the PATCH response, tap Save
+  // twice, release; exactly one PATCH may fire and the
+  // new title must show.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/groups/*/events/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Event Edit 1191");
+    await page.getByPlaceholder("Email").fill(`r1191-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Edit Room 1191");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await page.getByPlaceholder("Event name").fill("ZZEDITEVENTZZ picnic");
+    await page.locator(".context").locator("input[name=\"starts_at\"]").first().fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("ZZEDITEVENTZZ picnic", { exact: true })).toBeVisible({ timeout: 60000 });
+    await drawer.getByRole("button", { name: "Edit event" }).first().click();
+    const titleBox = drawer.getByLabel("Event name", { exact: true });
+    await expect(titleBox).toBeVisible({ timeout: 15000 });
+    await titleBox.fill("ZZEDITEVENTZZ barbecue");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await page.waitForTimeout(400);
+    await save.click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(drawer.getByText("ZZEDITEVENTZZ barbecue", { exact: true })).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    console.log(`round 1191: patchCalls=${patchCalls}`);
+    expect(patchCalls, "double-tap fired two event edit PATCH calls").toBe(1);
+    console.log("round 1191: single event edit applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("saving a helper edit twice while the first save is in flight saves once (round 1192)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #316 — helper edit-save submit
+  // ownership. The People panel's helper edit form has no
+  // in-flight guard: the form stays mounted while the
+  // PATCH agents is in flight, so a double-tap on Save
+  // fires a second PATCH for the same edit. Flow at phone
+  // width: add a helper, edit it, hold the PATCH
+  // response, tap Save twice, release; exactly one PATCH
+  // may fire and the new name must show.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/agents/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Helper Edit 1192");
+    await page.getByPlaceholder("Email").fill(`r1192-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Edit Room 1192");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Helper1192");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Helper1192" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Helper1192")).toBeVisible({ timeout: 15000 });
+    const helperCard = drawer.locator("div:has(> div > span > b:text-is('Helper1192'))");
+    await helperCard.getByRole("button", { name: "Edit", exact: true }).click();
+    const nameBox = drawer.getByLabel("Helper name");
+    await expect(nameBox).toBeVisible({ timeout: 15000 });
+    await nameBox.fill("Helper1192Renamed");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await page.waitForTimeout(400);
+    await save.click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(drawer.getByText("Helper1192Renamed")).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    console.log(`round 1192: patchCalls=${patchCalls}`);
+    expect(patchCalls, "double-tap fired two helper edit PATCH calls").toBe(1);
+    console.log("round 1192: single helper edit applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a room twice while the first delete is in flight deletes once (round 1193)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #317 — room delete submit
+  // ownership. deleteRoom has no in-flight guard: the
+  // room menu closes on confirm, but while the DELETE
+  // is in flight the menu can be reopened and Delete
+  // room confirmed again, firing a second DELETE that
+  // errors over the successful deletion. Flow at phone
+  // width: create a room, hold the DELETE response,
+  // delete twice via the room menu, release; exactly
+  // one DELETE may fire, no error banner, room gone.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    await page.route("**/groups/*", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (route.request().method() !== "DELETE" || !/\/groups\/[^/]+$/.test(pathname)) { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Delete Room 1193");
+    await page.getByPlaceholder("Email").fill(`r1193-double-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Delete Room 1193");
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: /Delete room/ }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "More room actions" }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.locator(".room-more-menu").getByRole("button", { name: /Delete room/ }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1193: deleteCalls=${deleteCalls} banner=${banner}`);
+    expect(deleteCalls, "double delete fired two DELETE calls").toBe(1);
+    expect(banner, "error banner over successful room deletion").toBe(0);
+    await expect(page.locator("aside").getByText("Delete Room 1193", { exact: true })).toHaveCount(0);
+    console.log("round 1193: single room delete applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("leaving a room twice while the first leave is in flight leaves once (round 1194)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #318 — room leave submit
+  // ownership. leaveRoom has no in-flight guard: the
+  // room menu closes on confirm, but while the DELETE
+  // members call is in flight the menu can be reopened
+  // and Leave room confirmed again, firing a second
+  // DELETE that errors over the successful leave.
+  // Flow at phone width: owner creates a room and
+  // invites the member, member joins, hold the DELETE
+  // response, leave twice via the room menu, release;
+  // exactly one DELETE may fire, no error banner,
+  // member out of the room.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1194-leave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    let deleteCalls = 0;
+    await member.route("**/groups/*/members/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Owner1194");
+    await owner.getByPlaceholder("Email").fill(`r1194-leave-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Member1194");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Exit1194 Room");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Exit1194 Room", { exact: true })).toBeVisible({ timeout: 30000 });
+    member.on("dialog", (dialog) => dialog.accept());
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.locator(".room-more-menu").getByRole("button", { name: /Leave room/ }).click();
+    await member.waitForTimeout(400);
+    await member.getByRole("button", { name: "More room actions" }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await member.locator(".room-more-menu").getByRole("button", { name: /Leave room/ }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await member.waitForTimeout(4000);
+    const banner = await member.locator(".app-error").count();
+    console.log(`round 1194: deleteCalls=${deleteCalls} banner=${banner}`);
+    expect(deleteCalls, "double leave fired two DELETE calls").toBe(1);
+    expect(banner, "error banner over successful room leave").toBe(0);
+    await expect(member.locator("aside").getByText("Exit1194 Room", { exact: true })).toHaveCount(0);
+    await expect(member.locator("header").getByText("Exit1194 Room", { exact: true })).toHaveCount(0);
+    console.log("round 1194: single room leave applied");
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("deleting an account twice while the first delete is in flight deletes once (round 1195)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #319 — account delete submit
+  // ownership. deleteAccount has no in-flight guard:
+  // while the DELETE /auth/account is in flight the
+  // sidebar button stays clickable, and a second click
+  // prompts for the password again and fires a second
+  // DELETE against the account being deleted. Flow at
+  // phone width: register, hold the DELETE response,
+  // delete twice via the sidebar, release; exactly one
+  // prompt and one DELETE may fire, no error banner,
+  // signed out with the deleted notice.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    let prompts = 0;
+    await page.route("**/auth/account", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("dialog", async (dialog) => { prompts += 1; await dialog.accept("safe-password-123"); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Delete Account 1195");
+    await page.getByPlaceholder("Email").fill(`r1195-delacct-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1195: deleteCalls=${deleteCalls} prompts=${prompts} banner=${banner}`);
+    expect(deleteCalls, "double account delete fired two DELETE calls").toBe(1);
+    expect(prompts, "double account delete prompted for the password twice").toBe(1);
+    expect(banner, "error banner over successful account deletion").toBe(0);
+    await expect(page.getByText("Your account has been deleted.")).toBeVisible();
+    console.log("round 1195: single account delete applied");
+  } finally {
+    await ctx.close();
+  }
+});
