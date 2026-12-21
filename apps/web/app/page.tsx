@@ -786,6 +786,21 @@ export default function Home() {
   // Create in the new-room dialog fired two POST /groups and
   // left two identical rooms in the list.
   const createGroupSubmittingRef = useRef(false);
+  // One room deletion at a time (round 1193): reopening the
+  // room menu while the first DELETE was in flight and
+  // confirming again fired a second DELETE, whose error
+  // bannered the successful deletion.
+  const deleteRoomSubmittingRef = useRef(false);
+  // One room leave at a time (round 1194): reopening the
+  // room menu while the first DELETE members call was in
+  // flight and confirming again fired a second DELETE,
+  // whose error bannered the successful leave.
+  const leaveRoomSubmittingRef = useRef(false);
+  // One account deletion at a time (round 1195): clicking
+  // Delete account again while the first DELETE was in
+  // flight prompted for the password a second time and
+  // fired a second DELETE at the account being deleted.
+  const deleteAccountSubmittingRef = useRef(false);
   // Bumped on sign-out so insight requests still in flight for the
   // outgoing account drop their result instead of installing it
   // into the next account on a shared browser.
@@ -2202,6 +2217,10 @@ export default function Home() {
   async function deleteRoom() {
     // Owner-only: the backend cascade-deletes messages, memories, polls,
     // decisions and attachments, and closes every room socket with 1008.
+    // In-flight guard (round 1193): a second confirm while the
+    // first DELETE is still in flight must not fire again.
+    if (deleteRoomSubmittingRef.current) return;
+    deleteRoomSubmittingRef.current = true;
     const gen = sessionGenRef.current;
     try {
       await call(`/groups/${gid}`, token, { method: "DELETE" });
@@ -2212,9 +2231,15 @@ export default function Home() {
       await loadGroups();
     } catch (e) {
       if (gen === sessionGenRef.current) fail(e);
+    } finally {
+      deleteRoomSubmittingRef.current = false;
     }
   }
   async function leaveRoom() {
+    // In-flight guard (round 1194): a second confirm while the
+    // first DELETE is still in flight must not fire again.
+    if (leaveRoomSubmittingRef.current) return;
+    leaveRoomSubmittingRef.current = true;
     const gen = sessionGenRef.current;
     try {
       await call(`/groups/${gid}/members/${me?.id}`, token, { method: "DELETE" });
@@ -2223,6 +2248,8 @@ export default function Home() {
       await loadGroups();
     } catch (e) {
       if (gen === sessionGenRef.current) fail(e);
+    } finally {
+      leaveRoomSubmittingRef.current = false;
     }
   }
   async function bootstrap() {
@@ -2341,10 +2368,12 @@ export default function Home() {
     } catch (e) { if (gen === sessionGenRef.current) fail(e); }
   }
   async function deleteAccount() {
-    const password = window.prompt(language === "zh" ? "请输入密码确认删除账号。此操作不可撤销。" : "Enter your password to permanently delete your account.");
-    if (!password) return;
+    if (deleteAccountSubmittingRef.current) return;
+    deleteAccountSubmittingRef.current = true;
     const gen = sessionGenRef.current;
     try {
+      const password = window.prompt(language === "zh" ? "请输入密码确认删除账号。此操作不可撤销。" : "Enter your password to permanently delete your account.");
+      if (!password) return;
       await call("/auth/account", token, { method: "DELETE", body: JSON.stringify({ password }) });
       if (gen !== sessionGenRef.current) return;
       signOut();
@@ -2353,6 +2382,7 @@ export default function Home() {
       // sign-in screen (round 10 round 150).
       setAuthNotice(language === "zh" ? "账号已删除。" : "Your account has been deleted.");
     } catch (e) { if (gen === sessionGenRef.current) fail(e); }
+    finally { deleteAccountSubmittingRef.current = false; }
   }
   function nameOf(m: Obj) {
     return m.sender_type === "agent"
@@ -3391,6 +3421,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   // toggles, so tapping the same emoji again while the first
   // POST was in flight removed the reaction just added.
   const reactSubmittingRef = useRef(false);
+  // One delete at a time (round 1185): deleting again while
+  // the first DELETE was in flight fired a second DELETE;
+  // the message was already gone, so it 404'd and bannered
+  // over a delete that had actually worked.
+  const deleteSubmittingRef = useRef(false);
   useEffect(() => {
     if (!menuOpen) return;
     // The message menu sits above floating panels (tray): one
@@ -3475,7 +3510,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                       <button onClick={() => { setMenuOpen(false); onEdit(); }} className="msg-menu-item">
                         {t("message.edit")}
                       </button>
-                      <button onClick={() => { setMenuOpen(false); onDelete(); }} className="msg-menu-item text-red-600">
+                      <button onClick={() => { setMenuOpen(false); if (deleteSubmittingRef.current) return; deleteSubmittingRef.current = true; void Promise.resolve(onDelete()).finally(() => { deleteSubmittingRef.current = false; }); }} className="msg-menu-item text-red-600">
                         {t("message.delete")}
                       </button>
                     </>
@@ -3713,6 +3748,16 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   // on Add reminder fired two POST events and left two
   // identical event cards.
   const eventSubmittingRef = useRef(false);
+  // One delete per event at a time (round 1184): a double-tap
+  // on the card's delete fired two DELETEs; the second 404'd
+  // ("Event not found") and bannered over a delete that had
+  // actually worked.
+  const eventDeletingRef = useRef<Set<string>>(new Set());
+  // One event edit save at a time per event (round 1191):
+  // the edit form stays mounted while the PATCH is in
+  // flight, so a double-tap on Save fired a second PATCH
+  // for the same edit.
+  const eventEditSubmittingRef = useRef<Set<string>>(new Set());
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -3820,7 +3865,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
     </form>
     <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}>
       {editingEventId === event.id ? (
-        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } }}>
+        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); if (eventEditSubmittingRef.current.has(event.id)) return; eventEditSubmittingRef.current.add(event.id); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventEditSubmittingRef.current.delete(event.id); } }}>
           <input name="title" defaultValue={event.title} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
           <input name="starts_at" type="datetime-local" defaultValue={toLocalInput(event.starts_at)} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
           <input name="ends_at" type="datetime-local" defaultValue={event.ends_at ? toLocalInput(event.ends_at) : ""} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
@@ -3839,7 +3884,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
           </div>
         </form>
       ) : (
-        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => { const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{new Date(parseServerTime(event.starts_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${new Date(parseServerTime(event.ends_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => { if (eventDeletingRef.current.has(event.id)) return; eventDeletingRef.current.add(event.id); const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }).finally(() => { eventDeletingRef.current.delete(event.id); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
       )}
     </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
@@ -3864,6 +3909,35 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState<string | null>(null);
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null);
+  // One member remove at a time per member (round 1186):
+  // walking the two-step Remove again while the first DELETE
+  // was in flight fired a second DELETE; the membership was
+  // already inactive, so it 403'd and bannered over a remove
+  // that had actually worked.
+  const memberRemovingRef = useRef<Set<string>>(new Set());
+  // One ownership transfer at a time per member (round 1187):
+  // walking the two-step Transfer again while the first POST
+  // was in flight fired a second POST; ownership had already
+  // moved, so it 403'd and bannered over a transfer that had
+  // actually worked.
+  const transferSubmittingRef = useRef<Set<string>>(new Set());
+  // One helper remove at a time per helper (round 1188):
+  // walking the two-step Remove again while the first DELETE
+  // was in flight fired a second DELETE; the link was
+  // already inactive, so it 404'd and bannered over a remove
+  // that had actually worked.
+  const agentRemovingRef = useRef<Set<string>>(new Set());
+  // One helper delete at a time per helper (round 1189):
+  // walking the two-step Delete again while the first DELETE
+  // was in flight fired a second DELETE; the agent row was
+  // already gone, so it 404'd and bannered over a delete
+  // that had actually worked.
+  const agentDeletingRef = useRef<Set<string>>(new Set());
+  // One helper edit save at a time per helper (round 1192):
+  // the edit form stays mounted while the PATCH is in
+  // flight, so a double-tap on Save fired a second PATCH
+  // for the same edit.
+  const agentEditSubmittingRef = useRef<Set<string>>(new Set());
   const updateAgent = async (a: Obj, changes: Obj) => {
     const next = {
       ...a,
@@ -3956,7 +4030,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-words"><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const gen = sessionGenRef?.current; call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); }); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const gen = sessionGenRef?.current; call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); }); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (memberRemovingRef.current.has(x.id)) return; if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); memberRemovingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { memberRemovingRef.current.delete(x.id); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (transferSubmittingRef.current.has(x.id)) return; if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); transferSubmittingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { transferSubmittingRef.current.delete(x.id); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
@@ -3978,15 +4052,17 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
             </button>}
             {(isOwner || a.owner_id === me?.id) && <button
               onClick={async () => {
+                if (agentRemovingRef.current.has(a.id)) return;
                 if (confirmRemoveAgentId !== a.id) { setConfirmRemoveAgentId(a.id); return; }
                 setConfirmRemoveAgentId(null);
+                agentRemovingRef.current.add(a.id);
                 const gen = sessionGenRef?.current;
                 try {
                   await call(`/groups/${gid}/agents/${a.id}`, token, {
                     method: "DELETE",
                   });
                   if (!stale(gen)) refresh();
-                } catch (err) { if (!stale(gen)) fail(err); }
+                } catch (err) { if (!stale(gen)) fail(err); } finally { agentRemovingRef.current.delete(a.id); }
               }}
               className="text-xs text-red-300"
             >
@@ -3996,15 +4072,17 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
             </button>}
             {a.owner_id === me?.id && <button
               onClick={async () => {
+                if (agentDeletingRef.current.has(a.id)) return;
                 if (confirmDeleteAgentId !== a.id) { setConfirmDeleteAgentId(a.id); return; }
                 setConfirmDeleteAgentId(null);
+                agentDeletingRef.current.add(a.id);
                 const gen = sessionGenRef?.current;
                 try {
                   await call(`/agents/${a.id}`, token, {
                     method: "DELETE",
                   });
                   if (!stale(gen)) refresh();
-                } catch (err) { if (!stale(gen)) fail(err); }
+                } catch (err) { if (!stale(gen)) fail(err); } finally { agentDeletingRef.current.delete(a.id); }
               }}
               className="text-xs text-red-300"
             >
@@ -4019,6 +4097,8 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
               className="mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-sm"
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (agentEditSubmittingRef.current.has(a.id)) return;
+                agentEditSubmittingRef.current.add(a.id);
                 const f = new FormData(e.currentTarget);
                 const gen = sessionGenRef?.current;
                 try {
@@ -4036,7 +4116,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
                   if (stale(gen)) return;
                   setEditingAgentId(null);
                   refresh();
-                } catch (err) { if (!stale(gen)) fail(err); }
+                } catch (err) { if (!stale(gen)) fail(err); } finally { agentEditSubmittingRef.current.delete(a.id); }
               }}
             >
               <p className="text-xs text-[#8d99ad]">
@@ -4145,6 +4225,11 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
   // on Add memory fired two POST /memories and left two
   // identical memory cards.
   const memorySubmittingRef = useRef(false);
+  // One memory edit save at a time per memory (round 1190):
+  // the edit form stays mounted while the PATCH is in
+  // flight, so a double-tap on Save fired a second PATCH
+  // and the card version jumped two steps for one edit.
+  const memoryEditSubmittingRef = useRef<Set<string>>(new Set());
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [memorySearch, setMemorySearch] = useState("");
   // Client-side filter only: GET /memories already returns every visible
@@ -4238,6 +4323,8 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                 className="space-y-2 text-sm"
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if (memoryEditSubmittingRef.current.has(m.id)) return;
+                  memoryEditSubmittingRef.current.add(m.id);
                   const f = new FormData(e.currentTarget);
                   const gen = sessionGenRef?.current;
                   try {
@@ -4251,7 +4338,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                       memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
                     }));
                     setEditingMemoryId(null);
-                  } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }
+                  } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { memoryEditSubmittingRef.current.delete(m.id); }
                 }}
               >
                 <textarea name="content" defaultValue={m.content} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
@@ -4427,6 +4514,10 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
   // second Add next step tap while the first POST actions
   // was in flight created a second identical step card.
   const stepSubmittingRef = useRef(false);
+  // One plan supersede at a time (round 1182): a second
+  // Change plan tap while the first POST supersede was in
+  // flight created a second replacement plan card.
+  const changeSubmittingRef = useRef(false);
   return (
     <>
       <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
@@ -4590,26 +4681,32 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           {d.state === "APPROVED" && (
             <button
               onClick={async () => {
-                const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
-                const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
-                if (t && x) {
-                  // Same in-flight sign-out guard as the next-step
-                  // handler above (round 1143).
-                  const gen = sessionGenRef?.current;
-                  try {
-                    await call(`/decisions/${d.id}/supersede`, token, {
-                      method: "POST",
-                      body: JSON.stringify({
-                        replacement_title: t,
-                        replacement_description: x,
-                      }),
-                    });
-                  } catch (e) {
-                    if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                    return;
+                if (changeSubmittingRef.current) return;
+                changeSubmittingRef.current = true;
+                try {
+                  const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
+                  const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
+                  if (t && x) {
+                    // Same in-flight sign-out guard as the next-step
+                    // handler above (round 1143).
+                    const gen = sessionGenRef?.current;
+                    try {
+                      await call(`/decisions/${d.id}/supersede`, token, {
+                        method: "POST",
+                        body: JSON.stringify({
+                          replacement_title: t,
+                          replacement_description: x,
+                        }),
+                      });
+                    } catch (e) {
+                      if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                      return;
+                    }
+                    if (sessionGenRef && gen !== sessionGenRef.current) return;
+                    refresh();
                   }
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  refresh();
+                } finally {
+                  changeSubmittingRef.current = false;
                 }
               }}
               className="ml-2 text-xs text-amber-300"
@@ -4875,6 +4972,11 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   // fired two POST /members and minted two pending invitations
   // (two live links) for the same email.
   const inviteSubmittingRef = useRef(false);
+  // One revoke per invite at a time (round 1183): a double-tap on
+  // a pending row's Revoke fired two DELETEs; the second 404'd
+  // ("Invitation not found") and bannered over a revoke that had
+  // actually worked.
+  const inviteRevokingRef = useRef<Set<string>>(new Set());
   const stale = (gen: number) => gen !== sessionGenRef.current;
   const loadInvites = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
   // Pending rows and the link box show date + time: a date alone hides
@@ -4947,7 +5049,7 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         {alreadyMember && <p className="mt-2 text-sm text-[var(--danger)]">{language === "zh" ? `${alreadyMember} 已是本房间成员。` : `${alreadyMember} is already a member of this room.`}</p>}
         {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p>{inviteExpires && <p className="mb-2 text-xs">{language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(inviteExpires)}</p>}<button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
       </form>
-      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => { const gen = sessionGenRef.current; void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(() => { if (!stale(gen)) void loadInvites(); }).catch((e: any) => { if (!stale(gen)) fail(e); }); }}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => { if (inviteRevokingRef.current.has(item.id)) return; inviteRevokingRef.current.add(item.id); const gen = sessionGenRef.current; void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(() => { if (!stale(gen)) void loadInvites(); }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { inviteRevokingRef.current.delete(item.id); }); }}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }
