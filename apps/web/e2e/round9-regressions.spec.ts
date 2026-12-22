@@ -40526,3 +40526,777 @@ test("deleting an account twice while the first delete is in flight deletes once
     await ctx.close();
   }
 });
+
+test("exporting account data twice while the first export is in flight downloads once (round 1196)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #320 — account export submit
+  // ownership. exportAccount has no in-flight guard:
+  // while the GET /auth/export is in flight the sidebar
+  // button stays clickable, and a second click fires a
+  // second export and downloads the data dump again.
+  // Flow at phone width: register, hold the export
+  // response, export twice via the sidebar, release;
+  // exactly one export call and one download may fire,
+  // no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, acceptDownloads: true });
+  const page = await ctx.newPage();
+  try {
+    let exportCalls = 0;
+    let downloads = 0;
+    await page.route("**/auth/export", async (route) => {
+      exportCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("download", () => { downloads += 1; });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Export 1196");
+    await page.getByPlaceholder("Email").fill(`r1196-export-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: "Export data", exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.locator("aside").getByRole("button", { name: "Export data", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(6000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1196: exportCalls=${exportCalls} downloads=${downloads} banner=${banner}`);
+    expect(exportCalls, "double export fired two export calls").toBe(1);
+    expect(downloads, "double export downloaded the dump twice").toBe(1);
+    expect(banner, "error banner over successful account export").toBe(0);
+    console.log("round 1196: single account export applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("translating a message twice while the first translation is in flight translates once (round 1197)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #321 — message translate submit
+  // ownership. The Translate menu item flips its label to
+  // "Translating…" while the POST is in flight but stays
+  // clickable with no in-flight guard: reopening the menu
+  // and tapping it again fires a second provider call for
+  // the same message. Flow at phone width: register, add
+  // an Ollama helper, send a message, hold the translate
+  // response, translate twice via the menu, release;
+  // exactly one translate call may fire, one translation
+  // lands, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let translateCalls = 0;
+    await page.route("**/translate", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      translateCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.fulfill({ json: { translation: "TRANSLATED1197 hello family" } });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Translate 1197");
+    await page.getByPlaceholder("Email").fill(`r1197-translate-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Translate 1197 Room");
+    await page.getByRole("button", { name: "Add helper" }).click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Trans1197");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Trans1197" })).toBeVisible({ timeout: 15000 });
+    await sendMessage(page, "TRANSLATE 1197 SOURCE: hello family dinner");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "TRANSLATE 1197 SOURCE" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("menu")).toBeVisible();
+    await article.getByRole("button", { name: "Translate", exact: true }).click();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("menu")).toBeVisible();
+    await article.getByRole("button", { name: "Translating…" }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(article.getByText("TRANSLATED1197 hello family")).toBeVisible({ timeout: 30000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.locator(".app-error").count();
+    const translations = await article.getByText("TRANSLATED1197 hello family").count();
+    console.log(`round 1197: translateCalls=${translateCalls} translations=${translations} banner=${banner}`);
+    expect(translateCalls, "double translate fired two translate calls").toBe(1);
+    expect(translations, "translation rendered more than once").toBe(1);
+    expect(banner, "error banner over successful translation").toBe(0);
+    console.log("round 1197: single translation applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("downloading an attachment twice while the first download is in flight downloads once (round 1198)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #322 — attachment download submit
+  // ownership. downloadAttachment has no in-flight guard:
+  // while the HEAD pre-check is in flight the attachment
+  // button stays clickable, and a second tap fires a
+  // second HEAD and downloads the same file again. Flow
+  // at phone width: register, create a room, upload a
+  // text attachment, send it, hold the HEAD response,
+  // tap the attachment twice, release; exactly one HEAD
+  // and one download may fire, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, acceptDownloads: true });
+  const page = await ctx.newPage();
+  try {
+    let headCalls = 0;
+    let downloads = 0;
+    await page.route("**/attachments/**", async (route) => {
+      if (route.request().method() !== "HEAD") { await route.continue(); return; }
+      headCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    page.on("download", () => { downloads += 1; });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Download 1198");
+    await page.getByPlaceholder("Email").fill(`r1198-download-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Download 1198 Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "notes-1198.txt", buffer: Buffer.from("1198 attachment body\n"), mimeType: "text/plain" });
+    await expect(page.getByText("notes-1198.txt", { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder(/Share a thought/).fill("double download file");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const message = page.locator("article[data-message-id]").filter({ hasText: "double download file" }).first();
+    await expect(message).toBeVisible({ timeout: 30000 });
+    const attachmentButton = message.getByRole("button", { name: /notes-1198\.txt/ });
+    await expect(attachmentButton).toBeVisible({ timeout: 30000 });
+    await attachmentButton.click();
+    await page.waitForTimeout(400);
+    await attachmentButton.click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(6000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1198: headCalls=${headCalls} downloads=${downloads} banner=${banner}`);
+    expect(headCalls, "double download fired two HEAD pre-checks").toBe(1);
+    expect(downloads, "double download downloaded the file twice").toBe(1);
+    expect(banner, "error banner over successful attachment download").toBe(0);
+    console.log("round 1198: single attachment download applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("previewing an image twice while the first fetch is in flight fetches once (round 1199)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #323 — image preview submit
+  // ownership. The Preview image toggle only flips to
+  // Hide image after the attachment GET resolves; while
+  // the fetch is in flight the button still reads
+  // Preview image with no in-flight guard, so a second
+  // tap fires a second GET for the same attachment.
+  // (AgentDialog create double tap was probed first and
+  // is already blocked by its submitting disabled state.)
+  // Flow at phone width: register, create a room, upload
+  // a PNG, send it, hold the attachment GET, tap Preview
+  // image twice, release; exactly one GET may fire, the
+  // preview lands once, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let getCalls = 0;
+    await page.route("**/attachments/**", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      getCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Preview 1199");
+    await page.getByPlaceholder("Email").fill(`r1199-preview-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Preview 1199 Room");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
+    await page.locator('input[type="file"]').setInputFiles({ name: "photo-1199.png", buffer: png, mimeType: "image/png" });
+    await expect(page.getByText("photo-1199.png", { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder(/Share a thought/).fill("double preview photo");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const message = page.locator("article[data-message-id]").filter({ hasText: "double preview photo" }).first();
+    await expect(message).toBeVisible({ timeout: 30000 });
+    const previewButton = message.getByRole("button", { name: "Preview image" });
+    await expect(previewButton).toBeVisible({ timeout: 30000 });
+    await previewButton.click();
+    await page.waitForTimeout(400);
+    await previewButton.click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(message.locator("img")).toBeVisible({ timeout: 30000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.locator(".app-error").count();
+    const images = await message.locator("img").count();
+    console.log(`round 1199: getCalls=${getCalls} images=${images} banner=${banner}`);
+    expect(getCalls, "double preview fired two attachment GETs").toBe(1);
+    expect(images, "preview rendered more than once").toBe(1);
+    expect(banner, "error banner over successful image preview").toBe(0);
+    console.log("round 1199: single image preview applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("playing a voice note twice while the first fetch is in flight fetches once (round 1200)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #324 — voice note play submit
+  // ownership. The Play voice note button only swaps to
+  // an audio player after the attachment GET resolves;
+  // while the fetch is in flight it stays clickable with
+  // no in-flight guard, so a second tap fires a second
+  // GET for the same attachment. Flow at phone width:
+  // register, create a room, upload a WAV, send it, hold
+  // the attachment GET, tap Play voice note twice,
+  // release; exactly one GET may fire, one player lands,
+  // no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let getCalls = 0;
+    await page.route("**/attachments/**", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      getCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Voice 1200");
+    await page.getByPlaceholder("Email").fill(`r1200-voice-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Voice 1200 Room");
+    const wav = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64");
+    await page.locator('input[type="file"]').setInputFiles({ name: "note-1200.wav", buffer: wav, mimeType: "audio/wav" });
+    await expect(page.getByText("note-1200.wav", { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByPlaceholder(/Share a thought/).fill("double voice note");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const message = page.locator("article[data-message-id]").filter({ hasText: "double voice note" }).first();
+    await expect(message).toBeVisible({ timeout: 30000 });
+    const playButton = message.getByRole("button", { name: /Play voice note/ });
+    await expect(playButton).toBeVisible({ timeout: 30000 });
+    await playButton.click();
+    await page.waitForTimeout(400);
+    await playButton.click({ force: true, timeout: 5000 }).catch(() => {});
+    await expect(message.locator("audio")).toBeVisible({ timeout: 30000 });
+    await page.waitForTimeout(4000);
+    const banner = await page.locator(".app-error").count();
+    const players = await message.locator("audio").count();
+    console.log(`round 1200: getCalls=${getCalls} players=${players} banner=${banner}`);
+    expect(getCalls, "double play fired two attachment GETs").toBe(1);
+    expect(players, "voice player rendered more than once").toBe(1);
+    expect(banner, "error banner over successful voice play").toBe(0);
+    console.log("round 1200: single voice fetch applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("opening message history twice while the first fetch is in flight fetches once (round 1201)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #325 — message history submit
+  // ownership. The History menu item has no in-flight
+  // guard: while the history GET is in flight, reopening
+  // the menu and tapping History again fires a second
+  // GET and stacks a second alert. (Sign-out with the
+  // notifications panel open was probed first and is
+  // already closed by the gid effect.) Flow at phone
+  // width: register, create a room, send and edit a
+  // message, hold the history GET, open History twice
+  // via the menu, release; exactly one GET and one
+  // alert may fire, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let historyCalls = 0;
+    let alerts = 0;
+    page.on("dialog", async (dialog) => { alerts += 1; await dialog.accept(); });
+    await page.route("**/history", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      historyCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double History 1201");
+    await page.getByPlaceholder("Email").fill(`r1201-history-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "History 1201 Room");
+    await sendMessage(page, "HISTORY 1201 V1 first version");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "HISTORY 1201 V1" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder(/Share a thought/).fill("HISTORY 1201 V2 second version");
+    await page.getByRole("button", { name: "Save" }).click();
+    const edited = page.locator("article[data-message-id]").filter({ hasText: "HISTORY 1201 V2" }).first();
+    await expect(edited).toBeVisible({ timeout: 30000 });
+    await edited.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.waitForTimeout(400);
+    await edited.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "History", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(6000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1201: historyCalls=${historyCalls} alerts=${alerts} banner=${banner}`);
+    expect(historyCalls, "double history fired two history GETs").toBe(1);
+    expect(alerts, "double history stacked two alerts").toBe(1);
+    expect(banner, "error banner over successful history view").toBe(0);
+    console.log("round 1201: single history view applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("requesting the today digest twice while the first fetch is in flight fetches once (round 1202)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #326 — digest request submit
+  // ownership. requestDigest has no in-flight guard
+  // (unlike summary/quiet-summary loading states):
+  // while the digest GET is in flight, reopening the
+  // room menu and tapping Today digest again fires a
+  // second GET for the same card. Flow at phone width:
+  // register, create a room, hold the digest GET, tap
+  // Today digest twice via the room menu, release;
+  // exactly one GET may fire before the card lands and
+  // its 2s poll takes over, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let digestCalls = 0;
+    await page.route("**/digest*", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      digestCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Digest 1202");
+    await page.getByPlaceholder("Email").fill(`r1202-digest-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Digest 1202 Room");
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(2600);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1202: digestCalls=${digestCalls} banner=${banner}`);
+    expect(digestCalls, "double digest fired two digest GETs").toBe(1);
+    expect(banner, "error banner over successful digest").toBe(0);
+    console.log("round 1202: single digest fetch applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("reopening highlights while the first fetch is in flight fetches once (round 1203)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #327 — highlights load submit
+  // ownership. loadHighlights has no in-flight guard:
+  // while the pinned/saved GETs are in flight, closing
+  // and reopening the panel fires a second pair of GETs
+  // for the same lists (the 2s panel poll shares the
+  // same unguarded loader). Flow at phone width:
+  // register, create a room, hold the pinned/saved
+  // GETs, toggle Highlights open/closed/open, release;
+  // exactly one pinned GET may fire before the first
+  // load lands, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let pinnedCalls = 0;
+    await page.route("**/pinned", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      pinnedCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await page.route("**/saved", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Highlights 1203");
+    await page.getByPlaceholder("Email").fill(`r1203-highlights-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Highlights 1203 Room");
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "Highlights", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1400);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1203: pinnedCalls=${pinnedCalls} banner=${banner}`);
+    expect(pinnedCalls, "reopening highlights fired two pinned GETs").toBe(1);
+    expect(banner, "error banner over successful highlights").toBe(0);
+    await expect(page.getByText("Room highlights")).toBeVisible({ timeout: 15000 });
+    console.log("round 1203: single highlights fetch applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("tapping mark all read twice while the first post is in flight posts once (round 1204)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #328 — mark-all-read submit
+  // ownership. The Mark all read button has no
+  // in-flight guard: while the read-all POST is in
+  // flight, tapping it again fires a second POST (and
+  // a second notifications reload). Flow at phone
+  // width: register, create a room, hold the read-all
+  // POST, open notifications and tap Mark all read
+  // twice, release; exactly one POST may fire, no
+  // error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let readAllCalls = 0;
+    await page.route("**/notifications/read-all", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      readAllCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Double Mark All 1204");
+    await page.getByPlaceholder("Email").fill(`r1204-markall-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Mark All 1204 Room");
+    await page.getByRole("button", { name: "Notifications", exact: true }).click();
+    await page.getByRole("button", { name: "Mark all read", exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "Mark all read", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(2600);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1204: readAllCalls=${readAllCalls} banner=${banner}`);
+    expect(readAllCalls, "double mark all read fired two read-all POSTs").toBe(1);
+    expect(banner, "error banner over successful mark all read").toBe(0);
+    console.log("round 1204: single mark all read applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing retention twice quickly keeps the last choice (round 1205)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #329 — retention save ordering.
+  // The retention select fires a PATCH per change with
+  // no ordering: picking 30 days then 90 days while the
+  // first PATCH is slow lets the first PATCH land last
+  // and silently restore 30, overriding the owner's
+  // last choice. Flow at phone width: register, create
+  // a room, open People, hold the first retention PATCH
+  // longer than the second, pick 30 then 90; the select
+  // must end on 90, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let retentionCalls = 0;
+    await page.route("**/retention", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      retentionCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, retentionCalls === 1 ? 3000 : 300));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Retention Race 1205");
+    await page.getByPlaceholder("Email").fill(`r1205-retention-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Retention 1205 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("Data retention")).toBeVisible({ timeout: 15000 });
+    const select = panel.getByLabel("Automatically delete messages older than");
+    await expect(select).toHaveValue("");
+    await select.selectOption("30");
+    await page.waitForTimeout(400);
+    await select.selectOption("90");
+    await page.waitForTimeout(5000);
+    const banner = await page.locator(".app-error").count();
+    const value = await select.inputValue();
+    console.log(`round 1205: retentionCalls=${retentionCalls} value=${value} banner=${banner}`);
+    expect(retentionCalls, "both retention picks should save").toBe(2);
+    expect(value, "first retention PATCH landed last and overrode the last choice").toBe("90");
+    expect(banner, "error banner over successful retention change").toBe(0);
+    console.log("round 1205: last retention choice kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("toggling helper permissions twice quickly keeps the last choice (round 1206)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #330 — helper-permission save
+  // ordering. The members-can-add-helpers checkbox
+  // fires a PATCH per toggle with no ordering: turning
+  // it on then off while the first PATCH is slow lets
+  // the first PATCH land last and silently turn the
+  // permission back on, overriding the owner's last
+  // choice. Flow at phone width: register, create a
+  // room, open People, hold the first permission PATCH
+  // longer than the second, toggle on then off; the
+  // checkbox must stay off, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let permissionCalls = 0;
+    await page.route("**/agent-permissions", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      permissionCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, permissionCalls === 1 ? 3000 : 300));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Permission Race 1206");
+    await page.getByPlaceholder("Email").fill(`r1206-permission-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Permission 1206 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    await expect(panel.getByText("AI helper permissions")).toBeVisible({ timeout: 15000 });
+    const toggle = panel.getByRole("checkbox", { name: /Let members add their own helpers/ });
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await page.waitForTimeout(400);
+    await toggle.uncheck();
+    await page.waitForTimeout(6000);
+    const banner = await page.locator(".app-error").count();
+    const checked = await toggle.isChecked();
+    console.log(`round 1206: permissionCalls=${permissionCalls} checked=${checked} banner=${banner}`);
+    expect(permissionCalls, "both permission toggles should save").toBe(2);
+    expect(checked, "first permission PATCH landed last and turned the permission back on").toBe(false);
+    expect(banner, "error banner over successful permission change").toBe(0);
+    console.log("round 1206: last permission choice kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing a member role twice quickly keeps the last choice (round 1207)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #331 — member-role save
+  // ordering. The People panel role select fires a
+  // PATCH per change with no ordering: picking
+  // caregiver then member while the first PATCH is
+  // slow lets the first PATCH land last and silently
+  // restore caregiver, overriding the owner's last
+  // choice. Flow at phone width: owner and member
+  // register, member joins by invite, owner opens
+  // People, holds the first role PATCH longer than
+  // the second, picks caregiver then member; the
+  // select must end on member, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1207-role-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    let roleCalls = 0;
+    await owner.route("**/members/*/role", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      roleCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, roleCalls === 1 ? 3000 : 300));
+      await route.continue();
+    });
+    await registerMobile(owner, "Role 1207 Owner", `r1207-role-owner-${unique}@example.com`);
+    await registerMobile(member, "Role 1207 Member", memberEmail);
+    await createRoom(owner, "Role 1207 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("Role 1207 Room")).toBeVisible();
+    await owner.getByRole("button", { name: "Room info" }).click();
+    const panel = owner.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
+    const row = panel.locator("div.mb-2", { hasText: "● Role 1207 Member" });
+    const select = row.locator("select");
+    await expect(select).toHaveValue("member");
+    await select.selectOption("caregiver");
+    await owner.waitForTimeout(400);
+    await select.selectOption("member");
+    await owner.waitForTimeout(6000);
+    const banner = await owner.locator(".app-error").count();
+    const value = await select.inputValue();
+    console.log(`round 1207: roleCalls=${roleCalls} value=${value} banner=${banner}`);
+    expect(roleCalls, "both role picks should save").toBe(2);
+    expect(value, "first role PATCH landed last and overrode the last choice").toBe("member");
+    expect(banner, "error banner over successful role change").toBe(0);
+    console.log("round 1207: last role choice kept");
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("changing an action status twice quickly keeps the last choice (round 1208)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #332 — action-status save
+  // ordering. The Next panel status select fires a
+  // PATCH per change with no ordering: picking DONE
+  // then CANCELLED while the first PATCH is slow lets
+  // the first PATCH land last and silently restore
+  // DONE, overriding the last choice. Flow at phone
+  // width: register, create a room, add a next step,
+  // hold the first status PATCH longer than the
+  // second, pick DONE then CANCELLED; the select must
+  // end on CANCELLED, no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let statusCalls = 0;
+    await page.route("**/actions/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      statusCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, statusCalls === 1 ? 3000 : 300));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Status Race 1208");
+    await page.getByPlaceholder("Email").fill(`r1208-status-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Status 1208 Room");
+    await page.getByRole("button", { name: "Room info" }).click();
+    const panel = page.locator(".context");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await panel.locator("nav").getByRole("button", { name: "Next" }).click();
+    await expect(page.getByPlaceholder("What needs to happen next?")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("What needs to happen next?").fill("ACTION 1208: race the status");
+    await panel.getByRole("button", { name: "Add next step" }).click();
+    await expect(panel.getByText("○ ACTION 1208: race the status")).toBeVisible({ timeout: 15000 });
+    const select = panel.locator("select:has(option[value='DONE'])");
+    await expect(select).toHaveValue("OPEN");
+    await select.selectOption("DONE");
+    await page.waitForTimeout(400);
+    await select.selectOption("CANCELLED");
+    await page.waitForTimeout(6000);
+    const banner = await page.locator(".app-error").count();
+    const value = await select.inputValue();
+    console.log(`round 1208: statusCalls=${statusCalls} value=${value} banner=${banner}`);
+    expect(statusCalls, "both status picks should save").toBe(2);
+    expect(value, "first status PATCH landed last and overrode the last choice").toBe("CANCELLED");
+    expect(banner, "error banner over successful status change").toBe(0);
+    console.log("round 1208: last status choice kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("slow pending-invite fetch does not stack overlapping polls (round 1209)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #333 — invite-list poll
+  // overlap. The Invite dialog reloads pending invites
+  // on mount and every 2s with no in-flight guard: a
+  // GET slower than the poll interval stacks several
+  // overlapping fetches. Flow at phone width: register,
+  // create a room, hold the invites GET for 6s, open
+  // Invite people; 4.5s after the first fetch starts
+  // there must still be exactly one fetch, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let inviteLoadCalls = 0;
+    await page.route("**/groups/*/invites", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      inviteLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Invite Poll 1209");
+    await page.getByPlaceholder("Email").fill(`r1209-invite-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite 1209 Room");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(page.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => inviteLoadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(4500);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1209: inviteLoadCalls=${inviteLoadCalls} banner=${banner}`);
+    expect(inviteLoadCalls, "2s invite poll stacked overlapping fetches").toBe(1);
+    expect(banner, "error banner over slow invite fetch").toBe(0);
+    console.log("round 1209: invite poll held to one in-flight fetch");
+  } finally {
+    await ctx.close();
+  }
+});
