@@ -801,6 +801,31 @@ export default function Home() {
   // flight prompted for the password a second time and
   // fired a second DELETE at the account being deleted.
   const deleteAccountSubmittingRef = useRef(false);
+  // One account export at a time (round 1196): clicking
+  // Export data again while the first export was in
+  // flight fired a second export and downloaded the
+  // data dump a second time.
+  const exportAccountSubmittingRef = useRef(false);
+  // One digest fetch at a time (round 1202): reopening
+  // the room menu and tapping Today digest again while
+  // the first GET was in flight fired a second GET; the
+  // 2s card poll shares the guard so a slow fetch never
+  // stacks poll requests either.
+  const digestSubmittingRef = useRef(false);
+  // One highlights fetch at a time (round 1203): closing
+  // and reopening the panel while the pinned/saved GETs
+  // were in flight fired a second pair of GETs; the 2s
+  // panel poll shares the guard so a slow fetch never
+  // stacks poll requests either.
+  const highlightsSubmittingRef = useRef(false);
+  // One mark-all-read at a time (round 1204): tapping
+  // Mark all read again while the read-all POST was in
+  // flight fired a second POST and a second reload.
+  const markAllReadSubmittingRef = useRef(false);
+  // One download per attachment at a time (round 1198): tapping
+  // an attachment again while the HEAD pre-check was in flight
+  // fired a second HEAD and downloaded the same file again.
+  const downloadSubmittingRef = useRef<Set<string>>(new Set());
   // Bumped on sign-out so insight requests still in flight for the
   // outgoing account drop their result instead of installing it
   // into the next account on a shared browser.
@@ -984,6 +1009,8 @@ export default function Home() {
   };
   const loadHighlights = async () => {
     if (!gid || !token) return;
+    if (highlightsSubmittingRef.current) return;
+    highlightsSubmittingRef.current = true;
     const requestGid = gid;
     const gen = sessionGenRef.current;
     let pinned, saved;
@@ -997,7 +1024,7 @@ export default function Home() {
       // next account (round 1135).
       if (gen !== sessionGenRef.current) return;
       throw e;
-    }
+    } finally { highlightsSubmittingRef.current = false; }
     // A load that lands after a room switch belongs to the old
     // room; installing it would show that room's pinned/saved
     // lists as the new room's own. Same after sign-out into
@@ -2035,6 +2062,8 @@ export default function Home() {
     // pre-check keeps the "Unable to download attachment" banner for
     // auth/404 failures; the real download is a plain anchor GET so
     // the server names the file.
+    if (downloadSubmittingRef.current.has(id)) return;
+    downloadSubmittingRef.current.add(id);
     const gen = sessionGenRef.current;
     try {
       const check = await fetch(`${API}/attachments/${id}`, { method: "HEAD", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -2046,6 +2075,7 @@ export default function Home() {
       link.click();
       link.remove();
     } catch (e) { if (gen === sessionGenRef.current) fail(e); }
+    finally { downloadSubmittingRef.current.delete(id); }
   }
   async function translateMessage(text: string) {
     const agent = (ctx.agents || []).find((x: Obj) => x.provider !== "mock");
@@ -2082,12 +2112,14 @@ export default function Home() {
     // like the summary cards: install the result only if that
     // room is still on screen, or Alpha's digest lands in Beta
     // as Beta's own until the 2s poll refetch replaces it.
+    if (digestSubmittingRef.current) return;
+    digestSubmittingRef.current = true;
     const requestGid = gid;
     const gen = sessionGenRef.current;
     try {
       const result = await call(`/groups/${requestGid}/digest?period=${period}`, token);
       if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) setDigest(result);
-    } catch (e) { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) fail(e); }
+    } catch (e) { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) fail(e); } finally { digestSubmittingRef.current = false; }
   }
   // A voice take belongs to the room where recording started, like
   // the draft and the staged attachment: the recorder state is
@@ -2351,6 +2383,8 @@ export default function Home() {
     setRecording(false);
   }
   async function exportAccount() {
+    if (exportAccountSubmittingRef.current) return;
+    exportAccountSubmittingRef.current = true;
     const gen = sessionGenRef.current;
     try {
       const data = await call("/auth/export", token);
@@ -2366,6 +2400,7 @@ export default function Home() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (e) { if (gen === sessionGenRef.current) fail(e); }
+    finally { exportAccountSubmittingRef.current = false; }
   }
   async function deleteAccount() {
     if (deleteAccountSubmittingRef.current) return;
@@ -2735,7 +2770,7 @@ export default function Home() {
                 <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}><Icon name="x" size={16} /></button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => { const gen = sessionGenRef.current; void call("/notifications/read-all", token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); }} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { const gen = sessionGenRef.current; void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2"><button onClick={() => { if (markAllReadSubmittingRef.current) return; markAllReadSubmittingRef.current = true; const gen = sessionGenRef.current; void call("/notifications/read-all", token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)).finally(() => { markAllReadSubmittingRef.current = false; }); }} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button><button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { const gen = sessionGenRef.current; void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[10px] text-[#657189]">{new Date(parseServerTime(item.created_at)).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
               <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />
@@ -3426,6 +3461,25 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   // the message was already gone, so it 404'd and bannered
   // over a delete that had actually worked.
   const deleteSubmittingRef = useRef(false);
+  // One translation at a time (round 1197): tapping
+  // Translating… again while the first POST was still in
+  // flight fired a second provider call for the same message.
+  const translateSubmittingRef = useRef(false);
+  // One preview fetch at a time (round 1199): the toggle
+  // only flips to Hide image after the GET resolves, so a
+  // second tap while it was in flight fetched the same
+  // attachment again.
+  const previewSubmittingRef = useRef(false);
+  // One voice fetch at a time (round 1200): the play
+  // button only swaps to a player after the GET resolves,
+  // so a second tap while it was in flight fetched the
+  // same attachment again.
+  const voiceSubmittingRef = useRef(false);
+  // One history fetch at a time (round 1201): reopening
+  // the menu and tapping History again while the first
+  // GET was in flight fired a second GET and stacked a
+  // second alert.
+  const historySubmittingRef = useRef(false);
   useEffect(() => {
     if (!menuOpen) return;
     // The message menu sits above floating panels (tray): one
@@ -3487,7 +3541,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   {canShare && <button onClick={() => { setMenuOpen(false); if (shareSubmittingRef.current) return; shareSubmittingRef.current = true; void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })).finally(() => { shareSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
                   <button onClick={() => { setMenuOpen(false); if (saveSubmittingRef.current) return; saveSubmittingRef.current = true; void onSave().finally(() => { saveSubmittingRef.current = false; }); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
                   <button onClick={() => { setMenuOpen(false); if (forwardSubmittingRef.current) return; forwardSubmittingRef.current = true; void onForward().finally(() => { forwardSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
-                  {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); void onHistory(); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
+                  {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); if (historySubmittingRef.current) return; historySubmittingRef.current = true; void Promise.resolve(onHistory()).finally(() => { historySubmittingRef.current = false; }); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
                   {canPin && <button onClick={() => { setMenuOpen(false); if (pinSubmittingRef.current) return; pinSubmittingRef.current = true; void onPin().finally(() => { pinSubmittingRef.current = false; }); }} className="msg-menu-item">{m.is_pinned ? <Icon name="pin" size={16} /> : <Icon name="map-pin" size={16} />} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
                   {m.sender_type === "agent" && <>
                     <button onClick={() => { setMenuOpen(false); void onFeedback(5); }} className="msg-menu-item">{m.my_feedback === 5 ? <Icon name="check" size={16} /> : null}{language === "zh" ? "有帮助" : "Helpful"}</button>
@@ -3496,10 +3550,12 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   {canTranslate && <button
                     onClick={async () => {
                       setMenuOpen(false);
+                      if (translateSubmittingRef.current) return;
+                      translateSubmittingRef.current = true;
                       setTranslating(true);
                       const gen = sessionGenRef?.current;
                       try { const translated = await onTranslate(m.content); if (gen === sessionGenRef?.current) setTranslation(translated); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); }
-                      finally { if (gen === sessionGenRef?.current) setTranslating(false); }
+                      finally { translateSubmittingRef.current = false; if (gen === sessionGenRef?.current) setTranslating(false); }
                     }}
                     className="msg-menu-item"
                   >
@@ -3541,11 +3597,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         {m.attachment && (
           m.attachment.content_type?.startsWith("audio/") ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
-              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { const gen = sessionGenRef?.current; try { const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
+              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { if (voiceSubmittingRef.current) return; voiceSubmittingRef.current = true; const gen = sessionGenRef?.current; try { const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { voiceSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
               {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "下载" : "Download"}><Icon name="download" size={14} /></button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { const gen = sessionGenRef?.current; try { const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (!imageUrl) { if (previewSubmittingRef.current) return; previewSubmittingRef.current = true; } const gen = sessionGenRef?.current; try { const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { previewSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -3938,6 +3994,25 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
   // flight, so a double-tap on Save fired a second PATCH
   // for the same edit.
   const agentEditSubmittingRef = useRef<Set<string>>(new Set());
+  // Retention saves run in pick order (round 1205): the
+  // select fired a PATCH per change with no ordering, so
+  // a slow first PATCH landed after the second pick and
+  // silently restored the earlier retention value.
+  const retentionSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Helper-permission saves run in toggle order (round
+  // 1206): the checkbox fired a PATCH per toggle with
+  // no ordering, so turning it on then off while the
+  // first PATCH was slow let that PATCH land last and
+  // silently turn the permission back on.
+  const permissionSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const permissionSaveVersionRef = useRef(0);
+  // Member-role saves run in pick order per member
+  // (round 1207): the role select fired a PATCH per
+  // change with no ordering, so picking caregiver
+  // then member while the first PATCH was slow let
+  // that PATCH land last and silently restore
+  // caregiver over the owner's last choice.
+  const roleSaveQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const updateAgent = async (a: Obj, changes: Obj) => {
     const next = {
       ...a,
@@ -3993,9 +4068,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
             onChange={(e) => {
               const retention_days=e.target.value ? Number(e.target.value) : null;
               const gen = sessionGenRef?.current;
-              void call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
-                .then(() => { if (!stale(gen)) updateCtx((current:Obj) => ({...current,retention_days})); })
-                .catch((err) => { if (!stale(gen)) fail(err); });
+              retentionSaveQueueRef.current = retentionSaveQueueRef.current.then(() =>
+                call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
+                  .then(() => { if (!stale(gen)) updateCtx((current:Obj) => ({...current,retention_days})); })
+                  .catch((err) => { if (!stale(gen)) fail(err); }));
             }}
           >
             <option value="">{language === "zh" ? "永久保留" : "Keep forever"}</option>
@@ -4015,12 +4091,14 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
               const previous=!!ctx.members_can_add_agents;
               updateCtx((current:Obj) => ({...current,members_can_add_agents}));
               const gen = sessionGenRef?.current;
-              void call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
-                .catch((error) => {
-                  if (stale(gen)) return;
-                  updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
-                  fail(error);
-                });
+              const version = ++permissionSaveVersionRef.current;
+              permissionSaveQueueRef.current = permissionSaveQueueRef.current.then(() =>
+                call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
+                  .catch((error) => {
+                    if (stale(gen) || version !== permissionSaveVersionRef.current) return;
+                    updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
+                    fail(error);
+                  }));
             }}
           />
           <span><b>{language === "zh" ? "允许成员添加自己的助手" : "Let members add their own helpers"}</b><small className="mt-1 block text-[var(--muted)]">{language === "zh" ? "成员只能添加和移除自己拥有的助手；模型凭据不会与其他成员共享。" : "Members can only add and remove helpers they own. Model credentials are never shared with other members."}</small></span>
@@ -4030,7 +4108,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-words"><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const gen = sessionGenRef?.current; call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role:e.target.value})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); }); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (memberRemovingRef.current.has(x.id)) return; if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); memberRemovingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { memberRemovingRef.current.delete(x.id); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (transferSubmittingRef.current.has(x.id)) return; if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); transferSubmittingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { transferSubmittingRef.current.delete(x.id); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const role=e.target.value; const gen = sessionGenRef?.current; const queued = (roleSaveQueueRef.current.get(x.id) || Promise.resolve()).then(() => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); })); roleSaveQueueRef.current.set(x.id, queued); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (memberRemovingRef.current.has(x.id)) return; if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); memberRemovingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { memberRemovingRef.current.delete(x.id); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (transferSubmittingRef.current.has(x.id)) return; if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); transferSubmittingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { transferSubmittingRef.current.delete(x.id); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
       <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
@@ -4726,6 +4804,32 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
   // on Add next step fired two POST actions and left two
   // identical next-step cards.
   const actionSubmittingRef = useRef(false);
+  // Status/owner saves run in pick order per action
+  // (round 1208): the selects fired a PATCH per change
+  // with no ordering, so picking DONE then CANCELLED
+  // while the first PATCH was slow let that PATCH land
+  // last and silently restore DONE over the last choice.
+  const actionSaveQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const saveAction = (a: Obj, body: Obj) => {
+    const gen = sessionGenRef?.current;
+    const queued = (actionSaveQueueRef.current.get(a.id) || Promise.resolve()).then(async () => {
+      try {
+        await call(`/actions/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+        if (sessionGenRef && gen !== sessionGenRef.current) return;
+        refresh();
+      } catch (err) {
+        if (sessionGenRef && gen !== sessionGenRef.current) return;
+        // The select is controlled by server state, but without
+        // a re-render the browser keeps the user's pick: on a
+        // failed PATCH the card and the dropdown would disagree.
+        // Show the error and re-render from the server so the
+        // dropdown snaps back to the real value.
+        fail(err);
+        refresh();
+      }
+    });
+    actionSaveQueueRef.current.set(a.id, queued);
+  };
   // "now" lives in state, refreshed by an effect + a 60s timer: calling
   // Date.now() during render trips the React Compiler lint in CI (the
   // Events panel uses the same pattern for its expired tags).
@@ -4813,26 +4917,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
             <div className="flex shrink-0 flex-col items-end gap-1">
             <select
               value={a.status}
-              onChange={async (e) => {
-                const gen = sessionGenRef?.current;
-                try {
-                  await call(`/actions/${a.id}`, token, {
-                    method: "PATCH",
-                    body: JSON.stringify({ status: e.target.value }),
-                  });
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  refresh();
-                } catch (err) {
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  // The select is controlled by server state, but without
-                  // a re-render the browser keeps the user's pick: on a
-                  // failed PATCH the card and the dropdown would disagree.
-                  // Show the error and re-render from the server so the
-                  // dropdown snaps back to the real status.
-                  fail(err);
-                  refresh();
-                }
-              }}
+              onChange={(e) => saveAction(a, { status: e.target.value })}
               className="bg-transparent text-xs text-[#b9b2ff]"
             >
               <option value="OPEN">{language === "zh" ? "未开始" : "OPEN"}</option>
@@ -4843,21 +4928,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
             <select
               value={a.owner_id || ""}
               aria-label={language === "zh" ? "负责人" : "Owner"}
-              onChange={async (e) => {
-                const gen = sessionGenRef?.current;
-                try {
-                  await call(`/actions/${a.id}`, token, {
-                    method: "PATCH",
-                    body: JSON.stringify({ owner_id: e.target.value || null }),
-                  });
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  refresh();
-                } catch (err) {
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  fail(err);
-                  refresh();
-                }
-              }}
+              onChange={(e) => saveAction(a, { owner_id: e.target.value || null })}
               className="bg-transparent text-xs text-[#b9b2ff]"
             >
               <option value="">{language === "zh" ? "未指定负责人" : "Unassigned"}</option>
@@ -4978,7 +5049,12 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   // actually worked.
   const inviteRevokingRef = useRef<Set<string>>(new Set());
   const stale = (gen: number) => gen !== sessionGenRef.current;
-  const loadInvites = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
+  // One pending-invite fetch at a time (round 1209):
+  // the 2s poll below fired loadInvites with no
+  // in-flight guard, so a GET slower than the poll
+  // interval stacked overlapping fetches.
+  const loadInvitesSubmittingRef = useRef(false);
+  const loadInvites = () => { if (loadInvitesSubmittingRef.current) return Promise.resolve(); loadInvitesSubmittingRef.current = true; const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { loadInvitesSubmittingRef.current = false; }); };
   // Pending rows and the link box show date + time: a date alone hides
   // when exactly the 7-day link lapses (round 9 round 5).
   const fmtExpiry = (d: string) => {
@@ -5082,6 +5158,15 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   const recorder = useRef<MediaRecorder | null>(null);
   const voiceChunks = useRef<Blob[]>([]);
   const discardVoiceRef = useRef(false);
+  // Same one-download-per-attachment guard as the room view
+  // (round 1198).
+  const downloadSubmittingRef = useRef<Set<string>>(new Set());
+  // Same one-preview-fetch-per-message guard as the room
+  // view (round 1199).
+  const previewSubmittingRef = useRef<Set<string>>(new Set());
+  // Same one-voice-fetch-per-message guard as the room
+  // view (round 1200).
+  const voiceSubmittingRef = useRef<Set<string>>(new Set());
   const roleLabel = !target.role ? "" : target.role === "owner" ? (language === "zh" ? "房主" : "Owner") : target.role === "member" ? (language === "zh" ? "成员" : "Member") : target.role;
   // Escape closes the dialog, like the invite / add-helper modals.
   // While the lightbox sits above this dialog it owns Escape
@@ -5227,6 +5312,8 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
     // Content-Disposition names the file (a non-ASCII `download`
     // attribute on a blob URL is dropped by Chromium and the file
     // is saved as "download").
+    if (downloadSubmittingRef.current.has(id)) return;
+    downloadSubmittingRef.current.add(id);
     const gen = sessionGenRef?.current;
     try {
       const check = await fetch(`${API}/attachments/${id}`, { method: "HEAD", credentials: "include", headers: { ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -5238,6 +5325,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       link.click();
       link.remove();
     } catch (e) { if (gen === sessionGenRef?.current) fail(e); }
+    finally { downloadSubmittingRef.current.delete(id); }
   }
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -5283,7 +5371,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close} aria-label="×"><Icon name="x" size={16} /></button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="×"><Icon name="x" size={14} /></button></div>}
