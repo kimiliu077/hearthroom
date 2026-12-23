@@ -41300,3 +41300,657 @@ test("slow pending-invite fetch does not stack overlapping polls (round 1209)", 
     await ctx.close();
   }
 });
+
+test("reopening share links while the first fetch is in flight fetches once (round 1210)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #334 — share-links load on
+  // reopen. The dialog fetches the link list on mount
+  // and unmounts on close: closing and reopening while
+  // that GET is still in flight mounts a second copy
+  // that fires a second overlapping GET. Flow at phone
+  // width: register, create a room, hold the
+  // share-links GET for 6s, open Share links, close,
+  // reopen; exactly one fetch must run and the
+  // reopened dialog must still show the loaded list,
+  // no error banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let shareLoadCalls = 0;
+    await page.route("**/groups/*/share-links", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      shareLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Share Load 1210");
+    await page.getByPlaceholder("Email").fill(`r1210-share-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Share 1210 Room");
+    const openShareLinks = async () => {
+      await page.getByRole("button", { name: "More room actions" }).click();
+      const menu = page.locator(".room-more-menu");
+      await expect(menu).toBeVisible({ timeout: 15000 });
+      await menu.getByRole("button", { name: "Share links" }).click();
+      const dialog = page.locator("div.fixed.inset-0.z-50", { hasText: "Share links" });
+      await expect(dialog.getByRole("heading", { name: "Share links", exact: true })).toBeVisible({ timeout: 15000 });
+      return dialog;
+    };
+    const first = await openShareLinks();
+    await expect.poll(() => shareLoadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await first.getByRole("button", { name: "Close" }).click();
+    await expect(first).toHaveCount(0);
+    const second = await openShareLinks();
+    await page.waitForTimeout(1000);
+    const callsWhileInFlight = shareLoadCalls;
+    await expect(second.getByText("No share links yet.")).toBeVisible({ timeout: 20000 });
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1210: shareLoadCalls=${shareLoadCalls} callsWhileInFlight=${callsWhileInFlight} banner=${banner}`);
+    expect(callsWhileInFlight, "reopening share links fired a second overlapping fetch").toBe(1);
+    expect(banner, "error banner over slow share-links fetch").toBe(0);
+    console.log("round 1210: reopened share links shared the in-flight fetch");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("slow DM thread fetch does not stack overlapping polls (round 1211)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #335 — DM thread poll
+  // overlap. DirectDialog reloads the thread messages
+  // on mount and every 2.5s with no in-flight guard: a
+  // GET slower than the poll interval stacks several
+  // overlapping fetches. Flow at phone width: two
+  // accounts in one room, hold the DM messages GET
+  // for 7s, open the DM; 5.5s after the first fetch
+  // starts there must still be exactly one fetch, no
+  // banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1211-dm-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "DM Poll 1211 Owner", `r1211-dm-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Poll 1211 Member", memberEmail);
+    await createRoom(owner, "DM Poll 1211 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Poll 1211 Room")).toBeVisible({ timeout: 30000 });
+    let dmLoadCalls = 0;
+    await owner.route("**/direct-threads/*/messages", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      dmLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 7000));
+      await route.continue();
+    });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = owner.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => dmLoadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await owner.waitForTimeout(5500);
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1211: dmLoadCalls=${dmLoadCalls} banner=${banner}`);
+    expect(dmLoadCalls, "2.5s DM poll stacked overlapping fetches").toBe(1);
+    expect(banner, "error banner over slow DM fetch").toBe(0);
+    console.log("round 1211: DM poll held to one in-flight fetch");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("switching back to ChatGPT provider while its status fetch is in flight fetches once (round 1212)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #336 — ChatGPT status load
+  // on provider switch-back. The add-helper dialog
+  // fetches the ChatGPT connection status whenever
+  // advanced settings show the ChatGPT provider, with
+  // no in-flight guard: switching the provider away
+  // and back while that GET is still in flight fires
+  // a second overlapping GET. Flow at phone width:
+  // register, create a room, hold the status GET for
+  // 6s, pick the ChatGPT provider, switch to Ollama
+  // and back; exactly one fetch must run, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let chatgptLoadCalls = 0;
+    await page.route("**/model-connections/chatgpt", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      chatgptLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("ChatGPT Load 1212");
+    await page.getByPlaceholder("Email").fill(`r1212-chatgpt-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "ChatGPT 1212 Room");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Loader1212");
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await page.locator('select[name="provider"]').selectOption("chatgpt_subscription");
+    await expect.poll(() => chatgptLoadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.locator('select[name="provider"]').selectOption("ollama");
+    await page.locator('select[name="provider"]').selectOption("chatgpt_subscription");
+    await page.waitForTimeout(1000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1212: chatgptLoadCalls=${chatgptLoadCalls} banner=${banner}`);
+    expect(chatgptLoadCalls, "switching back fired a second overlapping status fetch").toBe(1);
+    expect(banner, "error banner over slow status fetch").toBe(0);
+    console.log("round 1212: provider switch-back shared the in-flight status fetch");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("slow room-list fetch does not stack overlapping polls (round 1213)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #337 — room-list poll
+  // overlap. The room list reloads on sign-in and
+  // every 10s with no in-flight guard: a GET slower
+  // than the poll interval stacks overlapping
+  // fetches. Flow at phone width: hold the groups
+  // GET for 13s, register; 11s after the first fetch
+  // starts there must still be exactly one fetch, no
+  // banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let groupsLoadCalls = 0;
+    await page.route("**/groups", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      groupsLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 13000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Groups Poll 1213");
+    await page.getByPlaceholder("Email").fill(`r1213-groups-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect.poll(() => groupsLoadCalls, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(11000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1213: groupsLoadCalls=${groupsLoadCalls} banner=${banner}`);
+    expect(groupsLoadCalls, "10s room-list poll stacked overlapping fetches").toBe(1);
+    expect(banner, "error banner over slow room-list fetch").toBe(0);
+    console.log("round 1213: room-list poll held to one in-flight fetch");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("slow notification fetch does not stack overlapping polls (round 1214)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #338 — notification poll
+  // overlap. Notifications reload on sign-in and
+  // every 15s with no in-flight guard: a GET slower
+  // than the poll interval stacks overlapping
+  // fetches. Flow at phone width: hold the
+  // notifications GET for 18s, register; 16s after
+  // the first fetch starts there must still be
+  // exactly one fetch, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let notifLoadCalls = 0;
+    await page.route("**/notifications", async (route) => {
+      if (route.request().method() !== "GET" || route.request().url().includes("/groups/")) { await route.continue(); return; }
+      notifLoadCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 18000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Notif Poll 1214");
+    await page.getByPlaceholder("Email").fill(`r1214-notif-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect.poll(() => notifLoadCalls, { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(16000);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1214: notifLoadCalls=${notifLoadCalls} banner=${banner}`);
+    expect(notifLoadCalls, "15s notification poll stacked overlapping fetches").toBe(1);
+    expect(banner, "error banner over slow notification fetch").toBe(0);
+    console.log("round 1214: notification poll held to one in-flight fetch");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("slow ChatGPT connect poll does not stack overlapping fetches (round 1215)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #339 — ChatGPT connect
+  // poll overlap. While waiting for authorization
+  // the dialog polls the connection status every
+  // 2s with no in-flight guard: a GET slower than
+  // the interval stacks overlapping fetches. Flow
+  // at phone width: stub the status endpoint,
+  // start the connect flow, hold each poll GET
+  // for 6s; 4.5s after the first poll starts there
+  // must still be exactly one poll fetch, no
+  // banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let connectStarted = false;
+    let pollCalls = 0;
+    await page.route("**/model-connections/chatgpt/connect", async (route) => {
+      connectStarted = true;
+      await route.fulfill({ json: { import_code: "test-import-code", expires_at: new Date(Date.now() + 600000).toISOString() } });
+    });
+    await page.route("**/model-connections/chatgpt", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      if (!connectStarted) {
+        await route.fulfill({ json: { enabled: true, connected: false, scope_authorized: false } });
+        return;
+      }
+      pollCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await route.fulfill({ json: { enabled: true, connected: false, scope_authorized: false } });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("ChatGPT Poll 1215");
+    await page.getByPlaceholder("Email").fill(`r1215-chatgpt-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "ChatGPT Poll 1215 Room");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Poller1215");
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await page.locator('select[name="provider"]').selectOption("chatgpt_subscription");
+    await page.getByRole("button", { name: "Continue with ChatGPT" }).click();
+    await expect.poll(() => pollCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(4500);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1215: pollCalls=${pollCalls} banner=${banner}`);
+    expect(pollCalls, "2s connect poll stacked overlapping fetches").toBe(1);
+    expect(banner, "error banner over slow connect poll").toBe(0);
+    console.log("round 1215: connect poll held to one in-flight fetch");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching digest period while the first fetch is in flight still applies (round 1216)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #340 — digest period
+  // switch swallowed by the in-flight guard.
+  // requestDigest drops every call while one GET
+  // is in flight, including a different period:
+  // tap Today digest (slow GET), reopen the menu
+  // and tap Week digest, and the weekly request
+  // is silently discarded — the card lands as
+  // daily and its 2s poll keeps refreshing daily.
+  // Flow at phone width: hold the day digest GET
+  // for 4s, tap Today then Week; the weekly card
+  // must be what ends up on screen, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let dayCalls = 0;
+    let weekCalls = 0;
+    await page.route("**/digest*", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      if (route.request().url().includes("period=week")) { weekCalls += 1; await route.continue(); return; }
+      dayCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Digest Switch 1216");
+    await page.getByPlaceholder("Email").fill(`r1216-digest-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Digest 1216 Room");
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Today digest" }).click();
+    await expect.poll(() => dayCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Week digest" }).click();
+    await page.waitForTimeout(6000);
+    const weekly = await page.getByText("Family weekly digest").count();
+    const daily = await page.getByText("Family daily digest").count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1216: dayCalls=${dayCalls} weekCalls=${weekCalls} weekly=${weekly} daily=${daily} banner=${banner}`);
+    expect(weekly, "week digest tap was swallowed by the in-flight day fetch").toBe(1);
+    expect(banner, "error banner over digest switch").toBe(0);
+    console.log("round 1216: latest digest period applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("picking a second attachment while the first upload is in flight keeps the second (round 1217)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #341 — attachment pick
+  // race. The composer chip is set by whichever
+  // upload lands last, with no ordering: pick
+  // file A (slow upload), change your mind and
+  // pick file B (fast), B stages its chip, then
+  // A lands and silently replaces it — Send
+  // would attach the file you replaced. Flow at
+  // phone width: hold the first upload POST for
+  // 4s, pick A then B; after both land the chip
+  // must still be B, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let uploadCalls = 0;
+    await page.route("**/attachments", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      uploadCalls += 1;
+      if (uploadCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Upload Race 1217");
+    await page.getByPlaceholder("Email").fill(`r1217-upload-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Upload 1217 Room");
+    await page.locator('input[type="file"]').setInputFiles({ name: "first-pick-1217.txt", buffer: Buffer.from("FIRST"), mimeType: "text/plain" });
+    await expect.poll(() => uploadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.locator('input[type="file"]').setInputFiles({ name: "second-pick-1217.txt", buffer: Buffer.from("SECOND"), mimeType: "text/plain" });
+    await expect(page.getByText("second-pick-1217.txt", { exact: true })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(5000);
+    const second = await page.getByText("second-pick-1217.txt", { exact: true }).count();
+    const first = await page.getByText("first-pick-1217.txt", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1217: uploadCalls=${uploadCalls} second=${second} first=${first} banner=${banner}`);
+    expect(second, "slow first upload replaced the second pick's chip").toBe(1);
+    expect(first, "replaced first pick staged its chip").toBe(0);
+    expect(banner, "error banner over attachment race").toBe(0);
+    console.log("round 1217: latest attachment pick kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("picking a second DM attachment while the first upload is in flight keeps the second (round 1218)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #342 — DM attachment
+  // pick race, the DirectDialog twin of the room
+  // composer race: the DM chip (and its parked
+  // draft) is set by whichever upload lands last,
+  // so a slow first pick landing after a fast
+  // second pick silently replaces it. Flow at
+  // phone width: two accounts in one room, open
+  // the DM, hold the first upload POST for 4s,
+  // pick A then B; after both land the chip must
+  // still be B, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1218-dm-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "DM Upload 1218 Owner", `r1218-dm-owner-${unique}@example.com`);
+    await registerMobile(member, "DM Upload 1218 Member", memberEmail);
+    await createRoom(owner, "DM Upload 1218 Room");
+    await owner.getByRole("button", { name: "Invite people" }).click();
+    await expect(owner.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Their email").fill(memberEmail);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
+    expect(inviteUrl).toBeTruthy();
+    await owner.getByRole("button", { name: "×" }).click();
+    await member.goto(inviteUrl!);
+    await expect(member.locator("header").getByText("DM Upload 1218 Room")).toBeVisible({ timeout: 30000 });
+    let uploadCalls = 0;
+    await owner.route("**/attachments", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      uploadCalls += 1;
+      if (uploadCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = owner.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(card.locator('input[type="file"]')).toBeEnabled({ timeout: 15000 });
+    await card.locator('input[type="file"]').setInputFiles({ name: "dm-first-1218.txt", buffer: Buffer.from("FIRST"), mimeType: "text/plain" });
+    await expect.poll(() => uploadCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await card.locator('input[type="file"]').setInputFiles({ name: "dm-second-1218.txt", buffer: Buffer.from("SECOND"), mimeType: "text/plain" });
+    await expect(card.getByText("dm-second-1218.txt", { exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(5000);
+    const second = await card.getByText("dm-second-1218.txt", { exact: true }).count();
+    const first = await card.getByText("dm-first-1218.txt", { exact: true }).count();
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1218: uploadCalls=${uploadCalls} second=${second} first=${first} banner=${banner}`);
+    expect(second, "slow first DM upload replaced the second pick's chip").toBe(1);
+    expect(first, "replaced first DM pick staged its chip").toBe(0);
+    expect(banner, "error banner over DM attachment race").toBe(0);
+    console.log("round 1218: latest DM attachment pick kept");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("reacting with a second emoji while the first reaction is in flight applies both (round 1219)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #343 — quick reaction guard swallows a
+  // different emoji. The in-flight guard is a single boolean, so
+  // tapping a second, different emoji while the first POST is
+  // still in flight is silently dropped even though reactions
+  // are additive per emoji. Flow at phone width: hold the first
+  // reactions POST, react thumbs-up, reopen the menu, react
+  // heart; both calls must fire and both chips stay, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let reactCalls = 0;
+    await page.route("**/reactions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      reactCalls += 1;
+      if (reactCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Two React 1219");
+    await page.getByPlaceholder("Email").fill(`r1219-two-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "React Room 1219");
+    await sendMessage(page, "ZZTWOREACTZZ react twice please");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZTWOREACTZZ react twice please" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "React 👍" }).click();
+    await expect.poll(() => reactCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "React ❤️" }).click();
+    await page.waitForTimeout(6000);
+    const thumb = await article.locator("span").filter({ hasText: "👍 1" }).count();
+    const heart = await article.locator("span").filter({ hasText: "❤️ 1" }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1219: reactCalls=${reactCalls} thumb=${thumb} heart=${heart} banner=${banner}`);
+    expect(reactCalls, "second different-emoji tap was swallowed").toBe(2);
+    expect(thumb, "first reaction chip missing").toBe(1);
+    expect(heart, "second reaction chip missing").toBe(1);
+    expect(banner, "error banner over two reactions").toBe(0);
+    console.log("round 1219: both reactions applied");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing a poll vote while the first save is in flight keeps the latest choice (round 1220)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #344 — poll vote change race. Save my
+  // choice has no ordering: pick Alpha and save (slow POST),
+  // change your mind to Beta and save again (fast); Beta lands,
+  // then Alpha lands last and silently becomes the recorded
+  // vote. Flow at phone width: hold the first vote POST for
+  // 4s, save Alpha then Beta; after both land the counts must
+  // show Beta 1 and Alpha 0, no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let voteCalls = 0;
+    await page.route("**/polls/*/vote", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      voteCalls += 1;
+      if (voteCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Vote Race 1220");
+    await page.getByPlaceholder("Email").fill(`r1220-vote-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Vote Room 1220");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context .tab-strip").getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await drawer.getByPlaceholder("What should we choose?").fill("ZZVOTERACEZZ pick a day");
+    await drawer.locator("textarea").fill("AlphaDay1220\nBetaDay1220");
+    await drawer.getByRole("button", { name: "Start a vote" }).click();
+    await expect(drawer.getByText("ZZVOTERACEZZ pick a day")).toBeVisible({ timeout: 15000 });
+    await drawer.getByRole("button", { name: /AlphaDay1220/ }).click();
+    await drawer.getByRole("button", { name: "Save my choice" }).click();
+    await expect.poll(() => voteCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await drawer.getByRole("button", { name: /BetaDay1220/ }).click();
+    await drawer.getByRole("button", { name: "Save my choice" }).click();
+    await page.waitForTimeout(7000);
+    const alphaText = await drawer.getByRole("button", { name: /AlphaDay1220/ }).textContent();
+    const betaText = await drawer.getByRole("button", { name: /BetaDay1220/ }).textContent();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1220: voteCalls=${voteCalls} alpha=${JSON.stringify(alphaText)} beta=${JSON.stringify(betaText)} banner=${banner}`);
+    expect(voteCalls, "both vote saves must fire").toBe(2);
+    expect(betaText?.endsWith("1"), "latest choice Beta did not keep the vote").toBe(true);
+    expect(alphaText?.endsWith("0"), "slow first save Alpha kept the vote").toBe(true);
+    expect(banner, "error banner over vote race").toBe(0);
+    console.log("round 1220: latest poll choice kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("disagreeing while an agree is in flight keeps the objection (round 1221)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #345 — decision agree/disagree race.
+  // The two buttons POST with no ordering: tap I agree (slow
+  // POST), change your mind and tap I disagree (fast); the
+  // objection lands, then the agree lands last and silently
+  // approves the plan. Flow at phone width: hold the first
+  // approve POST for 4s, agree then disagree; after both land
+  // the card must still show the objection, not agreed, and
+  // no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let approveCalls = 0;
+    await page.route("**/decisions/*/approve", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      approveCalls += 1;
+      if (approveCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Decision Race 1221");
+    await page.getByPlaceholder("Email").fill(`r1221-decision-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Decision Room 1221");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZDECISIONRACEZZ ship it");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.locator(".context").getByText("ZZDECISIONRACEZZ ship it").first()).toBeVisible({ timeout: 60000 });
+    const drawer = page.locator(".context");
+    await drawer.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect.poll(() => approveCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await drawer.getByRole("button", { name: "I disagree", exact: true }).click();
+    await page.waitForTimeout(7000);
+    const objected = await drawer.getByText(/Objected:/).count();
+    const agreed = await drawer.getByText(/agreed/).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1221: approveCalls=${approveCalls} objected=${objected} agreed=${agreed} banner=${banner}`);
+    expect(approveCalls, "both decision taps must fire").toBe(2);
+    expect(objected, "latest disagree did not keep the objection").toBe(1);
+    expect(agreed, "slow first agree approved the plan").toBe(0);
+    expect(banner, "error banner over decision race").toBe(0);
+    console.log("round 1221: latest decision kept");
+  } finally {
+    await ctx.close();
+  }
+});
