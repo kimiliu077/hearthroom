@@ -247,6 +247,11 @@ export default function Home() {
   const runActive = Object.values(runs).some((r) => r.status === "Generating" && r.gid === gid);
   const [dialog, setDialog] = useState<"invite" | "agent" | null>(null);
   const [shareLinksOpen, setShareLinksOpen] = useState(false);
+  // In-flight share-links fetch, shared across dialog
+  // mounts (round 1210): the dialog unmounts on close,
+  // so reopening while its GET was still in flight
+  // mounted a second copy that fired a second fetch.
+  const shareLinksLoadRef = useRef<{ gid: string; promise: Promise<Obj[]> } | null>(null);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [createRoomName, setCreateRoomName] = useState("");
   const [createRoomError, setCreateRoomError] = useState("");
@@ -431,6 +436,10 @@ export default function Home() {
   // a switch parks its chip in the room it was staged for instead
   // of surfacing in the room now on screen (uploadAttachment).
   const attachmentsRef = useRef<Record<string, Obj | null>>({});
+  // Latest pick wins per room (round 1217): a slow
+  // first upload landing after a second pick must
+  // not replace the second pick's chip.
+  const uploadSeqRef = useRef<Record<string, number>>({});
   const attachmentGidRef = useRef("");
   const attachmentRef = useRef<Obj | null>(null);
   useEffect(() => { attachmentRef.current = attachment; }, [attachment]);
@@ -810,14 +819,32 @@ export default function Home() {
   // the room menu and tapping Today digest again while
   // the first GET was in flight fired a second GET; the
   // 2s card poll shares the guard so a slow fetch never
-  // stacks poll requests either.
+  // stacks poll requests either. A tap for the
+  // other period while one is in flight queues
+  // that period instead of being swallowed, so
+  // the latest tap wins (round 1216).
   const digestSubmittingRef = useRef(false);
+  const digestInFlightPeriodRef = useRef<"day" | "week" | null>(null);
+  const digestQueuedPeriodRef = useRef<"day" | "week" | null>(null);
   // One highlights fetch at a time (round 1203): closing
   // and reopening the panel while the pinned/saved GETs
   // were in flight fired a second pair of GETs; the 2s
   // panel poll shares the guard so a slow fetch never
   // stacks poll requests either.
   const highlightsSubmittingRef = useRef(false);
+  // One room-list fetch at a time (round 1213): the 10s
+  // poll stacked overlapping GETs when one was slower
+  // than the interval. A call that lands while one is
+  // in flight queues exactly one rerun after it (same
+  // pattern as refresh), so manual reloads after
+  // creating/leaving a room still land fresh data.
+  const groupsLoadInFlightRef = useRef<{ gen: number } | null>(null);
+  const groupsLoadQueuedRef = useRef(false);
+  // Same one-fetch-at-a-time guard for the 15s
+  // notification poll (round 1214), per generation
+  // for the same sign-out reason as loadGroups.
+  const notifLoadInFlightRef = useRef<{ gen: number } | null>(null);
+  const notifLoadQueuedRef = useRef(false);
   // One mark-all-read at a time (round 1204): tapping
   // Mark all read again while the read-all POST was in
   // flight fired a second POST and a second reload.
@@ -959,7 +986,14 @@ export default function Home() {
     // A poll still in flight at sign-out lands in whoever signed
     // in next on the shared browser: drop it when the session
     // generation moved on (round 1128, same guard as summary).
+    // The in-flight guard is per generation too: the next
+    // account must not queue behind the previous account's
+    // held poll or its own room list never loads.
     const gen = sessionGenRef.current;
+    if (groupsLoadInFlightRef.current?.gen === gen) { groupsLoadQueuedRef.current = true; return; }
+    const entry = { gen };
+    groupsLoadInFlightRef.current = entry;
+    groupsLoadQueuedRef.current = false;
     return call("/groups", token)
       .then((x) => {
         if (gen !== sessionGenRef.current) return;
@@ -981,7 +1015,12 @@ export default function Home() {
           setGid((cur: string) => cur || x[0].id);
         }
       })
-      .catch((e) => { if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e); });
+      .catch((e) => { if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e); })
+      .finally(() => {
+        if (groupsLoadInFlightRef.current !== entry) return;
+        groupsLoadInFlightRef.current = null;
+        if (groupsLoadQueuedRef.current) { groupsLoadQueuedRef.current = false; void loadGroups(); }
+      });
   };
   useEffect(() => {
     if (!token || !me?.id || !inviteToken) return;
@@ -1002,10 +1041,20 @@ export default function Home() {
     // at sign-out must not install the previous account's
     // notification previews into the next account (round 1128).
     const gen = sessionGenRef.current;
+    if (notifLoadInFlightRef.current?.gen === gen) { notifLoadQueuedRef.current = true; return; }
+    const entry = { gen };
+    notifLoadInFlightRef.current = entry;
+    notifLoadQueuedRef.current = false;
     try {
       const result = await call("/notifications", token);
       if (gen === sessionGenRef.current) setNotifications(result);
     } catch (e) { if (gen === sessionGenRef.current && navigator.onLine) failUnlessPriority(e); }
+    finally {
+      if (notifLoadInFlightRef.current === entry) {
+        notifLoadInFlightRef.current = null;
+        if (notifLoadQueuedRef.current) { notifLoadQueuedRef.current = false; void loadNotifications(); }
+      }
+    }
   };
   const loadHighlights = async () => {
     if (!gid || !token) return;
@@ -1073,7 +1122,7 @@ export default function Home() {
   // refresh never fetches /digest (round 1030).
   useEffect(() => {
     if (!digest || !gid || !token) return;
-    const interval = window.setInterval(() => void requestDigest(digest.period === "week" ? "week" : "day"), 2_000);
+    const interval = window.setInterval(() => void requestDigest(digest.period === "week" ? "week" : "day", true), 2_000);
     return () => window.clearInterval(interval);
   }, [digest, gid, token]);
   // Entry read-state: fetched once per room, before anything marks the
@@ -2018,6 +2067,7 @@ export default function Home() {
     // after the user switched rooms, and must not touch the composer's
     // upload state. Interactive uploads keep the defaults.
     if (setChip) setUploadingRooms((rooms) => ({ ...rooms, [groupId]: (rooms[groupId] || 0) + 1 }));
+    const seq = setChip ? (uploadSeqRef.current[groupId] = (uploadSeqRef.current[groupId] || 0) + 1) : 0;
     const gen = sessionGenRef.current;
     try {
       const form = new FormData();
@@ -2029,7 +2079,7 @@ export default function Home() {
       // An upload still in flight at sign-out must not stage its
       // chip into the next account on the shared browser, even
       // in the same room (round 1129, same guard as the polls).
-      if (setChip && gen === sessionGenRef.current) {
+      if (setChip && gen === sessionGenRef.current && uploadSeqRef.current[groupId] === seq) {
         // The user may have switched rooms while this uploaded: the
         // chip belongs to the room it was staged for, so park it
         // there instead of surfacing it in the room now on screen.
@@ -2107,19 +2157,29 @@ export default function Home() {
       else summariesRef.current[requestGid] = { summary: summariesRef.current[requestGid]?.summary ?? "", quietSummary: result.summary };
     } catch (e) { if (gen === sessionGenRef.current) fail(e); } finally { if (gen === sessionGenRef.current) setQuietSummaryLoadingRooms((prev) => ({ ...prev, [requestGid]: false })); }
   }
-  async function requestDigest(period: "day" | "week" = "day") {
+  async function requestDigest(period: "day" | "week" = "day", fromPoll = false) {
     // The digest card belongs to the room it was requested for,
     // like the summary cards: install the result only if that
     // room is still on screen, or Alpha's digest lands in Beta
     // as Beta's own until the 2s poll refetch replaces it.
-    if (digestSubmittingRef.current) return;
+    if (digestSubmittingRef.current) {
+      if (!fromPoll && digestInFlightPeriodRef.current !== period) digestQueuedPeriodRef.current = period;
+      return;
+    }
     digestSubmittingRef.current = true;
+    digestInFlightPeriodRef.current = period;
     const requestGid = gid;
     const gen = sessionGenRef.current;
     try {
       const result = await call(`/groups/${requestGid}/digest?period=${period}`, token);
       if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) setDigest(result);
-    } catch (e) { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) fail(e); } finally { digestSubmittingRef.current = false; }
+    } catch (e) { if (gen === sessionGenRef.current && requestGid === summaryGidRef.current) fail(e); } finally {
+      digestSubmittingRef.current = false;
+      digestInFlightPeriodRef.current = null;
+      const queued = digestQueuedPeriodRef.current;
+      digestQueuedPeriodRef.current = null;
+      if (queued && queued !== period && gen === sessionGenRef.current && requestGid === summaryGidRef.current) void requestDigest(queued);
+    }
   }
   // A voice take belongs to the room where recording started, like
   // the draft and the staged attachment: the recorder state is
@@ -3110,6 +3170,7 @@ export default function Home() {
           close={() => setShareLinksOpen(false)}
           fail={fail}
           sessionGenRef={sessionGenRef}
+          shareLinksLoadRef={shareLinksLoadRef}
         />
       )}{" "}
       {/* The DM header must track live ctx.members: directTarget is the
@@ -3454,8 +3515,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const saveSubmittingRef = useRef(false);
   // Same for quick reactions (round 1180): the endpoint
   // toggles, so tapping the same emoji again while the first
-  // POST was in flight removed the reaction just added.
-  const reactSubmittingRef = useRef(false);
+  // POST was in flight removed the reaction just added. The
+  // guard is per emoji (round 1219): reactions are additive,
+  // so a boolean guard silently swallowed a second, different
+  // emoji tapped while the first POST was still in flight.
+  const reactSubmittingRef = useRef<Set<string>>(new Set());
   // One delete at a time (round 1185): deleting again while
   // the first DELETE was in flight fired a second DELETE;
   // the message was already gone, so it 404'd and bannered
@@ -3529,7 +3593,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                 <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
                 <div role="menu" className="msg-menu absolute right-0 top-full z-50 mt-1 flex flex-col gap-1">
                   <div className="flex gap-1 border-b border-[#30394b] pb-1">
-                    {quickReactions.map((emoji) => <button key={emoji} onClick={() => { setMenuOpen(false); if (reactSubmittingRef.current) return; reactSubmittingRef.current = true; void onReact(emoji).finally(() => { reactSubmittingRef.current = false; }); }} className="flex-1 rounded-md px-1 py-1 text-center text-lg hover:bg-[#dde5d6]" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
+                    {quickReactions.map((emoji) => <button key={emoji} onClick={() => { setMenuOpen(false); if (reactSubmittingRef.current.has(emoji)) return; reactSubmittingRef.current.add(emoji); void onReact(emoji).finally(() => { reactSubmittingRef.current.delete(emoji); }); }} className="flex-1 rounded-md px-1 py-1 text-center text-lg hover:bg-[#dde5d6]" aria-label={language === "zh" ? `回应 ${emoji}` : `React ${emoji}`}>{emoji}</button>)}
                   </div>
                   <button onClick={() => { setMenuOpen(false); onReply(); }} className="msg-menu-item"><Icon name="reply" size={16} /> {t("message.reply")}</button>
                   <button
@@ -4477,6 +4541,11 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
   const [question, setQuestion] = useState(""),
     [options, setOptions] = useState(""),
     [choices, setChoices] = useState<Record<string, string[]>>({});
+  // Vote saves for one poll run in tap order (round 1220):
+  // saving Alpha (slow POST) then changing to Beta and saving
+  // again let Alpha land last and silently become the
+  // recorded vote, so saves queue per poll.
+  const voteSaveQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   // One poll creation at a time (round 1169): a double-tap on
   // Start a vote fired two POST /polls and left two identical
   // votes in the panel.
@@ -4554,19 +4623,24 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
               ))}
             </div>
             <button
-              onClick={async () => {
+              onClick={() => {
                 if (!selected.length) return;
                 const gen = sessionGenRef?.current;
-                try {
-                  await call("/polls/" + poll.id + "/vote", token, {
-                    method: "POST",
-                    body: JSON.stringify({ option_ids: selected }),
-                  });
-                  if (sessionGenRef && gen !== sessionGenRef.current) return;
-                  refresh();
-                } catch (e) {
-                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                }
+                const chosen = [...selected];
+                const prev = voteSaveQueueRef.current.get(poll.id) || Promise.resolve();
+                const next = prev.then(async () => {
+                  try {
+                    await call("/polls/" + poll.id + "/vote", token, {
+                      method: "POST",
+                      body: JSON.stringify({ option_ids: chosen }),
+                    });
+                    if (sessionGenRef && gen !== sessionGenRef.current) return;
+                    refresh();
+                  } catch (e) {
+                    if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                  }
+                });
+                voteSaveQueueRef.current.set(poll.id, next);
               }}
               className="small-primary"
             >
@@ -4596,6 +4670,29 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
   // Change plan tap while the first POST supersede was in
   // flight created a second replacement plan card.
   const changeSubmittingRef = useRef(false);
+  // Agree/disagree taps for one plan run in tap order
+  // (round 1221): agreeing (slow POST) then changing to
+  // disagree let the agree land last and silently approve
+  // the plan, so approvals queue per decision.
+  const approveQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const submitApproval = (decisionId: string, approved: boolean) => {
+    const gen = sessionGenRef?.current;
+    const prev = approveQueueRef.current.get(decisionId) || Promise.resolve();
+    const next = prev.then(async () => {
+      try {
+        await call(`/decisions/${decisionId}/approve`, token, {
+          method: "POST",
+          body: JSON.stringify({ approved }),
+        });
+      } catch (e) {
+        if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+        return;
+      }
+      if (sessionGenRef && gen !== sessionGenRef.current) return;
+      refresh();
+    });
+    approveQueueRef.current.set(decisionId, next);
+  };
   return (
     <>
       <PanelTitle title={language === "zh" ? "计划" : "Plans"} />
@@ -4679,20 +4776,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           )}
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
-              onClick={async () => {
-                const gen = sessionGenRef?.current;
-                try {
-                  await call(`/decisions/${d.id}/approve`, token, {
-                    method: "POST",
-                    body: JSON.stringify({ approved: true }),
-                  });
-                } catch (e) {
-                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                  return;
-                }
-                if (sessionGenRef && gen !== sessionGenRef.current) return;
-                refresh();
-              }}
+              onClick={() => submitApproval(d.id, true)}
               className="ml-2 text-xs text-emerald-300"
             >
               {language === "zh" ? "我同意" : "I agree"}
@@ -4700,20 +4784,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           )}
           {!["APPROVED", "SUPERSEDED"].includes(d.state) && (
             <button
-              onClick={async () => {
-                const gen = sessionGenRef?.current;
-                try {
-                  await call(`/decisions/${d.id}/approve`, token, {
-                    method: "POST",
-                    body: JSON.stringify({ approved: false }),
-                  });
-                } catch (e) {
-                  if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                  return;
-                }
-                if (sessionGenRef && gen !== sessionGenRef.current) return;
-                refresh();
-              }}
+              onClick={() => submitApproval(d.id, false)}
               className="ml-2 text-xs text-red-300"
             >
               {language === "zh" ? "我不同意" : "I disagree"}
@@ -4947,7 +5018,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
 // message snippet, expiry and status, with a per-link revoke. Members
 // only see their own links (the endpoint scopes by role); the revoke
 // endpoint itself enforces creator-or-owner.
-function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef }: any) {
+function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef, shareLinksLoadRef }: any) {
   const stale = (gen: number) => gen !== sessionGenRef.current;
   const { language } = useI18n();
   const [links, setLinks] = useState<Obj[]>([]);
@@ -4961,7 +5032,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef }: 
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [close]);
-  const load = () => { const gen = sessionGenRef.current; return call(`/groups/${gid}/share-links`, token).then((rows: Obj[]) => { if (!stale(gen)) { setLinks(rows); setLoaded(true); } }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
+  const load = () => { const gen = sessionGenRef.current; if (!shareLinksLoadRef.current || shareLinksLoadRef.current.gid !== gid) { const pending: Promise<Obj[]> = call(`/groups/${gid}/share-links`, token); const entry = { gid, promise: pending }; shareLinksLoadRef.current = entry; void pending.catch(() => {}).finally(() => { if (shareLinksLoadRef.current === entry) shareLinksLoadRef.current = null; }); } return shareLinksLoadRef.current.promise.then((rows: Obj[]) => { if (!stale(gen)) { setLinks(rows); setLoaded(true); } }).catch((e: any) => { if (!stale(gen)) fail(e); }); };
   // Load once on open: `load` is re-created each render, so listing it
   // as a dep would refetch the list in a loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5147,6 +5218,10 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   // Same upload-in-flight guard as the room composer: sending before the
   // upload lands would silently drop the attachment.
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  // Latest pick wins (round 1218): a slow first
+  // upload landing after a second pick must not
+  // replace the second pick's chip or parked draft.
+  const uploadSeqRef = useRef(0);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const filePicker = useRef<HTMLInputElement | null>(null);
   // Voice notes (round 10 round 4): the DM dialog had no mic at all.
@@ -5179,7 +5254,12 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [lightboxOpen]);
-  const load = async (id: string, gen = sessionGenRef?.current) => { const rows = await call(`/direct-threads/${id}/messages`, token); if (gen === sessionGenRef?.current) setMessages(rows); };
+  // One in-flight thread fetch at a time: the 2.5s poll
+  // must not stack overlapping GETs when one is slower
+  // than the interval (round 1211, same guard as the
+  // invite-list poll).
+  const loadInFlightRef = useRef(false);
+  const load = async (id: string, gen = sessionGenRef?.current) => { if (loadInFlightRef.current) return; loadInFlightRef.current = true; try { const rows = await call(`/direct-threads/${id}/messages`, token); if (gen === sessionGenRef?.current) setMessages(rows); } finally { loadInFlightRef.current = false; } };
   useEffect(() => {
     let active = true;
     const gen = sessionGenRef?.current;
@@ -5215,6 +5295,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   async function uploadAttachment(file: File) {
     if (!thread) return;
     const genAtUpload = sessionGenRef?.current;
+    const seq = ++uploadSeqRef.current;
     setUploadingAttachment(true);
     try {
       const form = new FormData();
@@ -5227,6 +5308,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       // file landing after sign-out must not park its chip
       // (round 1133).
       if (sessionGenRef && genAtUpload !== sessionGenRef.current) return uploaded;
+      if (uploadSeqRef.current !== seq) return uploaded;
       // Park the chip directly, not only via setAttachment: if
       // the dialog closed while the upload was in flight, this
       // component is unmounted and the sync effect never runs,
@@ -5235,7 +5317,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       // text is the latest the effect synced, open or closed.
       dmDrafts.set(draftKey, { text: dmDrafts.get(draftKey)?.text ?? "", attachment: uploaded });
       setAttachment(uploaded); return uploaded;
-    } finally { setUploadingAttachment(false); }
+    } finally { if (uploadSeqRef.current === seq) setUploadingAttachment(false); }
   }
   async function sendVoiceDM(file: File) {
     if (!thread) return;
@@ -5409,7 +5491,13 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
   const [model, setModel] = useState(defaults.ollama);
+  // One in-flight status fetch at a time: switching
+  // the provider away and back must not stack a
+  // second overlapping GET (round 1212).
+  const chatgptLoadInFlightRef = useRef(false);
   const loadChatGPT = async () => {
+    if (chatgptLoadInFlightRef.current) return;
+    chatgptLoadInFlightRef.current = true;
     const gen = sessionGenRef.current;
     try {
       const status = await call("/model-connections/chatgpt", token);
@@ -5422,6 +5510,7 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         setModel((current) => current || discovered.models?.[0]?.id || "");
       } else setChatgptModels([]);
     } catch (e) { if (!stale(gen)) fail(e); }
+    finally { chatgptLoadInFlightRef.current = false; }
   };
   // `loadChatGPT` intentionally reads the current dialog token/failure handler.
   // Re-running on every render would repeat model discovery indefinitely.
@@ -5430,7 +5519,13 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   useEffect(() => {
     if (!connectInfo || provider !== "chatgpt_subscription" || chatgpt?.connected) return;
     let cancelled = false;
+    // One in-flight poll at a time: a status GET
+    // slower than the 2s interval must not stack
+    // overlapping fetches (round 1215).
+    let pollInFlight = false;
     const poll = async () => {
+      if (pollInFlight) return;
+      pollInFlight = true;
       try {
         const status = await call("/model-connections/chatgpt", token);
         if (cancelled) return;
@@ -5446,7 +5541,7 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         } else setChatgpt(status);
       } catch {
         // A transient poll failure should not discard the form or interrupt OAuth.
-      }
+      } finally { pollInFlight = false; }
     };
     void poll();
     const interval = window.setInterval(() => void poll(), 2000);
