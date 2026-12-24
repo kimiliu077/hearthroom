@@ -195,6 +195,10 @@ export default function Home() {
   // Enter during a slow POST used to send the message twice
   // (round 1175).
   const sendInFlightRef = useRef<Record<string, boolean>>({});
+  // Message edit saves queue per message (round 1228): the
+  // per-room send guard alone swallowed a changed second
+  // save while the first PATCH was pending.
+  const editSaveQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
   const [panel, setPanel] = useState<Panel>("people");
   // The drawer is in-grid at ≥1208px but a fixed overlay below it, so it
   // only opens by default where it does not cover the thread: at 851–
@@ -258,6 +262,18 @@ export default function Home() {
   const [renameRoomOpen, setRenameRoomOpen] = useState(false);
   const [renameRoomName, setRenameRoomName] = useState("");
   const [renameRoomError, setRenameRoomError] = useState("");
+  // Rename saves run in submit order (round 1222): the form
+  // stays open while its PATCH is in flight, so saving Alpha
+  // (slow) then changing to Beta and saving again let Alpha
+  // land last and silently become the room name.
+  const renameSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Serialize display-name saves the same way: the form stays
+  // open while its PATCH is in flight, so a second save must
+  // land after the first, not race it.
+  const displayNameSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Serialize feedback re-rates per message: voting Helpful
+  // (slow) then Not helpful must land in click order.
+  const feedbackQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const [lightbox, setLightbox] = useState<{ src: string; mid: string | null } | null>(null);
   const [displayNameEditing, setDisplayNameEditing] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState("");
@@ -1825,6 +1841,31 @@ export default function Home() {
     // 1134, the DM send's round 1133 guard).
     const gen = sessionGenRef.current;
     const onScreen = () => refreshParams.current.gid === sendGid;
+    if (editing) {
+      const editId = editing.id;
+      const queued = editSaveQueueRef.current.get(editId);
+      if (queued && queued.bodyKey === content) return;
+      const prev = queued?.promise || Promise.resolve();
+      const next = prev.then(async () => {
+        try {
+          await call(`/groups/${sendGid}/messages/${editId}`, token, {
+            method: "PATCH",
+            body: JSON.stringify({ content }),
+          });
+          if (gen !== sessionGenRef.current) return;
+          if (onScreen()) {
+            if (editSaveQueueRef.current.get(editId)?.bodyKey === content)
+              setEditing((current) => (current?.id === editId ? null : current));
+            setText((current) => (current.trim() === typed ? "" : current));
+          }
+        } catch (e) {
+          if (gen === sessionGenRef.current) fail(e);
+        }
+      });
+      editSaveQueueRef.current.set(editId, { promise: next, bodyKey: content });
+      void next.then(() => { if (editSaveQueueRef.current.get(editId)?.promise === next) editSaveQueueRef.current.delete(editId); });
+      return;
+    }
     if (sendInFlightRef.current[sendGid]) return;
     sendInFlightRef.current[sendGid] = true;
     setBusyRooms((current) => ({ ...current, [sendGid]: true }));
@@ -1836,167 +1877,158 @@ export default function Home() {
     let postLanded = false;
     let startedAt = 0;
     try {
-      if (editing) {
-        await call(`/groups/${gid}/messages/${editing.id}`, token, {
-          method: "PATCH",
-          body: JSON.stringify({ content }),
-        });
-        if (gen !== sessionGenRef.current) return;
-        if (onScreen()) setEditing(null);
-      } else {
-        invoked = (ctx.agents || []).filter((agent: Obj) =>
-          new RegExp(`@${agent.name}\\b`, "i").test(content),
-        );
-        startedAt = Date.now();
-        if (invoked.length) {
-          setRuns((current) => ({
-            ...current,
-            // Do not overwrite a run that is already Generating for
-            // this agent: a second @ while it runs is queued behind
-            // the current run, and resetting startedAt here would move
-            // the pill (and its elapsed time) to the queued message
-            // while the first run is still going.
-            ...Object.fromEntries(
-              invoked
-                .filter((agent: Obj) => current[agent.id]?.status !== "Generating" || current[agent.id]?.gid !== sendGid)
-                .map((agent: Obj) => [
-                  agent.id,
-                  {
-                    status: "Generating",
-                    content:
-                      agent.provider === "ollama"
-                        ? "Running locally on CPU — this can take 20–60 seconds."
-                        : "Waiting for the provider…",
-                    startedAt,
-                    gid: sendGid,
-                  },
-                ]),
-            ),
-          }));
-        }
-        requestId = crypto.randomUUID();
-        invoked.forEach((agent: Obj) => { pendingSendRef.current[agent.id] = requestId; });
-        const postBody = {
-          method: "POST",
-          body: JSON.stringify({
-            content,
-            client_request_id: requestId,
-            attachment_id: attachment?.id || null,
-            reply_to_id: reply?.id || null,
-          }),
-        };
-        let sent;
-        try {
-          sent = await call(`/groups/${gid}/messages`, token, postBody);
-        } catch (e) {
-          // A 5xx may mean the message never landed (e.g. a transient
-          // pool timeout under load). Retrying once with the same
-          // client_request_id is safe: the server dedupes on
-          // (group, sender, client_request_id), so a first attempt that
-          // did land returns the same message instead of duplicating it.
-          if ((e as any)?.status >= 500 && gen === sessionGenRef.current) sent = await call(`/groups/${gid}/messages`, token, postBody);
-          else throw e;
-        }
-        postLanded = true;
-        if (gen !== sessionGenRef.current) {
-          // Landed after sign-out: drop this send's run cards
-          // and flags, but touch nothing of the next account's
-          // view (no append, no composer clear, no generation
-          // cancel authed as them).
-          invoked.forEach((agent: Obj) => {
-            delete pendingSendRef.current[agent.id];
-            if (stoppedWhileSendingRef.current[agent.id] === requestId) delete stoppedWhileSendingRef.current[agent.id];
-          });
-          setRuns((current) => {
-            const next = { ...current };
-            invoked.forEach((agent: Obj) => { if (next[agent.id]?.startedAt === startedAt) delete next[agent.id]; });
-            return next;
-          });
-          return;
-        }
-        // Append only if the sending room is still on screen: after
-        // a mid-flight switch the list on screen is another room's,
-        // and the sent message flashed into it until the next
-        // refresh replaced the list. The sending room's own list
-        // picks the message up from its refresh on return.
-        if (onScreen()) {
-          setMessages((old) =>
-            old.some((message) => message.id === sent.id)
-              ? old
-              : [...old, sent],
-          );
-          // Your own send takes you to the bottom. Scroll directly here:
-          // the stuck effect now also checks the live scroll position, so
-          // it would skip the jump if you were reading history when you
-          // sent. The message lands one render later, when the effect
-          // re-runs it finishes the last message-height of the jump.
-          setStuckBoth(true);
-          scrollToBottom();
-        }
-        // Attach each invoked agent's run under this message. If the
-        // agent was already running when this message was sent, this
-        // message is queued behind the current run, so remember it for
-        // the agent.started handler instead of overwriting the current
-        // run's attachment.
-        for (const agent of invoked) {
+      invoked = (ctx.agents || []).filter((agent: Obj) =>
+        new RegExp(`@${agent.name}\\b`, "i").test(content),
+      );
+      startedAt = Date.now();
+      if (invoked.length) {
+        setRuns((current) => ({
+          ...current,
+          // Do not overwrite a run that is already Generating for
+          // this agent: a second @ while it runs is queued behind
+          // the current run, and resetting startedAt here would move
+          // the pill (and its elapsed time) to the queued message
+          // while the first run is still going.
+          ...Object.fromEntries(
+            invoked
+              .filter((agent: Obj) => current[agent.id]?.status !== "Generating" || current[agent.id]?.gid !== sendGid)
+              .map((agent: Obj) => [
+                agent.id,
+                {
+                  status: "Generating",
+                  content:
+                    agent.provider === "ollama"
+                      ? "Running locally on CPU — this can take 20–60 seconds."
+                      : "Waiting for the provider…",
+                  startedAt,
+                  gid: sendGid,
+                },
+              ]),
+          ),
+        }));
+      }
+      requestId = crypto.randomUUID();
+      invoked.forEach((agent: Obj) => { pendingSendRef.current[agent.id] = requestId; });
+      const postBody = {
+        method: "POST",
+        body: JSON.stringify({
+          content,
+          client_request_id: requestId,
+          attachment_id: attachment?.id || null,
+          reply_to_id: reply?.id || null,
+        }),
+      };
+      let sent;
+      try {
+        sent = await call(`/groups/${gid}/messages`, token, postBody);
+      } catch (e) {
+        // A 5xx may mean the message never landed (e.g. a transient
+        // pool timeout under load). Retrying once with the same
+        // client_request_id is safe: the server dedupes on
+        // (group, sender, client_request_id), so a first attempt that
+        // did land returns the same message instead of duplicating it.
+        if ((e as any)?.status >= 500 && gen === sessionGenRef.current) sent = await call(`/groups/${gid}/messages`, token, postBody);
+        else throw e;
+      }
+      postLanded = true;
+      if (gen !== sessionGenRef.current) {
+        // Landed after sign-out: drop this send's run cards
+        // and flags, but touch nothing of the next account's
+        // view (no append, no composer clear, no generation
+        // cancel authed as them).
+        invoked.forEach((agent: Obj) => {
           delete pendingSendRef.current[agent.id];
-          if (stoppedWhileSendingRef.current[agent.id] === requestId) {
-            // The user stopped this run while its message was still on
-            // its way: the POST has now created the generation
-            // server-side (the handler starts it before responding), so
-            // cancel it for real. The flag stays set until
-            // agent.cancelled/stopped clears it, so a late agent.started
-            // cannot resurrect the card.
-            await call(`/groups/${gid}/generations/${agent.id}`, token, { method: "DELETE" }).catch(() => {});
+          if (stoppedWhileSendingRef.current[agent.id] === requestId) delete stoppedWhileSendingRef.current[agent.id];
+        });
+        setRuns((current) => {
+          const next = { ...current };
+          invoked.forEach((agent: Obj) => { if (next[agent.id]?.startedAt === startedAt) delete next[agent.id]; });
+          return next;
+        });
+        return;
+      }
+      // Append only if the sending room is still on screen: after
+      // a mid-flight switch the list on screen is another room's,
+      // and the sent message flashed into it until the next
+      // refresh replaced the list. The sending room's own list
+      // picks the message up from its refresh on return.
+      if (onScreen()) {
+        setMessages((old) =>
+          old.some((message) => message.id === sent.id)
+            ? old
+            : [...old, sent],
+        );
+        // Your own send takes you to the bottom. Scroll directly here:
+        // the stuck effect now also checks the live scroll position, so
+        // it would skip the jump if you were reading history when you
+        // sent. The message lands one render later, when the effect
+        // re-runs it finishes the last message-height of the jump.
+        setStuckBoth(true);
+        scrollToBottom();
+      }
+      // Attach each invoked agent's run under this message. If the
+      // agent was already running when this message was sent, this
+      // message is queued behind the current run, so remember it for
+      // the agent.started handler instead of overwriting the current
+      // run's attachment.
+      for (const agent of invoked) {
+        delete pendingSendRef.current[agent.id];
+        if (stoppedWhileSendingRef.current[agent.id] === requestId) {
+          // The user stopped this run while its message was still on
+          // its way: the POST has now created the generation
+          // server-side (the handler starts it before responding), so
+          // cancel it for real. The flag stays set until
+          // agent.cancelled/stopped clears it, so a late agent.started
+          // cannot resurrect the card.
+          await call(`/groups/${gid}/generations/${agent.id}`, token, { method: "DELETE" }).catch(() => {});
+          setRuns((current) => {
+            if (!current[agent.id]) return current;
+            const n = { ...current };
+            delete n[agent.id];
+            return n;
+          });
+          continue;
+        }
+        const existing = runsRef.current[agent.id];
+        if (existing?.status === "Generating" && existing.startedAt !== startedAt) {
+          const queue = pendingMentionsRef.current[agent.id] || [];
+          queue.push(sent.id);
+          pendingMentionsRef.current[agent.id] = queue;
+        } else if (existing) {
+          // This send's run: generation only starts now that the POST
+          // has landed, so restart its 180s clock from here instead
+          // of from the click (round 9 round 4: a slow POST used to
+          // eat into the frontend's 180s and could fail the card
+          // before the server's own 180s cap). The server caps every
+          // generation at 180s, but a dead WebSocket would still leave
+          // this card on Thinking forever, so the local fallback stays.
+          const genStartedAt = Date.now();
+          setRuns((current) => {
+            // Do not resurrect a run that died between reading the
+            // ref and applying this update (e.g. a fast generation
+            // whose agent.stopped was processed in between): spreading
+            // an undefined entry would create a status-less run and
+            // crash RunCard on run.status.toLowerCase().
+            if (!current[agent.id]) return current;
+            return {
+              ...current,
+              [agent.id]: { ...current[agent.id], messageId: sent.id, startedAt: genStartedAt },
+            };
+          });
+          window.setTimeout(() => {
             setRuns((current) => {
-              if (!current[agent.id]) return current;
-              const n = { ...current };
-              delete n[agent.id];
-              return n;
-            });
-            continue;
-          }
-          const existing = runsRef.current[agent.id];
-          if (existing?.status === "Generating" && existing.startedAt !== startedAt) {
-            const queue = pendingMentionsRef.current[agent.id] || [];
-            queue.push(sent.id);
-            pendingMentionsRef.current[agent.id] = queue;
-          } else if (existing) {
-            // This send's run: generation only starts now that the POST
-            // has landed, so restart its 180s clock from here instead
-            // of from the click (round 9 round 4: a slow POST used to
-            // eat into the frontend's 180s and could fail the card
-            // before the server's own 180s cap). The server caps every
-            // generation at 180s, but a dead WebSocket would still leave
-            // this card on Thinking forever, so the local fallback stays.
-            const genStartedAt = Date.now();
-            setRuns((current) => {
-              // Do not resurrect a run that died between reading the
-              // ref and applying this update (e.g. a fast generation
-              // whose agent.stopped was processed in between): spreading
-              // an undefined entry would create a status-less run and
-              // crash RunCard on run.status.toLowerCase().
-              if (!current[agent.id]) return current;
+              const r = current[agent.id];
+              if (!r || r.status !== "Generating" || r.startedAt !== genStartedAt) return current;
               return {
                 ...current,
-                [agent.id]: { ...current[agent.id], messageId: sent.id, startedAt: genStartedAt },
+                [agent.id]: {
+                  ...r,
+                  status: "Failed",
+                  error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
+                },
               };
             });
-            window.setTimeout(() => {
-              setRuns((current) => {
-                const r = current[agent.id];
-                if (!r || r.status !== "Generating" || r.startedAt !== genStartedAt) return current;
-                return {
-                  ...current,
-                  [agent.id]: {
-                    ...r,
-                    status: "Failed",
-                    error: language === "zh" ? "助手没有在规定时间内回复，请重试。" : "The helper did not respond in time. Try again.",
-                  },
-                };
-              });
-            }, 180_000);
-          }
+          }, 180_000);
         }
       }
       // Only clear what this send owned: an earlier send completing
@@ -2705,7 +2737,7 @@ export default function Home() {
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
           {displayNameEditing ? (
             <form
-              onSubmit={async (e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }}
+              onSubmit={(e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; displayNameSaveQueueRef.current = displayNameSaveQueueRef.current.then(async () => { try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
               className="flex min-w-0 flex-1 items-center gap-1"
             >
               <Icon name="user" size={16} className="shrink-0" />
@@ -2921,7 +2953,7 @@ export default function Home() {
                     const result = await call(`/groups/${gid}/messages/${m.id}/remember`, token, { method: "POST", body: JSON.stringify({ visibility: "group" }) }).catch(failIfCurrent(gen));
                     return !!result && gen === sessionGenRef.current;
                   }}
-                  onFeedback={async (rating: number) => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }}
+                  onFeedback={(rating: number) => { const gen = sessionGenRef.current; const prev = feedbackQueueRef.current.get(m.id) || Promise.resolve(); const next = prev.then(async () => { const result = await call(`/groups/${gid}/messages/${m.id}/feedback`, token, { method: "POST", body: JSON.stringify({ rating }) }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? { ...item, my_feedback: rating } : item)); }); feedbackQueueRef.current.set(m.id, next); return next; }}
                   onShare={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/share`, token, { method: "POST", body: JSON.stringify({ expires_hours: 72 }) }); if (gen !== sessionGenRef.current) return ""; const url = `${window.location.origin}${result.url}`; try { await navigator.clipboard?.writeText(url); } catch {} return url; }}
                 />
                 {Object.entries(runs)
@@ -3202,7 +3234,7 @@ export default function Home() {
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setRenameRoomOpen(false)}>
           <form
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
-            onSubmit={async (e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } const gen = sessionGenRef.current; try { await call(`/groups/${gid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); if (gen !== sessionGenRef.current) return; setRenameRoomOpen(false); setRenameRoomName(""); setRenameRoomError(""); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }}
+            onSubmit={(e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } const gen = sessionGenRef.current; const targetGid = gid; renameSaveQueueRef.current = renameSaveQueueRef.current.then(async () => { try { await call(`/groups/${targetGid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); if (gen !== sessionGenRef.current) return; setRenameRoomOpen(false); setRenameRoomName(""); setRenameRoomError(""); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
           >
             <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={renameRoomName} onChange={(e) => { setRenameRoomName(e.target.value); setRenameRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
@@ -3878,6 +3910,9 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   // flight, so a double-tap on Save fired a second PATCH
   // for the same edit.
   const eventEditSubmittingRef = useRef<Set<string>>(new Set());
+  // A changed second save queues behind the first; only an
+  // identical re-submit (double-tap) is dropped.
+  const eventEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -3985,7 +4020,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
     </form>
     <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}>
       {editingEventId === event.id ? (
-        <form className="space-y-2 text-sm" onSubmit={async (e) => { e.preventDefault(); if (eventEditSubmittingRef.current.has(event.id)) return; eventEditSubmittingRef.current.add(event.id); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: JSON.stringify({ title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }) }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventEditSubmittingRef.current.delete(event.id); } }}>
+        <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; const body = { title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }; const bodyKey = JSON.stringify(body); const queued = eventEditQueueRef.current.get(event.id); if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventEditSubmittingRef.current.add(event.id); try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: bodyKey }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventEditSubmittingRef.current.delete(event.id); } }); eventEditQueueRef.current.set(event.id, { promise: next, bodyKey }); void next.then(() => { if (eventEditQueueRef.current.get(event.id)?.promise === next) eventEditQueueRef.current.delete(event.id); }); }}>
           <input name="title" defaultValue={event.title} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
           <input name="starts_at" type="datetime-local" defaultValue={toLocalInput(event.starts_at)} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
           <input name="ends_at" type="datetime-local" defaultValue={event.ends_at ? toLocalInput(event.ends_at) : ""} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
@@ -4058,6 +4093,10 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
   // flight, so a double-tap on Save fired a second PATCH
   // for the same edit.
   const agentEditSubmittingRef = useRef<Set<string>>(new Set());
+  // Helper edit saves queue per helper (round 1227): the
+  // in-flight Set alone swallowed a changed second save
+  // while the first PATCH was pending, losing the edit.
+  const agentEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
   // Retention saves run in pick order (round 1205): the
   // select fired a PATCH per change with no ordering, so
   // a slow first PATCH landed after the second pick and
@@ -4237,28 +4276,35 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
           {editingAgentId === a.id && (
             <form
               className="mt-3 space-y-2 border-t border-[#252c3a] pt-3 text-sm"
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
-                if (agentEditSubmittingRef.current.has(a.id)) return;
-                agentEditSubmittingRef.current.add(a.id);
                 const f = new FormData(e.currentTarget);
                 const gen = sessionGenRef?.current;
-                try {
-                  const body: Obj = {
-                    name: f.get("name"),
-                    role_description: f.get("role") || "Collaborator",
-                    model: f.get("model"),
-                    system_instructions: f.get("system_instructions"),
-                    temperature: Number(f.get("temperature")),
-                    max_output_tokens: Number(f.get("max_output_tokens")),
-                  };
-                  const key = String(f.get("api_key") || "");
-                  if (key) body.api_key = key;
-                  await call(`/agents/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
-                  if (stale(gen)) return;
-                  setEditingAgentId(null);
-                  refresh();
-                } catch (err) { if (!stale(gen)) fail(err); } finally { agentEditSubmittingRef.current.delete(a.id); }
+                const body: Obj = {
+                  name: f.get("name"),
+                  role_description: f.get("role") || "Collaborator",
+                  model: f.get("model"),
+                  system_instructions: f.get("system_instructions"),
+                  temperature: Number(f.get("temperature")),
+                  max_output_tokens: Number(f.get("max_output_tokens")),
+                };
+                const key = String(f.get("api_key") || "");
+                if (key) body.api_key = key;
+                const bodyKey = JSON.stringify(body);
+                const queued = agentEditQueueRef.current.get(a.id);
+                if (queued && queued.bodyKey === bodyKey) return;
+                const prev = queued?.promise || Promise.resolve();
+                const next = prev.then(async () => {
+                  agentEditSubmittingRef.current.add(a.id);
+                  try {
+                    await call(`/agents/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                    if (stale(gen)) return;
+                    setEditingAgentId(null);
+                    refresh();
+                  } catch (err) { if (!stale(gen)) fail(err); } finally { agentEditSubmittingRef.current.delete(a.id); }
+                });
+                agentEditQueueRef.current.set(a.id, { promise: next, bodyKey });
+                void next.then(() => { if (agentEditQueueRef.current.get(a.id)?.promise === next) agentEditQueueRef.current.delete(a.id); });
               }}
             >
               <p className="text-xs text-[#8d99ad]">
@@ -4367,11 +4413,19 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
   // on Add memory fired two POST /memories and left two
   // identical memory cards.
   const memorySubmittingRef = useRef(false);
+  // Memory creates queue in submit order (round 1231): the
+  // boolean alone swallowed a second, different memory
+  // submitted while the first create was in flight.
+  const memoryCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // One memory edit save at a time per memory (round 1190):
   // the edit form stays mounted while the PATCH is in
   // flight, so a double-tap on Save fired a second PATCH
   // and the card version jumped two steps for one edit.
   const memoryEditSubmittingRef = useRef<Set<string>>(new Set());
+  // A changed second save while the first is in flight must
+  // queue behind it, not be swallowed; only an identical
+  // re-submit (double-tap) is dropped.
+  const memoryEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [memorySearch, setMemorySearch] = useState("");
   // Client-side filter only: GET /memories already returns every visible
@@ -4389,39 +4443,48 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
           : "Only authorized room agents receive these items. Revocation prevents future retrieval, but cannot recall data already sent externally."}
       </p>
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (memorySubmittingRef.current) return;
-          memorySubmittingRef.current = true;
+          const submittedV = v;
+          const submittedExpiry = expiry;
+          const bodyKey = JSON.stringify({ content: submittedV, visibility: "group", group_id: gid, expiry: submittedExpiry });
           // A create still in flight at sign-out must not land its
           // ctx install / form clear / error banner in the next
           // account on this page (round 1145).
           const gen = sessionGenRef?.current;
-          try {
-            const created = await call("/memories", token, {
-              method: "POST",
-              body: JSON.stringify({
-                content: v,
-                visibility: "group",
-                group_id: gid,
-                expires_at: expiry ? new Date(Date.now() + Number(expiry) * 86400_000).toISOString() : null,
-              }),
-            });
-            if (sessionGenRef && gen !== sessionGenRef.current) return;
-            updateCtx((current: Obj) => ({
-              ...current,
-              memories: [
-                ...(current.memories || []).filter((memory: Obj) => memory.id !== created.id),
-                created,
-              ],
-            }));
-            setV("");
-            setExpiry("");
-          } catch (e) {
-            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-          } finally {
-            memorySubmittingRef.current = false;
-          }
+          const queued = memoryCreateQueueRef.current;
+          if (queued && queued.bodyKey === bodyKey) return;
+          const prev = queued?.promise || Promise.resolve();
+          const next = prev.then(async () => {
+            memorySubmittingRef.current = true;
+            try {
+              const created = await call("/memories", token, {
+                method: "POST",
+                body: JSON.stringify({
+                  content: submittedV,
+                  visibility: "group",
+                  group_id: gid,
+                  expires_at: submittedExpiry ? new Date(Date.now() + Number(submittedExpiry) * 86400_000).toISOString() : null,
+                }),
+              });
+              if (sessionGenRef && gen !== sessionGenRef.current) return;
+              updateCtx((current: Obj) => ({
+                ...current,
+                memories: [
+                  ...(current.memories || []).filter((memory: Obj) => memory.id !== created.id),
+                  created,
+                ],
+              }));
+              setV((current) => (current === submittedV ? "" : current));
+              setExpiry((current) => (current === submittedExpiry ? "" : current));
+            } catch (e) {
+              if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+            } finally {
+              memorySubmittingRef.current = false;
+            }
+          });
+          memoryCreateQueueRef.current = { promise: next, bodyKey };
+          void next.then(() => { if (memoryCreateQueueRef.current?.promise === next) memoryCreateQueueRef.current = null; });
         }}
         className="mb-4"
       >
@@ -4463,24 +4526,31 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
             {editingMemoryId === m.id ? (
               <form
                 className="space-y-2 text-sm"
-                onSubmit={async (e) => {
+                onSubmit={(e) => {
                   e.preventDefault();
-                  if (memoryEditSubmittingRef.current.has(m.id)) return;
-                  memoryEditSubmittingRef.current.add(m.id);
                   const f = new FormData(e.currentTarget);
                   const gen = sessionGenRef?.current;
-                  try {
-                    const body: Obj = { content: f.get("content"), validity: f.get("validity") || "current" };
-                    const exp = String(f.get("expiry") ?? "keep");
-                    if (exp !== "keep") body.expires_at = exp === "" ? null : new Date(Date.now() + Number(exp) * 86400_000).toISOString();
-                    const updated = await call(`/memories/${m.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
-                    if (sessionGenRef && gen !== sessionGenRef.current) return;
-                    updateCtx((current: Obj) => ({
-                      ...current,
-                      memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
-                    }));
-                    setEditingMemoryId(null);
-                  } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { memoryEditSubmittingRef.current.delete(m.id); }
+                  const body: Obj = { content: f.get("content"), validity: f.get("validity") || "current" };
+                  const exp = String(f.get("expiry") ?? "keep");
+                  if (exp !== "keep") body.expires_at = exp === "" ? null : new Date(Date.now() + Number(exp) * 86400_000).toISOString();
+                  const bodyKey = JSON.stringify({ ...body, expires_at: exp });
+                  const queued = memoryEditQueueRef.current.get(m.id);
+                  if (queued && queued.bodyKey === bodyKey) return;
+                  const prev = queued?.promise || Promise.resolve();
+                  const next = prev.then(async () => {
+                    memoryEditSubmittingRef.current.add(m.id);
+                    try {
+                      const updated = await call(`/memories/${m.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+                      if (sessionGenRef && gen !== sessionGenRef.current) return;
+                      updateCtx((current: Obj) => ({
+                        ...current,
+                        memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
+                      }));
+                      setEditingMemoryId(null);
+                    } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { memoryEditSubmittingRef.current.delete(m.id); }
+                  });
+                  memoryEditQueueRef.current.set(m.id, { promise: next, bodyKey });
+                  void next.then(() => { if (memoryEditQueueRef.current.get(m.id)?.promise === next) memoryEditQueueRef.current.delete(m.id); });
                 }}
               >
                 <textarea name="content" defaultValue={m.content} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
@@ -4550,6 +4620,10 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
   // Start a vote fired two POST /polls and left two identical
   // votes in the panel.
   const pollSubmittingRef = useRef(false);
+  // Poll creates queue in submit order (round 1230): the
+  // boolean alone swallowed a second, different question
+  // submitted while the first create was in flight.
+  const pollCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   return (
     <>
       <PanelTitle title={language === "zh" ? "快速投票" : "Quick votes"} />
@@ -4557,29 +4631,38 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
         {language === "zh" ? "一起选择日期、地点、餐食，或任何小决定。" : "Let everyone choose a day, place, meal, or any small decision together."}
       </p>
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (pollSubmittingRef.current) return;
-          pollSubmittingRef.current = true;
           const values = options.split("\n").map((x) => x.trim()).filter(Boolean);
+          const submittedQuestion = question;
+          const submittedOptions = options;
+          const bodyKey = JSON.stringify({ question: submittedQuestion, options: values });
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
           // on this page (round 1140).
           const gen = sessionGenRef?.current;
-          try {
-            await call("/groups/" + gid + "/polls", token, {
-              method: "POST",
-              body: JSON.stringify({ question, options: values }),
-            });
-            if (sessionGenRef && gen !== sessionGenRef.current) return;
-            setQuestion("");
-            setOptions("");
-            refresh();
-          } catch (e) {
-            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-          } finally {
-            pollSubmittingRef.current = false;
-          }
+          const queued = pollCreateQueueRef.current;
+          if (queued && queued.bodyKey === bodyKey) return;
+          const prev = queued?.promise || Promise.resolve();
+          const next = prev.then(async () => {
+            pollSubmittingRef.current = true;
+            try {
+              await call("/groups/" + gid + "/polls", token, {
+                method: "POST",
+                body: bodyKey,
+              });
+              if (sessionGenRef && gen !== sessionGenRef.current) return;
+              setQuestion((current) => (current === submittedQuestion ? "" : current));
+              setOptions((current) => (current === submittedOptions ? "" : current));
+              refresh();
+            } catch (e) {
+              if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+            } finally {
+              pollSubmittingRef.current = false;
+            }
+          });
+          pollCreateQueueRef.current = { promise: next, bodyKey };
+          void next.then(() => { if (pollCreateQueueRef.current?.promise === next) pollCreateQueueRef.current = null; });
         }}
         className="mb-4"
       >
@@ -4662,6 +4745,10 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
   // on Create plan fired two POST decisions and left two
   // identical plan cards.
   const planSubmittingRef = useRef(false);
+  // Plan creates queue in submit order (round 1232): the
+  // boolean alone swallowed a second, different plan
+  // submitted while the first create was in flight.
+  const planCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // One plan next-step creation at a time (round 1181): a
   // second Add next step tap while the first POST actions
   // was in flight created a second identical step card.
@@ -4702,33 +4789,39 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
         </p>
       )}
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (planSubmittingRef.current) return;
-          planSubmittingRef.current = true;
+          const submittedTitle = title;
+          const submittedDescription = description;
+          const submittedPolicy = policy;
+          const bodyKey = JSON.stringify({ title: submittedTitle, description: submittedDescription, approval_policy: submittedPolicy });
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
           // on this page (round 1141).
           const gen = sessionGenRef?.current;
-          try {
-            await call(`/groups/${gid}/decisions`, token, {
-              method: "POST",
-              body: JSON.stringify({
-                title,
-                description,
-                approval_policy: policy,
-              }),
-            });
-            if (sessionGenRef && gen !== sessionGenRef.current) return;
-            setTitle("");
-            setDescription("");
-            setPolicy("all_humans");
-            refresh();
-          } catch (e) {
-            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-          } finally {
-            planSubmittingRef.current = false;
-          }
+          const queued = planCreateQueueRef.current;
+          if (queued && queued.bodyKey === bodyKey) return;
+          const prev = queued?.promise || Promise.resolve();
+          const next = prev.then(async () => {
+            planSubmittingRef.current = true;
+            try {
+              await call(`/groups/${gid}/decisions`, token, {
+                method: "POST",
+                body: bodyKey,
+              });
+              if (sessionGenRef && gen !== sessionGenRef.current) return;
+              setTitle((current) => (current === submittedTitle ? "" : current));
+              setDescription((current) => (current === submittedDescription ? "" : current));
+              setPolicy((current) => (current === submittedPolicy ? "all_humans" : current));
+              refresh();
+            } catch (e) {
+              if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+            } finally {
+              planSubmittingRef.current = false;
+            }
+          });
+          planCreateQueueRef.current = { promise: next, bodyKey };
+          void next.then(() => { if (planCreateQueueRef.current?.promise === next) planCreateQueueRef.current = null; });
         }}
         className="mb-4"
       >
@@ -5114,6 +5207,10 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   // fired two POST /members and minted two pending invitations
   // (two live links) for the same email.
   const inviteSubmittingRef = useRef(false);
+  // Invites queue in submit order (round 1229): the boolean
+  // alone swallowed a second, different email submitted
+  // while the first invite was in flight.
+  const inviteQueueRef = useRef<{ promise: Promise<void>; email: string } | null>(null);
   // One revoke per invite at a time (round 1183): a double-tap on
   // a pending row's Revoke fired two DELETEs; the second 404'd
   // ("Invitation not found") and bannered over a revoke that had
@@ -5146,40 +5243,47 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   return (
     <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (inviteSubmittingRef.current) return;
-          inviteSubmittingRef.current = true;
           const f = new FormData(e.currentTarget);
+          const email = String(f.get("email") || "");
           const gen = sessionGenRef.current;
-          try {
-            const result=await call(`/groups/${gid}/members`, token, {
-              method: "POST",
-              body: JSON.stringify({ email: f.get("email") }),
-            });
-            if (stale(gen)) return;
-            if (result.already_member) {
-              // Already an active member: say so in the dialog instead
-              // of minting a useless pending invite (round 9 round 5).
-              setAlreadyMember(String(f.get("email")));
-              setInviteUrl("");
-              setInviteExpires("");
-              return;
+          const queued = inviteQueueRef.current;
+          if (queued && queued.email === email) return;
+          const prev = queued?.promise || Promise.resolve();
+          const next = prev.then(async () => {
+            inviteSubmittingRef.current = true;
+            try {
+              const result=await call(`/groups/${gid}/members`, token, {
+                method: "POST",
+                body: JSON.stringify({ email }),
+              });
+              if (stale(gen)) return;
+              if (result.already_member) {
+                // Already an active member: say so in the dialog instead
+                // of minting a useless pending invite (round 9 round 5).
+                setAlreadyMember(email);
+                setInviteUrl("");
+                setInviteExpires("");
+                return;
+              }
+              if (result.pending && result.invite_token) {
+                setInviteUrl(`${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`);
+                setInviteExpires(result.expires_at || "");
+                setAlreadyMember("");
+                void loadInvites();
+                return;
+              }
+              done();
+              close();
+            } catch (e) {
+              if (!stale(gen)) fail(e);
+            } finally {
+              inviteSubmittingRef.current = false;
             }
-            if (result.pending && result.invite_token) {
-              setInviteUrl(`${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`);
-              setInviteExpires(result.expires_at || "");
-              setAlreadyMember("");
-              void loadInvites();
-              return;
-            }
-            done();
-            close();
-          } catch (e) {
-            if (!stale(gen)) fail(e);
-          } finally {
-            inviteSubmittingRef.current = false;
-          }
+          });
+          inviteQueueRef.current = { promise: next, email };
+          void next.then(() => { if (inviteQueueRef.current?.promise === next) inviteQueueRef.current = null; });
         }}
       >
         <p className="text-sm text-[#8d99ad]">
