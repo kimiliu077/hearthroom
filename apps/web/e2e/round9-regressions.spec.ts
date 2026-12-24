@@ -41954,3 +41954,607 @@ test("disagreeing while an agree is in flight keeps the objection (round 1221)",
     await ctx.close();
   }
 });
+
+test("renaming again while the first rename is in flight keeps the latest name (round 1222)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #346 — rename room race. The rename
+  // form stays open while its PATCH is in flight and submits
+  // have no ordering: save Alpha (slow PATCH), change the
+  // name to Beta and save again (fast); Beta lands, then
+  // Alpha lands last and silently becomes the room name.
+  // Flow at phone width: hold the first name PATCH for 4s,
+  // save Alpha then Beta; after both land the header must
+  // show Beta, not Alpha, and no banner.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let renameCalls = 0;
+    await page.route("**/groups/*/name", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      renameCalls += 1;
+      if (renameCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename Race 1222");
+    await page.getByPlaceholder("Email").fill(`r1222-rename-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Rename Room 1222");
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    const renameCard = page.locator("div.fixed.inset-0.z-50 > *").first();
+    await expect(renameCard.getByText("Rename room", { exact: true })).toBeVisible();
+    const renameInput = renameCard.getByPlaceholder("Room name");
+    await renameInput.fill("AlphaName1222");
+    await renameCard.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => renameCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await renameInput.fill("BetaName1222");
+    await renameCard.getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForTimeout(10000);
+    const beta = await page.locator("header").getByText("BetaName1222", { exact: true }).count();
+    const alpha = await page.locator("header").getByText("AlphaName1222", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    const headerText = await page.locator("header").first().textContent();
+    console.log(`round 1222: renameCalls=${renameCalls} beta=${beta} alpha=${alpha} banner=${banner} header=${JSON.stringify(headerText)}`);
+    expect(renameCalls, "both rename saves must fire").toBe(2);
+    expect(beta, "latest rename Beta did not stick").toBe(1);
+    expect(alpha, "slow first rename Alpha stuck").toBe(0);
+    expect(banner, "error banner over rename race").toBe(0);
+    console.log("round 1222: latest room name kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing display name again while the first save is in flight keeps the latest name (round 1223)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #347 — display name race. The
+  // display-name form stays open while its PATCH is in
+  // flight and submits have no ordering: save Alpha (slow
+  // PATCH), change to Beta and save again (fast); Beta
+  // lands, then Alpha lands last and silently becomes the
+  // display name.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let nameCalls = 0;
+    await page.route("**/auth/me", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      nameCalls += 1;
+      if (nameCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Name Race 1223");
+    await page.getByPlaceholder("Email").fill(`r1223-name-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByTitle("Click to change your display name").click();
+    const nameInput = page.locator("aside").getByLabel("Display name", { exact: true });
+    await expect(nameInput).toBeVisible();
+    await nameInput.fill("AlphaName1223");
+    await page.locator("aside").getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => nameCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await nameInput.fill("BetaName1223");
+    await page.locator("aside").getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForTimeout(10000);
+    const beta = await page.locator("aside").getByText("BetaName1223", { exact: true }).count();
+    const alpha = await page.locator("aside").getByText("AlphaName1223", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1223: nameCalls=${nameCalls} beta=${beta} alpha=${alpha} banner=${banner}`);
+    expect(nameCalls, "both display name saves must fire").toBe(2);
+    expect(beta, "latest display name Beta did not stick").toBe(1);
+    expect(alpha, "slow first display name Alpha stuck").toBe(0);
+    expect(banner, "error banner over display name race").toBe(0);
+    console.log("round 1223: latest display name kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing feedback while the first rating is in flight keeps the latest rating (round 1224)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #348 — feedback re-rate race.
+  // onFeedback POSTs have no ordering: vote Helpful (slow
+  // POST), change to Not helpful (fast); Not helpful lands,
+  // then Helpful lands last and silently becomes the
+  // recorded rating.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Feedback Race 1224");
+    await page.getByPlaceholder("Email").fill(`r1224-fb-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator(".mobile-demo").click();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Planner/ }).first()).toBeVisible();
+    await page.getByPlaceholder(/Share a thought/).fill("@Planner Reply with exactly: FEEDBACK_RACE_1224");
+    await page.getByRole("button", { name: "Send" }).click();
+    const agentArticle = page.locator('article[data-sender-type="agent"]').filter({ hasText: "FEEDBACK_RACE_1224" }).first();
+    await expect(agentArticle).toBeVisible({ timeout: 60000 });
+    let feedbackCalls = 0;
+    await page.route("**/groups/*/messages/*/feedback", async (route) => {
+      feedbackCalls += 1;
+      if (feedbackCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    await agentArticle.getByRole("button", { name: "Helpful", exact: true }).click();
+    await expect.poll(() => feedbackCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    await agentArticle.getByRole("button", { name: "Not helpful", exact: true }).click();
+    await page.waitForTimeout(8000);
+    await agentArticle.getByRole("button", { name: "More actions" }).click();
+    const notHelpfulCheck = await agentArticle.getByRole("button", { name: "Not helpful", exact: true }).locator('svg[data-icon="check"]').count();
+    const helpfulCheck = await agentArticle.getByRole("button", { name: "Helpful", exact: true }).locator('svg[data-icon="check"]').count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1224: feedbackCalls=${feedbackCalls} notHelpfulCheck=${notHelpfulCheck} helpfulCheck=${helpfulCheck} banner=${banner}`);
+    expect(feedbackCalls, "both feedback votes must fire").toBe(2);
+    expect(notHelpfulCheck, "latest rating Not helpful did not stick").toBe(1);
+    expect(helpfulCheck, "slow first rating Helpful stuck").toBe(0);
+    expect(banner, "error banner over feedback race").toBe(0);
+    console.log("round 1224: latest feedback rating kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("editing a memory again while the first save is in flight keeps the latest edit (round 1225)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #349 — memory edit guard swallows
+  // a changed second save. The in-flight Set drops every
+  // submit while the first PATCH is pending: save Alpha
+  // (slow), change the content to Beta and save again; the
+  // Beta save is silently dropped and Alpha sticks.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/memories/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      if (patchCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Race 1225");
+    await page.getByPlaceholder("Email").fill(`r1225-mem-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Race Room 1225");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.getByPlaceholder("e.g. Mom does not eat spicy food").fill("ZZMEM1225 original note");
+    await page.getByRole("button", { name: "Add memory" }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("ZZMEM1225 original note").first()).toBeVisible({ timeout: 60000 });
+    await drawer.getByRole("button", { name: "Edit", exact: true }).first().click();
+    const contentBox = drawer.getByLabel("Memory content");
+    await expect(contentBox).toBeVisible({ timeout: 15000 });
+    await contentBox.fill("ZZMEM1225 Alpha edit");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect.poll(() => patchCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await contentBox.fill("ZZMEM1225 Beta edit");
+    await save.click();
+    await page.waitForTimeout(9000);
+    const beta = await drawer.getByText("ZZMEM1225 Beta edit").count();
+    const alpha = await drawer.getByText("ZZMEM1225 Alpha edit").count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1225: patchCalls=${patchCalls} beta=${beta} alpha=${alpha} banner=${banner}`);
+    expect(patchCalls, "both memory edit saves must fire").toBe(2);
+    expect(beta, "latest memory edit Beta did not stick").toBeGreaterThanOrEqual(1);
+    expect(alpha, "slow first memory edit Alpha stuck").toBe(0);
+    expect(banner, "error banner over memory edit race").toBe(0);
+    console.log("round 1225: latest memory edit kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("editing an event again while the first save is in flight keeps the latest edit (round 1226)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #350 — event edit guard swallows
+  // a changed second save. The in-flight Set drops every
+  // submit while the first PATCH is pending: save Alpha
+  // (slow), change the title to Beta and save again; the
+  // Beta save is silently dropped and Alpha sticks.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/groups/*/events/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      if (patchCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Race 1226");
+    await page.getByPlaceholder("Email").fill(`r1226-event-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Race Room 1226");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await page.getByPlaceholder("Event name").fill("ZZEVENT1226 picnic");
+    await page.locator(".context").locator("input[name=\"starts_at\"]").first().fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("ZZEVENT1226 picnic", { exact: true })).toBeVisible({ timeout: 60000 });
+    await drawer.getByRole("button", { name: "Edit event" }).first().click();
+    const titleBox = drawer.getByLabel("Event name", { exact: true });
+    await expect(titleBox).toBeVisible({ timeout: 15000 });
+    await titleBox.fill("ZZEVENT1226 Alpha");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect.poll(() => patchCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await titleBox.fill("ZZEVENT1226 Beta");
+    await save.click();
+    await page.waitForTimeout(9000);
+    const beta = await drawer.getByText("ZZEVENT1226 Beta", { exact: true }).count();
+    const alpha = await drawer.getByText("ZZEVENT1226 Alpha", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1226: patchCalls=${patchCalls} beta=${beta} alpha=${alpha} banner=${banner}`);
+    expect(patchCalls, "both event edit saves must fire").toBe(2);
+    expect(beta, "latest event edit Beta did not stick").toBeGreaterThanOrEqual(1);
+    expect(alpha, "slow first event edit Alpha stuck").toBe(0);
+    expect(banner, "error banner over event edit race").toBe(0);
+    console.log("round 1226: latest event edit kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("editing a helper again while the first save is in flight keeps the latest edit (round 1227)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #351 — helper edit guard swallows
+  // a changed second save. The in-flight Set drops every
+  // submit while the first PATCH is pending: save Alpha
+  // (slow), change the name to Beta and save again; the
+  // Beta save is silently dropped and Alpha sticks.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/agents/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      if (patchCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Helper Race 1227");
+    await page.getByPlaceholder("Email").fill(`r1227-helper-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Race Room 1227");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Helper1227");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Helper1227" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Helper1227")).toBeVisible({ timeout: 15000 });
+    const helperCard = drawer.locator("div:has(> div > span > b:text-is('Helper1227'))");
+    await helperCard.getByRole("button", { name: "Edit", exact: true }).click();
+    const nameBox = drawer.getByLabel("Helper name");
+    await expect(nameBox).toBeVisible({ timeout: 15000 });
+    await nameBox.fill("Alpha1227");
+    const save = drawer.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect.poll(() => patchCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await nameBox.fill("Beta1227");
+    await save.click();
+    await page.waitForTimeout(9000);
+    const beta = await drawer.getByText("Beta1227", { exact: true }).count();
+    const alpha = await drawer.getByText("Alpha1227", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1227: patchCalls=${patchCalls} beta=${beta} alpha=${alpha} banner=${banner}`);
+    expect(patchCalls, "both helper edit saves must fire").toBe(2);
+    expect(beta, "latest helper edit Beta did not stick").toBeGreaterThanOrEqual(1);
+    expect(alpha, "slow first helper edit Alpha stuck").toBe(0);
+    expect(banner, "error banner over helper edit race").toBe(0);
+    console.log("round 1227: latest helper edit kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("editing a message again while the first save is in flight keeps the latest edit (round 1228)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #352 — message edit save swallowed
+  // by the per-room send guard. Save Alpha (slow PATCH),
+  // change the composer to Beta and save again; the second
+  // save returns early, Alpha sticks and Beta is left as a
+  // stray new-message draft.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let patchCalls = 0;
+    await page.route("**/groups/*/messages/*", async (route) => {
+      if (route.request().method() !== "PATCH") { await route.continue(); return; }
+      patchCalls += 1;
+      if (patchCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Msg Edit Race 1228");
+    await page.getByPlaceholder("Email").fill(`r1228-msgedit-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Msg Edit Race Room 1228");
+    await sendMessage(page, "ZZMSG1228 original");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZMSG1228 original" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByText("Editing message")).toBeVisible({ timeout: 15000 });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await composer.fill("ZZMSG1228 Alpha");
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect.poll(() => patchCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await composer.fill("ZZMSG1228 Beta");
+    await save.click();
+    await page.waitForTimeout(9000);
+    const beta = await page.locator("article[data-message-id]").filter({ hasText: "ZZMSG1228 Beta" }).count();
+    const alpha = await page.locator("article[data-message-id]").filter({ hasText: "ZZMSG1228 Alpha" }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1228: patchCalls=${patchCalls} beta=${beta} alpha=${alpha} banner=${banner}`);
+    expect(patchCalls, "both message edit saves must fire").toBe(2);
+    expect(beta, "latest message edit Beta did not stick").toBeGreaterThanOrEqual(1);
+    expect(alpha, "slow first message edit Alpha stuck").toBe(0);
+    expect(banner, "error banner over message edit race").toBe(0);
+    console.log("round 1228: latest message edit kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("inviting a second email while the first invite is in flight sends both (round 1229)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #353 — invite guard swallows a
+  // changed second submit. Invite Alpha (slow POST), change
+  // the email to Beta and invite again; the Beta invite is
+  // silently dropped and only Alpha is pending.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let inviteCalls = 0;
+    await page.route("**/groups/*/members", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      inviteCalls += 1;
+      if (inviteCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Invite Race 1229");
+    await page.getByPlaceholder("Email").fill(`r1229-invite-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite Race Room 1229");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const emailBox = page.getByPlaceholder("Their email");
+    await emailBox.fill(`r1229-alpha-${unique}@example.com`);
+    const invite = page.getByRole("button", { name: "Invite", exact: true });
+    await invite.click();
+    await expect.poll(() => inviteCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await emailBox.fill(`r1229-beta-${unique}@example.com`);
+    await invite.click();
+    await page.waitForTimeout(9000);
+    const pendingRows = await page.getByRole("button", { name: "Revoke" }).count();
+    const alpha = await page.getByText(`r1229-alpha-${unique}@example.com`).count();
+    const beta = await page.getByText(`r1229-beta-${unique}@example.com`).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1229: inviteCalls=${inviteCalls} pendingRows=${pendingRows} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(inviteCalls, "both invites must fire").toBe(2);
+    expect(pendingRows, "both invitations must be pending").toBe(2);
+    expect(alpha, "Alpha invitation missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta invitation missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over invite race").toBe(0);
+    console.log("round 1229: both invitations sent");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("creating a second poll while the first create is in flight creates both (round 1230)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #354 — poll-create guard swallows
+  // a changed second submit. Start Alpha (slow POST),
+  // change the question to Beta and start again; the Beta
+  // poll is silently dropped and the form clear wipes it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let pollCalls = 0;
+    await page.route("**/groups/*/polls", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      pollCalls += 1;
+      if (pollCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Race 1230");
+    await page.getByPlaceholder("Email").fill(`r1230-poll-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Race Room 1230");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Vote" }).click();
+    const questionBox = page.getByPlaceholder("What should we choose?");
+    await questionBox.fill("ZZPOLL1230 Alpha?");
+    await page.getByPlaceholder(/One option per line/).fill("Saturday\nSunday");
+    const start = page.getByRole("button", { name: "Start a vote" });
+    await start.click();
+    await expect.poll(() => pollCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await questionBox.fill("ZZPOLL1230 Beta?");
+    await start.click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZPOLL1230 Alpha?", { exact: true }).count();
+    const beta = await page.locator(".context").getByText("ZZPOLL1230 Beta?", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1230: pollCalls=${pollCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(pollCalls, "both poll creates must fire").toBe(2);
+    expect(alpha, "Alpha poll missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta poll missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over poll create race").toBe(0);
+    console.log("round 1230: both polls created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("creating a second memory while the first create is in flight creates both (round 1231)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #355 — memory-create guard swallows
+  // a changed second submit. Start Alpha (slow POST), change
+  // the text to Beta and start again; the Beta memory is
+  // silently dropped and the form clear wipes it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let memoryCalls = 0;
+    await page.route("**/memories", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      memoryCalls += 1;
+      if (memoryCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Race 1231");
+    await page.getByPlaceholder("Email").fill(`r1231-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Race Room 1231");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await box.fill("ZZMEM1231 Alpha fact");
+    const add = page.getByRole("button", { name: "Add memory" });
+    await add.click();
+    await expect.poll(() => memoryCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await box.fill("ZZMEM1231 Beta fact");
+    await add.click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZMEM1231 Alpha fact", { exact: true }).count();
+    const beta = await page.locator(".context").getByText("ZZMEM1231 Beta fact", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1231: memoryCalls=${memoryCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(memoryCalls, "both memory creates must fire").toBe(2);
+    expect(alpha, "Alpha memory missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta memory missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over memory create race").toBe(0);
+    console.log("round 1231: both memories created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("creating a second plan while the first create is in flight creates both (round 1232)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #356 — plan-create guard swallows
+  // a changed second submit. Start Alpha (slow POST), change
+  // the title to Beta and start again; the Beta plan is
+  // silently dropped and the form clear wipes it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let planCalls = 0;
+    await page.route("**/decisions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      planCalls += 1;
+      if (planCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Plan Race 1232");
+    await page.getByPlaceholder("Email").fill(`r1232-plan-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Plan Race Room 1232");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    const titleBox = page.getByPlaceholder("What are we planning?");
+    await titleBox.fill("ZZPLAN1232 Alpha trip");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("alpha details");
+    const add = page.getByRole("button", { name: "Create plan" });
+    await add.click();
+    await expect.poll(() => planCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await titleBox.fill("ZZPLAN1232 Beta trip");
+    await add.click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZPLAN1232 Alpha trip", { exact: true }).count();
+    const beta = await page.locator(".context").getByText("ZZPLAN1232 Beta trip", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1232: planCalls=${planCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(planCalls, "both plan creates must fire").toBe(2);
+    expect(alpha, "Alpha plan missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta plan missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over plan create race").toBe(0);
+    console.log("round 1232: both plans created");
+  } finally {
+    await ctx.close();
+  }
+});
