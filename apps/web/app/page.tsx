@@ -238,6 +238,10 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [reply, setReply] = useState<Obj | null>(null);
   const [editing, setEditing] = useState<Obj | null>(null);
+  // Unsaved edit drafts belong to their message (round 1241):
+  // switching the edit target overwrote the composer with the
+  // next message's content and the changed text was lost.
+  const editDraftsRef = useRef<Record<string, string>>({});
   const [runs, setRuns] = useState<
     Record<string, { status: string; content: string; error?: string; startedAt?: number; trigger?: string; messageId?: string; gid?: string }>
   >({});
@@ -326,7 +330,7 @@ export default function Home() {
   useEffect(() => {
     if (!editing) return;
     const eid = editing.id;
-    if (!messages.some((m) => m.id === eid)) { setEditing(null); setText(""); }
+    if (!messages.some((m) => m.id === eid)) { delete editDraftsRef.current[eid]; setEditing(null); setText(""); }
   }, [messages, editing]);
   // Composer drafts belong to their room (round 1098): the text
   // state is Home-level and switching rooms is a bare setGid, so a
@@ -348,6 +352,7 @@ export default function Home() {
     const prev = draftGidRef.current;
     if (prev === gid) return;
     if (prev && !editingRef.current) draftsRef.current[prev] = textRef.current;
+    if (editingRef.current) editDraftsRef.current[editingRef.current.id] = textRef.current;
     draftGidRef.current = gid;
     if (editingRef.current) setEditing(null);
     setReply(null);
@@ -811,16 +816,26 @@ export default function Home() {
   // Create in the new-room dialog fired two POST /groups and
   // left two identical rooms in the list.
   const createGroupSubmittingRef = useRef(false);
+  // Room creates queue in submit order (round 1237): the
+  // boolean alone swallowed a second, differently named
+  // room submitted while the first create was in flight.
+  const createGroupQueueRef = useRef<{ promise: Promise<boolean>; bodyKey: string } | null>(null);
   // One room deletion at a time (round 1193): reopening the
   // room menu while the first DELETE was in flight and
   // confirming again fired a second DELETE, whose error
   // bannered the successful deletion.
-  const deleteRoomSubmittingRef = useRef(false);
+  // Per room (round 1239): a global boolean also swallowed
+  // deleting a second room while the first delete was in
+  // flight, so that room silently survived.
+  const deleteRoomSubmittingRef = useRef<Set<string>>(new Set());
   // One room leave at a time (round 1194): reopening the
   // room menu while the first DELETE members call was in
   // flight and confirming again fired a second DELETE,
   // whose error bannered the successful leave.
-  const leaveRoomSubmittingRef = useRef(false);
+  // Per room (round 1240): a global boolean also swallowed
+  // leaving a second room while the first leave was in
+  // flight, so the member silently stayed in that room.
+  const leaveRoomSubmittingRef = useRef<Set<string>>(new Set());
   // One account deletion at a time (round 1195): clicking
   // Delete account again while the first DELETE was in
   // flight prompted for the password a second time and
@@ -1852,6 +1867,7 @@ export default function Home() {
             method: "PATCH",
             body: JSON.stringify({ content }),
           });
+          delete editDraftsRef.current[editId];
           if (gen !== sessionGenRef.current) return;
           if (onScreen()) {
             if (editSaveQueueRef.current.get(editId)?.bodyKey === content)
@@ -2315,65 +2331,79 @@ export default function Home() {
     if (name === undefined) { setCreateRoomName(""); setCreateRoomError(""); setCreateRoomOpen(true); return false; }
     const value = name.trim();
     if (!value) return false;
-    if (createGroupSubmittingRef.current) return false;
-    createGroupSubmittingRef.current = true;
+    const queued = createGroupQueueRef.current;
+    if (queued && queued.bodyKey === value) return queued.promise;
     const gen = sessionGenRef.current;
-    try {
-      const g = await call("/groups", token, {
-        method: "POST",
-        body: JSON.stringify({ name: value }),
-      });
-      // A creation still in flight at sign-out must not drag
-      // the next account on the shared browser into the room
-      // (round 1130, same guard as the polls).
-      if (gen !== sessionGenRef.current) return false;
-      await loadGroups();
-      if (gen !== sessionGenRef.current) return false;
-      setGid(g.id);
-      return true;
-    } catch (e) {
-      if (gen === sessionGenRef.current) fail(e);
-      return false;
-    } finally {
-      createGroupSubmittingRef.current = false;
-    }
+    const prev = queued?.promise || Promise.resolve(false);
+    const next = prev.then(async (): Promise<boolean> => {
+      createGroupSubmittingRef.current = true;
+      try {
+        const g = await call("/groups", token, {
+          method: "POST",
+          body: JSON.stringify({ name: value }),
+        });
+        // A creation still in flight at sign-out must not drag
+        // the next account on the shared browser into the room
+        // (round 1130, same guard as the polls).
+        if (gen !== sessionGenRef.current) return false;
+        await loadGroups();
+        if (gen !== sessionGenRef.current) return false;
+        setGid(g.id);
+        return true;
+      } catch (e) {
+        if (gen === sessionGenRef.current) fail(e);
+        return false;
+      } finally {
+        createGroupSubmittingRef.current = false;
+      }
+    });
+    createGroupQueueRef.current = { promise: next, bodyKey: value };
+    void next.then(() => { if (createGroupQueueRef.current?.promise === next) createGroupQueueRef.current = null; });
+    return next;
   }
   async function deleteRoom() {
     // Owner-only: the backend cascade-deletes messages, memories, polls,
     // decisions and attachments, and closes every room socket with 1008.
     // In-flight guard (round 1193): a second confirm while the
     // first DELETE is still in flight must not fire again.
-    if (deleteRoomSubmittingRef.current) return;
-    deleteRoomSubmittingRef.current = true;
+    const deleteGid = gid;
+    if (deleteRoomSubmittingRef.current.has(deleteGid)) return;
+    deleteRoomSubmittingRef.current.add(deleteGid);
     const gen = sessionGenRef.current;
     try {
-      await call(`/groups/${gid}`, token, { method: "DELETE" });
+      await call(`/groups/${deleteGid}`, token, { method: "DELETE" });
       // Landing after sign-out must not kick the next account
       // out of the room it just opened (round 1137).
       if (gen !== sessionGenRef.current) return;
-      setGid("");
+      // Only leave the screen if it still shows the deleted
+      // room: a slow delete landing after a switch must not
+      // kick the user out of the room they moved to.
+      if (refreshParams.current.gid === deleteGid) setGid("");
       await loadGroups();
     } catch (e) {
       if (gen === sessionGenRef.current) fail(e);
     } finally {
-      deleteRoomSubmittingRef.current = false;
+      deleteRoomSubmittingRef.current.delete(deleteGid);
     }
   }
   async function leaveRoom() {
     // In-flight guard (round 1194): a second confirm while the
     // first DELETE is still in flight must not fire again.
-    if (leaveRoomSubmittingRef.current) return;
-    leaveRoomSubmittingRef.current = true;
+    const leaveGid = gid;
+    if (leaveRoomSubmittingRef.current.has(leaveGid)) return;
+    leaveRoomSubmittingRef.current.add(leaveGid);
     const gen = sessionGenRef.current;
     try {
-      await call(`/groups/${gid}/members/${me?.id}`, token, { method: "DELETE" });
+      await call(`/groups/${leaveGid}/members/${me?.id}`, token, { method: "DELETE" });
       if (gen !== sessionGenRef.current) return;
-      setGid("");
+      // Only leave the screen if it still shows the room
+      // just left (round 1239 delete twin).
+      if (refreshParams.current.gid === leaveGid) setGid("");
       await loadGroups();
     } catch (e) {
       if (gen === sessionGenRef.current) fail(e);
     } finally {
-      leaveRoomSubmittingRef.current = false;
+      leaveRoomSubmittingRef.current.delete(leaveGid);
     }
   }
   async function bootstrap() {
@@ -2421,6 +2451,7 @@ export default function Home() {
     // emptied too so the gid effects park blanks, not the
     // outgoing values, when gid clears above.
     draftsRef.current = {};
+    editDraftsRef.current = {};
     attachmentsRef.current = {};
     summariesRef.current = {};
     textRef.current = "";
@@ -2906,6 +2937,7 @@ export default function Home() {
                   onVisible={() => markMessageVisible(m)}
                   name={nameOf(m)}
                   onReply={() => {
+                    if (editing) editDraftsRef.current[editing.id] = text;
                     setReply(m);
                     setEditing(null);
                     // Swipe-to-reply (round 1054) opens the reply strip;
@@ -2914,9 +2946,10 @@ export default function Home() {
                     window.setTimeout(() => composer.current?.focus(), 0);
                   }}
                   onEdit={() => {
+                    if (editing && editing.id !== m.id) editDraftsRef.current[editing.id] = text;
                     setEditing(m);
                     setReply(null);
-                    setText(m.content);
+                    setText(editDraftsRef.current[m.id] ?? m.content);
                   }}
                   onDelete={async () => {
                     if (confirm("Delete this message?")) {
@@ -2932,7 +2965,7 @@ export default function Home() {
                   onBodyClick={search ? () => exitSearchAndJump(m.id) : undefined}
                   onPin={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/pin`, token, { method: "POST" }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) setMessages((old) => old.map((item) => item.id === m.id ? result : item)); }}
                   onSave={async () => { const gen = sessionGenRef.current; const result = await call(`/groups/${gid}/messages/${m.id}/save`, token, { method: "POST" }).catch(failIfCurrent(gen)); if (result && gen === sessionGenRef.current) { setMessages((old) => old.map((item) => item.id === m.id ? { ...item, saved: result.active } : item)); if (showHighlights) await loadHighlights(); } }}
-                  onForward={async () => { const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); const gen = sessionGenRef.current; await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(failIfCurrent(gen)); }}
+                  onForward={async (prefix: string | null) => { const gen = sessionGenRef.current; await call(`/groups/${gid}/messages/${m.id}/forward`, token, { method: "POST", body: JSON.stringify({ content_prefix: prefix || null }) }).catch(failIfCurrent(gen)); }}
                   onHistory={async () => { const gen = sessionGenRef.current; const history = await call(`/groups/${gid}/messages/${m.id}/history`, token).catch(failIfCurrent(gen)); if (history && gen === sessionGenRef.current) alert(history.length ? history.map((item: Obj) => `${new Date(parseServerTime(item.created_at)).toLocaleString()}\n${item.content}`).join("\n\n") : (language === "zh" ? "没有编辑历史" : "No edit history")); }}
                   canPin={ctx.my_role === "owner"}
                   canShare={m.sender_id === me?.id || ctx.my_role === "owner"}
@@ -2993,6 +3026,7 @@ export default function Home() {
                 </span>
                 <button
                   onClick={() => {
+                    if (editing) delete editDraftsRef.current[editing.id];
                     setReply(null);
                     setEditing(null);
                     setText("");
@@ -3533,6 +3567,10 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   // while the first POST was in flight created a second
   // forwarded copy in the room.
   const forwardSubmittingRef = useRef(false);
+  // Forwards queue in tap order (round 1238): the boolean
+  // alone swallowed a second forward with a different note
+  // tapped while the first forward was in flight.
+  const forwardQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // Same for Remember (round 1177): a second Remember tap
   // while the first POST was in flight created a second
   // identical memory card.
@@ -3636,7 +3674,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   </button>
                   {canShare && <button onClick={() => { setMenuOpen(false); if (shareSubmittingRef.current) return; shareSubmittingRef.current = true; void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })).finally(() => { shareSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
                   <button onClick={() => { setMenuOpen(false); if (saveSubmittingRef.current) return; saveSubmittingRef.current = true; void onSave().finally(() => { saveSubmittingRef.current = false; }); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
-                  <button onClick={() => { setMenuOpen(false); if (forwardSubmittingRef.current) return; forwardSubmittingRef.current = true; void onForward().finally(() => { forwardSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
+                  <button onClick={() => { setMenuOpen(false); const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); const bodyKey = prefix || ""; const queued = forwardQueueRef.current; if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { forwardSubmittingRef.current = true; try { await onForward(prefix); } finally { forwardSubmittingRef.current = false; } }); forwardQueueRef.current = { promise: next, bodyKey }; void next.then(() => { if (forwardQueueRef.current?.promise === next) forwardQueueRef.current = null; }); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); if (historySubmittingRef.current) return; historySubmittingRef.current = true; void Promise.resolve(onHistory()).finally(() => { historySubmittingRef.current = false; }); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
                   {canPin && <button onClick={() => { setMenuOpen(false); if (pinSubmittingRef.current) return; pinSubmittingRef.current = true; void onPin().finally(() => { pinSubmittingRef.current = false; }); }} className="msg-menu-item">{m.is_pinned ? <Icon name="pin" size={16} /> : <Icon name="map-pin" size={16} />} {m.is_pinned ? (language === "zh" ? "取消置顶消息" : "Unpin message") : (language === "zh" ? "置顶消息" : "Pin message")}</button>}
                   {m.sender_type === "agent" && <>
@@ -3889,6 +3927,10 @@ function ContextPanel({
 function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
   const { language } = useI18n();
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  // Unsaved event edit drafts park per event (round
+  // 1243): switching the edit target remounted the form
+  // with the original values and lost the draft.
+  const [eventEditDrafts, setEventEditDrafts] = useState<Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>>({});
   // datetime-local needs a local YYYY-MM-DDTHH:MM string; the server
   // time is UTC (naive from sqlite), so parse it as UTC first.
   const toLocalInput = (s: string) => {
@@ -3900,6 +3942,10 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   // on Add reminder fired two POST events and left two
   // identical event cards.
   const eventSubmittingRef = useRef(false);
+  // Event creates queue in submit order (round 1234): the
+  // boolean alone swallowed a second, different event
+  // submitted while the first create was in flight.
+  const eventCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // One delete per event at a time (round 1184): a double-tap
   // on the card's delete fired two DELETEs; the second 404'd
   // ("Event not found") and bannered over a delete that had
@@ -3913,6 +3959,8 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   // A changed second save queues behind the first; only an
   // identical re-submit (double-tap) is dropped.
   const eventEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
+const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => setEventEditDrafts((current) => ({ ...current, [event.id]: { ...(current[event.id] || { title: event.title, starts_at: toLocalInput(event.starts_at), ends_at: event.ends_at ? toLocalInput(event.ends_at) : "", location: event.location || "", reminder_minutes: String(event.reminder_minutes ?? 60) }), ...patch } }));
+  const clearEventDraft = (id: string) => setEventEditDrafts((current) => { const next = { ...current }; delete next[id]; return next; });
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -4004,7 +4052,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (eventSubmittingRef.current) return; eventSubmittingRef.current = true; const form = e.currentTarget; const f=new FormData(form); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))})}); if (sessionGenRef && gen !== sessionGenRef.current) return; form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventSubmittingRef.current = false; } }}>
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); const submittedTitle = String(f.get("title") || ""); const bodyKey = JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))}); const gen = sessionGenRef?.current; const queued = eventCreateQueueRef.current; if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventSubmittingRef.current = true; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:bodyKey}); if (sessionGenRef && gen !== sessionGenRef.current) return; const titleInput = form.elements.namedItem("title") as HTMLInputElement | null; if (!titleInput || titleInput.value === submittedTitle) form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventSubmittingRef.current = false; } }); eventCreateQueueRef.current = { promise: next, bodyKey }; void next.then(() => { if (eventCreateQueueRef.current?.promise === next) eventCreateQueueRef.current = null; }); }}>
       <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
       <input name="starts_at" type="datetime-local" className="field" required />
       <input name="ends_at" type="datetime-local" className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
@@ -4020,12 +4068,12 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
     </form>
     <div className="mt-4 space-y-2">{sortedEvents.map((event: Obj) => <Card key={event.id}>
       {editingEventId === event.id ? (
-        <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; const body = { title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }; const bodyKey = JSON.stringify(body); const queued = eventEditQueueRef.current.get(event.id); if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventEditSubmittingRef.current.add(event.id); try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: bodyKey }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventEditSubmittingRef.current.delete(event.id); } }); eventEditQueueRef.current.set(event.id, { promise: next, bodyKey }); void next.then(() => { if (eventEditQueueRef.current.get(event.id)?.promise === next) eventEditQueueRef.current.delete(event.id); }); }}>
-          <input name="title" defaultValue={event.title} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
-          <input name="starts_at" type="datetime-local" defaultValue={toLocalInput(event.starts_at)} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
-          <input name="ends_at" type="datetime-local" defaultValue={event.ends_at ? toLocalInput(event.ends_at) : ""} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
-          <input name="location" defaultValue={event.location || ""} className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} aria-label={language === "zh" ? "地点" : "Location"} />
-          <select name="reminder_minutes" className="field" defaultValue={String(event.reminder_minutes ?? 60)} aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
+        <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const gen = sessionGenRef?.current; const body = { title: f.get("title"), starts_at: new Date(String(f.get("starts_at"))).toISOString(), ends_at: f.get("ends_at") ? new Date(String(f.get("ends_at"))).toISOString() : null, location: f.get("location") || null, reminder_minutes: Number(f.get("reminder_minutes")) }; const bodyKey = JSON.stringify(body); const queued = eventEditQueueRef.current.get(event.id); if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventEditSubmittingRef.current.add(event.id); try { await call(`/groups/${gid}/events/${event.id}`, token, { method: "PATCH", body: bodyKey }); if (sessionGenRef && gen !== sessionGenRef.current) return; setEditingEventId(null); clearEventDraft(event.id); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventEditSubmittingRef.current.delete(event.id); } }); eventEditQueueRef.current.set(event.id, { promise: next, bodyKey }); void next.then(() => { if (eventEditQueueRef.current.get(event.id)?.promise === next) eventEditQueueRef.current.delete(event.id); }); }}>
+          <input name="title" defaultValue={eventEditDrafts[event.id]?.title ?? event.title} onChange={(e) => parkEventDraft(event, { title: e.target.value })} className="field" aria-label={language === "zh" ? "活动名称" : "Event name"} required />
+          <input name="starts_at" type="datetime-local" defaultValue={eventEditDrafts[event.id]?.starts_at ?? toLocalInput(event.starts_at)} onChange={(e) => parkEventDraft(event, { starts_at: e.target.value })} className="field" aria-label={language === "zh" ? "开始时间" : "Start time"} required />
+          <input name="ends_at" type="datetime-local" defaultValue={eventEditDrafts[event.id]?.ends_at ?? (event.ends_at ? toLocalInput(event.ends_at) : "")} onChange={(e) => parkEventDraft(event, { ends_at: e.target.value })} className="field" aria-label={language === "zh" ? "结束时间" : "End time"} />
+          <input name="location" defaultValue={eventEditDrafts[event.id]?.location ?? (event.location || "")} onChange={(e) => parkEventDraft(event, { location: e.target.value })} className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} aria-label={language === "zh" ? "地点" : "Location"} />
+          <select name="reminder_minutes" className="field" defaultValue={eventEditDrafts[event.id]?.reminder_minutes ?? String(event.reminder_minutes ?? 60)} onChange={(e) => parkEventDraft(event, { reminder_minutes: e.target.value })} aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
             <option value="0">{fmtReminder(0)}</option>
             <option value="5">{fmtReminder(5)}</option>
             <option value="15">{fmtReminder(15)}</option>
@@ -4035,7 +4083,7 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
           </select>
           <div className="flex gap-2">
             <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
-            <button type="button" onClick={() => setEditingEventId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+            <button type="button" onClick={() => { clearEventDraft(event.id); setEditingEventId(null); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
           </div>
         </form>
       ) : (
@@ -4062,6 +4110,13 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
   const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
   const [confirmDeleteAgentId, setConfirmDeleteAgentId] = useState<string | null>(null);
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  // Unsaved helper edit drafts park per helper (round
+  // 1244): switching the edit target remounted the form
+  // with the original values and lost the draft. The
+  // api_key field is never parked.
+  const [agentEditDrafts, setAgentEditDrafts] = useState<Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>>({});
+  const parkAgentDraft = (a: Obj, patch: Partial<{ name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>) => setAgentEditDrafts((current) => ({ ...current, [a.id]: { ...(current[a.id] || { name: a.name, role: a.role_description || "", model: a.model, system_instructions: a.system_instructions || "", temperature: String(a.temperature), max_output_tokens: String(a.max_output_tokens) }), ...patch } }));
+  const clearAgentDraft = (id: string) => setAgentEditDrafts((current) => { const next = { ...current }; delete next[id]; return next; });
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState<string | null>(null);
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null);
   // One member remove at a time per member (round 1186):
@@ -4300,6 +4355,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
                     await call(`/agents/${a.id}`, token, { method: "PATCH", body: JSON.stringify(body) });
                     if (stale(gen)) return;
                     setEditingAgentId(null);
+                    clearAgentDraft(a.id);
                     refresh();
                   } catch (err) { if (!stale(gen)) fail(err); } finally { agentEditSubmittingRef.current.delete(a.id); }
                 });
@@ -4310,16 +4366,16 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
               <p className="text-xs text-[#8d99ad]">
                 {language === "zh" ? `提供方 ${a.provider}（不可更改，如需更换请移除后重新添加）` : `Provider ${a.provider} (cannot change; remove and re-add to switch)`}
               </p>
-              <input name="name" defaultValue={a.name} pattern="[A-Za-z0-9_-]+" title={language === "zh" ? "请使用字母、数字、连字符或下划线，方便 @ 邀请助手。" : "Use letters, numbers, hyphens, or underscores so @mentions work."} aria-label={language === "zh" ? "助手名称" : "Helper name"} className="field" required />
-              <input name="role" defaultValue={a.role_description} placeholder={language === "zh" ? "这个助手可以帮大家做什么？（可选）" : "What should this helper help with? (optional)"} aria-label={language === "zh" ? "助手职责" : "Helper role"} className="field" />
-              <input name="model" defaultValue={a.model} placeholder={language === "zh" ? "模型" : "Model"} aria-label={language === "zh" ? "模型" : "Model"} className="field" required />
-              <textarea name="system_instructions" defaultValue={a.system_instructions} placeholder={language === "zh" ? "系统指令（可选）" : "System instructions (optional)"} aria-label={language === "zh" ? "系统指令" : "System instructions"} className="field" rows={3} />
+              <input name="name" defaultValue={agentEditDrafts[a.id]?.name ?? a.name} onChange={(e) => parkAgentDraft(a, { name: e.target.value })} pattern="[A-Za-z0-9_-]+" title={language === "zh" ? "请使用字母、数字、连字符或下划线，方便 @ 邀请助手。" : "Use letters, numbers, hyphens, or underscores so @mentions work."} aria-label={language === "zh" ? "助手名称" : "Helper name"} className="field" required />
+              <input name="role" defaultValue={agentEditDrafts[a.id]?.role ?? a.role_description} onChange={(e) => parkAgentDraft(a, { role: e.target.value })} placeholder={language === "zh" ? "这个助手可以帮大家做什么？（可选）" : "What should this helper help with? (optional)"} aria-label={language === "zh" ? "助手职责" : "Helper role"} className="field" />
+              <input name="model" defaultValue={agentEditDrafts[a.id]?.model ?? a.model} onChange={(e) => parkAgentDraft(a, { model: e.target.value })} placeholder={language === "zh" ? "模型" : "Model"} aria-label={language === "zh" ? "模型" : "Model"} className="field" required />
+              <textarea name="system_instructions" defaultValue={agentEditDrafts[a.id]?.system_instructions ?? a.system_instructions} onChange={(e) => parkAgentDraft(a, { system_instructions: e.target.value })} placeholder={language === "zh" ? "系统指令（可选）" : "System instructions (optional)"} aria-label={language === "zh" ? "系统指令" : "System instructions"} className="field" rows={3} />
               <div className="flex gap-2">
                 <label className="flex-1 text-xs text-[#8d99ad]">{language === "zh" ? "温度" : "Temperature"}
-                  <input name="temperature" type="number" defaultValue={a.temperature} min={0} max={2} step={0.1} aria-label={language === "zh" ? "温度" : "Temperature"} className="field mt-1" required />
+                  <input name="temperature" type="number" defaultValue={agentEditDrafts[a.id]?.temperature ?? a.temperature} onChange={(e) => parkAgentDraft(a, { temperature: e.target.value })} min={0} max={2} step={0.1} aria-label={language === "zh" ? "温度" : "Temperature"} className="field mt-1" required />
                 </label>
                 <label className="flex-1 text-xs text-[#8d99ad]">{language === "zh" ? "最大输出 token" : "Max output tokens"}
-                  <input name="max_output_tokens" type="number" defaultValue={a.max_output_tokens} min={32} max={4096} step={1} aria-label={language === "zh" ? "最大输出 token" : "Max output tokens"} className="field mt-1" required />
+                  <input name="max_output_tokens" type="number" defaultValue={agentEditDrafts[a.id]?.max_output_tokens ?? a.max_output_tokens} onChange={(e) => parkAgentDraft(a, { max_output_tokens: e.target.value })} min={32} max={4096} step={1} aria-label={language === "zh" ? "最大输出 token" : "Max output tokens"} className="field mt-1" required />
                 </label>
               </div>
               {["openai", "gemini", "anthropic", "openai_compatible"].includes(a.provider) && (
@@ -4327,7 +4383,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
               )}
               <div className="flex gap-2">
                 <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
-                <button type="button" onClick={() => setEditingAgentId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+                <button type="button" onClick={() => { clearAgentDraft(a.id); setEditingAgentId(null); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
               </div>
             </form>
           )}
@@ -4427,6 +4483,10 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
   // re-submit (double-tap) is dropped.
   const memoryEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  // Unsaved edit drafts belong to their memory (round 1242):
+  // switching the edit target unmounted the form and the
+  // changed text was lost on return.
+  const [memoryEditDrafts, setMemoryEditDrafts] = useState<Record<string, { content: string; validity: string; expiry: string }>>({});
   const [memorySearch, setMemorySearch] = useState("");
   // Client-side filter only: GET /memories already returns every visible
   // group memory, so no backend change is needed to search them.
@@ -4546,6 +4606,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                         ...current,
                         memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
                       }));
+                      setMemoryEditDrafts((current) => { if (current[m.id]?.content !== body.content) return current; const next = { ...current }; delete next[m.id]; return next; });
                       setEditingMemoryId(null);
                     } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { memoryEditSubmittingRef.current.delete(m.id); }
                   });
@@ -4553,9 +4614,9 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                   void next.then(() => { if (memoryEditQueueRef.current.get(m.id)?.promise === next) memoryEditQueueRef.current.delete(m.id); });
                 }}
               >
-                <textarea name="content" defaultValue={m.content} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
-                <input name="validity" defaultValue={m.validity} maxLength={32} className="field" aria-label={language === "zh" ? "有效性" : "Validity"} />
-                <select name="expiry" defaultValue="keep" className="field" aria-label={language === "zh" ? "有效期" : "Expires"}>
+                <textarea name="content" defaultValue={memoryEditDrafts[m.id]?.content ?? m.content} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), content: e.target.value } }))} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
+                <input name="validity" defaultValue={memoryEditDrafts[m.id]?.validity ?? m.validity} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), validity: e.target.value } }))} maxLength={32} className="field" aria-label={language === "zh" ? "有效性" : "Validity"} />
+                <select name="expiry" defaultValue={memoryEditDrafts[m.id]?.expiry ?? "keep"} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), expiry: e.target.value } }))} className="field" aria-label={language === "zh" ? "有效期" : "Expires"}>
                   <option value="keep">{language === "zh" ? "保持当前有效期" : "Keep current expiry"}</option>
                   <option value="">{language === "zh" ? "长期有效" : "No expiry"}</option>
                   <option value="1">{language === "zh" ? "1 天后过期" : "Expires in 1 day"}</option>
@@ -4564,7 +4625,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                 </select>
                 <div className="flex gap-2">
                   <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
-                  <button type="button" onClick={() => setEditingMemoryId(null)} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+                  <button type="button" onClick={() => { setMemoryEditDrafts((current) => { const next = { ...current }; delete next[m.id]; return next; }); setEditingMemoryId(null); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
                 </div>
               </form>
             ) : (
@@ -4753,10 +4814,18 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
   // second Add next step tap while the first POST actions
   // was in flight created a second identical step card.
   const stepSubmittingRef = useRef(false);
+  // Next-step adds queue in tap order (round 1235): the
+  // boolean alone swallowed a second, different step
+  // tapped while the first add was in flight.
+  const stepCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // One plan supersede at a time (round 1182): a second
   // Change plan tap while the first POST supersede was in
   // flight created a second replacement plan card.
   const changeSubmittingRef = useRef(false);
+  // Supersedes queue in tap order (round 1236): the boolean
+  // alone swallowed a second, different replacement tapped
+  // while the first supersede was in flight.
+  const changeQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // Agree/disagree taps for one plan run in tap order
   // (round 1221): agreeing (slow POST) then changing to
   // disagree let the agree land last and silently approve
@@ -4890,30 +4959,35 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           )}
           {d.state !== "SUPERSEDED" && (
             <button
-              onClick={async () => {
-                if (stepSubmittingRef.current) return;
-                stepSubmittingRef.current = true;
-                try {
-                  const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
-                  if (!title) return;
-                  // A next-step request still in flight at sign-out
-                  // must not land its refresh / error banner in the
-                  // next account on this page (round 1143).
-                  const gen = sessionGenRef?.current;
+              onClick={() => {
+                const title = prompt(language === "zh" ? "下一步要做什么？" : "What is the next step?");
+                if (!title) return;
+                const bodyKey = JSON.stringify({ title, owner_id: me.id, decision_id: d.id });
+                const queued = stepCreateQueueRef.current;
+                if (queued && queued.bodyKey === bodyKey) return;
+                // A next-step request still in flight at sign-out
+                // must not land its refresh / error banner in the
+                // next account on this page (round 1143).
+                const gen = sessionGenRef?.current;
+                const prev = queued?.promise || Promise.resolve();
+                const next = prev.then(async () => {
+                  stepSubmittingRef.current = true;
                   try {
                     await call(`/groups/${gid}/actions`, token, {
                       method: "POST",
-                      body: JSON.stringify({ title, owner_id: me.id, decision_id: d.id }),
+                      body: bodyKey,
                     });
                   } catch (e) {
                     if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
                     return;
+                  } finally {
+                    stepSubmittingRef.current = false;
                   }
                   if (sessionGenRef && gen !== sessionGenRef.current) return;
                   refresh();
-                } finally {
-                  stepSubmittingRef.current = false;
-                }
+                });
+                stepCreateQueueRef.current = { promise: next, bodyKey };
+                void next.then(() => { if (stepCreateQueueRef.current?.promise === next) stepCreateQueueRef.current = null; });
               }}
               className="ml-2 text-xs text-cyan-300"
             >
@@ -4922,34 +4996,42 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
           )}
           {d.state === "APPROVED" && (
             <button
-              onClick={async () => {
-                if (changeSubmittingRef.current) return;
-                changeSubmittingRef.current = true;
-                try {
-                  const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
-                  const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
-                  if (t && x) {
-                    // Same in-flight sign-out guard as the next-step
-                    // handler above (round 1143).
-                    const gen = sessionGenRef?.current;
-                    try {
-                      await call(`/decisions/${d.id}/supersede`, token, {
-                        method: "POST",
-                        body: JSON.stringify({
-                          replacement_title: t,
-                          replacement_description: x,
-                        }),
-                      });
-                    } catch (e) {
-                      if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-                      return;
-                    }
-                    if (sessionGenRef && gen !== sessionGenRef.current) return;
-                    refresh();
+              onClick={() => {
+                const t = prompt(language === "zh" ? "新的计划标题" : "Replacement decision title");
+                const x = t && prompt(language === "zh" ? "新的计划说明" : "Replacement description");
+                if (!t || !x) return;
+                const bodyKey = JSON.stringify({
+                  decision_id: d.id,
+                  replacement_title: t,
+                  replacement_description: x,
+                });
+                const queued = changeQueueRef.current;
+                if (queued && queued.bodyKey === bodyKey) return;
+                // Same in-flight sign-out guard as the next-step
+                // handler above (round 1143).
+                const gen = sessionGenRef?.current;
+                const prev = queued?.promise || Promise.resolve();
+                const next = prev.then(async () => {
+                  changeSubmittingRef.current = true;
+                  try {
+                    await call(`/decisions/${d.id}/supersede`, token, {
+                      method: "POST",
+                      body: JSON.stringify({
+                        replacement_title: t,
+                        replacement_description: x,
+                      }),
+                    });
+                  } catch (e) {
+                    if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+                    return;
+                  } finally {
+                    changeSubmittingRef.current = false;
                   }
-                } finally {
-                  changeSubmittingRef.current = false;
-                }
+                  if (sessionGenRef && gen !== sessionGenRef.current) return;
+                  refresh();
+                });
+                changeQueueRef.current = { promise: next, bodyKey };
+                void next.then(() => { if (changeQueueRef.current?.promise === next) changeQueueRef.current = null; });
               }}
               className="ml-2 text-xs text-amber-300"
             >
@@ -4968,6 +5050,10 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
   // on Add next step fired two POST actions and left two
   // identical next-step cards.
   const actionSubmittingRef = useRef(false);
+  // Next-step creates queue in submit order (round 1233):
+  // the boolean alone swallowed a second, different step
+  // submitted while the first create was in flight.
+  const actionCreateQueueRef = useRef<{ promise: Promise<void>; bodyKey: string } | null>(null);
   // Status/owner saves run in pick order per action
   // (round 1208): the selects fired a PATCH per change
   // with no ordering, so picking DONE then CANCELLED
@@ -5007,33 +5093,43 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
     <>
       <PanelTitle title={language === "zh" ? "下一步" : "Next steps"} />
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (actionSubmittingRef.current) return;
-          actionSubmittingRef.current = true;
+          const submittedV = v;
+          const submittedDueAt = dueAt;
+          const submittedOwnerId = ownerId;
+          const bodyKey = JSON.stringify({
+            title: submittedV,
+            owner_id: submittedOwnerId || me.id,
+            due_at: submittedDueAt ? new Date(submittedDueAt).toISOString() : null,
+          });
           // A create still in flight at sign-out must not land its
           // form clear / refresh / error banner in the next account
           // on this page (round 1142).
           const gen = sessionGenRef?.current;
-          try {
-            await call(`/groups/${gid}/actions`, token, {
-              method: "POST",
-              body: JSON.stringify({
-                title: v,
-                owner_id: ownerId || me.id,
-                due_at: dueAt ? new Date(dueAt).toISOString() : null,
-              }),
-            });
-            if (sessionGenRef && gen !== sessionGenRef.current) return;
-            setV("");
-            setDueAt("");
-            setOwnerId(me.id);
-            refresh();
-          } catch (e) {
-            if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
-          } finally {
-            actionSubmittingRef.current = false;
-          }
+          const queued = actionCreateQueueRef.current;
+          if (queued && queued.bodyKey === bodyKey) return;
+          const prev = queued?.promise || Promise.resolve();
+          const next = prev.then(async () => {
+            actionSubmittingRef.current = true;
+            try {
+              await call(`/groups/${gid}/actions`, token, {
+                method: "POST",
+                body: bodyKey,
+              });
+              if (sessionGenRef && gen !== sessionGenRef.current) return;
+              setV((current) => (current === submittedV ? "" : current));
+              setDueAt((current) => (current === submittedDueAt ? "" : current));
+              setOwnerId((current: string) => (current === submittedOwnerId ? me.id : current));
+              refresh();
+            } catch (e) {
+              if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
+            } finally {
+              actionSubmittingRef.current = false;
+            }
+          });
+          actionCreateQueueRef.current = { promise: next, bodyKey };
+          void next.then(() => { if (actionCreateQueueRef.current?.promise === next) actionCreateQueueRef.current = null; });
         }}
         className="mb-4"
       >
