@@ -42558,3 +42558,659 @@ test("creating a second plan while the first create is in flight creates both (r
     await ctx.close();
   }
 });
+
+test("creating a second next step while the first create is in flight creates both (round 1233)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #357 — action-create guard swallows
+  // a changed second submit. Start Alpha (slow POST), change
+  // the title to Beta and start again; the Beta next step is
+  // silently dropped and the form clear wipes it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let actionCalls = 0;
+    await page.route("**/actions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      actionCalls += 1;
+      if (actionCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Race 1233");
+    await page.getByPlaceholder("Email").fill(`r1233-action-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Race Room 1233");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Next" }).click();
+    const titleBox = page.getByPlaceholder("What needs to happen next?");
+    await titleBox.fill("ZZACTION1233 Alpha step");
+    const add = page.getByRole("button", { name: "Add next step" });
+    await add.click();
+    await expect.poll(() => actionCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await titleBox.fill("ZZACTION1233 Beta step");
+    await add.click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZACTION1233 Alpha step").count();
+    const beta = await page.locator(".context").getByText("ZZACTION1233 Beta step").count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1233: actionCalls=${actionCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(actionCalls, "both action creates must fire").toBe(2);
+    expect(alpha, "Alpha next step missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta next step missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over action create race").toBe(0);
+    console.log("round 1233: both next steps created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("creating a second event while the first create is in flight creates both (round 1234)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #358 — event-create guard swallows
+  // a changed second submit. Start Alpha (slow POST), change
+  // the name to Beta and start again; the Beta event is
+  // silently dropped and the form reset wipes it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let eventCalls = 0;
+    await page.route("**/events", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      eventCalls += 1;
+      if (eventCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Race 1234");
+    await page.getByPlaceholder("Email").fill(`r1234-event-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Race Room 1234");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const nameBox = page.getByPlaceholder("Event name");
+    await nameBox.fill("ZZEVENT1234 Alpha party");
+    await page.locator('.context input[name="starts_at"]').fill("2030-01-02T18:00");
+    const add = page.getByRole("button", { name: "Add reminder" });
+    await add.click();
+    await expect.poll(() => eventCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await nameBox.fill("ZZEVENT1234 Beta party");
+    await add.click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZEVENT1234 Alpha party", { exact: true }).count();
+    const beta = await page.locator(".context").getByText("ZZEVENT1234 Beta party", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1234: eventCalls=${eventCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(eventCalls, "both event creates must fire").toBe(2);
+    expect(alpha, "Alpha event missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta event missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over event create race").toBe(0);
+    console.log("round 1234: both events created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("adding a second different next step while the first add is in flight creates both (round 1235)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #359 — plan next-step guard
+  // swallows a changed second submit. Add Alpha (slow POST),
+  // tap Add next step again for Beta; the boolean guard
+  // returns before the prompt and Beta is silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let actionCalls = 0;
+    await page.route("**/actions", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      actionCalls += 1;
+      if (actionCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    const answers = ["ZZSTEP1235 Alpha step", "ZZSTEP1235 Beta step"];
+    page.on("dialog", (dialog) => { void dialog.accept(answers.shift() || "ZZSTEP1235 extra step"); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Step Race 1235");
+    await page.getByPlaceholder("Email").fill(`r1235-step-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Step Race Room 1235");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZSTEP1235 launch plan");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.locator(".context").getByText("ZZSTEP1235 launch plan").first()).toBeVisible({ timeout: 60000 });
+    const addStep = page.locator(".context").getByRole("button", { name: "Add next step", exact: true });
+    await addStep.click();
+    await expect.poll(() => actionCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await addStep.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(9000);
+    await page.locator(".context .tab-strip").getByRole("button", { name: "Next", exact: true }).click();
+    const alpha = await page.locator(".context").getByText("ZZSTEP1235 Alpha step").count();
+    const beta = await page.locator(".context").getByText("ZZSTEP1235 Beta step").count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1235: actionCalls=${actionCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(actionCalls, "both next-step adds must fire").toBe(2);
+    expect(alpha, "Alpha step missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta step missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over next-step race").toBe(0);
+    console.log("round 1235: both next steps created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("changing an approved plan a second time with a different replacement while the first supersede is in flight applies both (round 1236)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #360 — plan supersede guard
+  // swallows a changed second submit. Change to Alpha (slow
+  // POST), tap Change plan again for Beta; the boolean
+  // guard returns before the prompts and Beta is dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let supersedeCalls = 0;
+    await page.route("**/supersede", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      supersedeCalls += 1;
+      if (supersedeCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    const answers = ["ZZCHANGE1236 Alpha plan", "alpha details", "ZZCHANGE1236 Beta plan", "beta details"];
+    page.on("dialog", (dialog) => { void dialog.accept(answers.shift() || "extra"); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Change Race 1236");
+    await page.getByPlaceholder("Email").fill(`r1236-change-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Change Race Room 1236");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.getByPlaceholder("What are we planning?").fill("ZZCHANGE1236 original plan");
+    await page.getByPlaceholder("Add details, options, or what still needs deciding").fill("details here");
+    await page.getByRole("button", { name: "Create plan" }).click();
+    await expect(page.locator(".context").getByText("ZZCHANGE1236 original plan").first()).toBeVisible({ timeout: 60000 });
+    await page.locator(".context").getByRole("button", { name: "I agree", exact: true }).click();
+    const change = page.locator(".context").getByRole("button", { name: "Change plan", exact: true });
+    await expect(change).toBeVisible({ timeout: 60000 });
+    await change.click();
+    await expect.poll(() => supersedeCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await change.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator(".context").getByText("ZZCHANGE1236 Alpha plan", { exact: true }).count();
+    const beta = await page.locator(".context").getByText("ZZCHANGE1236 Beta plan", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1236: supersedeCalls=${supersedeCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(supersedeCalls, "both supersedes must fire").toBe(2);
+    expect(alpha, "Alpha replacement missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta replacement missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over supersede race").toBe(0);
+    console.log("round 1236: both replacements created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("creating a second differently named room while the first create is in flight creates both (round 1237)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #361 — create-room guard swallows
+  // a changed second submit. Create Alpha (slow POST),
+  // rename to Beta in the dialog and submit again; Beta is
+  // silently dropped and the dialog closes on Alpha.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let createCalls = 0;
+    await page.route("**/groups", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      createCalls += 1;
+      if (createCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Room Race 1237");
+    await page.getByPlaceholder("Email").fill(`r1237-room-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    const nameBox = page.getByPlaceholder("Room name");
+    await nameBox.fill("ZZROOM1237 Alpha");
+    const create = page.getByRole("button", { name: "Create", exact: true });
+    await create.click();
+    await expect.poll(() => createCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await nameBox.fill("ZZROOM1237 Beta");
+    await create.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(9000);
+    await page.getByRole("button", { name: "Back to rooms" }).click().catch(() => {});
+    await page.waitForTimeout(1000);
+    const alpha = await page.locator("aside").locator("button").filter({ hasText: "ZZROOM1237 Alpha" }).count();
+    const beta = await page.locator("aside").locator("button").filter({ hasText: "ZZROOM1237 Beta" }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1237: createCalls=${createCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(createCalls, "both room creates must fire").toBe(2);
+    expect(alpha, "Alpha room missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta room missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over room create race").toBe(0);
+    console.log("round 1237: both rooms created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("forwarding a message a second time with a different note while the first forward is in flight forwards both (round 1238)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #362 — forward guard swallows a
+  // changed second submit. Forward with note Alpha (slow
+  // POST), reopen the menu and forward with note Beta; the
+  // boolean guard returns before the prompt and Beta is
+  // silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let forwardCalls = 0;
+    await page.route("**/forward", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      forwardCalls += 1;
+      if (forwardCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    const answers = ["ZZFWD1238 Alpha note", "ZZFWD1238 Beta note"];
+    page.on("dialog", (dialog) => { void dialog.accept(answers.shift() || "extra"); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Forward Race 1238");
+    await page.getByPlaceholder("Email").fill(`r1238-forward-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Forward Race Room 1238");
+    await sendMessage(page, "ZZFWD1238 forward me twice");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "ZZFWD1238 forward me twice" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Forward message/ }).click();
+    await expect.poll(() => forwardCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Forward message/ }).click();
+    await page.waitForTimeout(9000);
+    const alpha = await page.locator("article[data-message-id]").filter({ hasText: "ZZFWD1238 Alpha note" }).count();
+    const beta = await page.locator("article[data-message-id]").filter({ hasText: "ZZFWD1238 Beta note" }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1238: forwardCalls=${forwardCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(forwardCalls, "both forwards must fire").toBe(2);
+    expect(alpha, "Alpha forward missing").toBeGreaterThanOrEqual(1);
+    expect(beta, "Beta forward missing").toBeGreaterThanOrEqual(1);
+    expect(banner, "error banner over forward race").toBe(0);
+    console.log("round 1238: both forwards created");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("deleting a second room while the first room delete is in flight deletes both (round 1239)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #363 — delete-room guard is
+  // global, not per room. Delete Alpha (slow DELETE),
+  // switch to Beta and delete it too; the boolean guard
+  // silently swallows Beta's delete and Beta survives.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let deleteCalls = 0;
+    await page.route("**/groups/*", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (route.request().method() !== "DELETE" || !/\/groups\/[^/]+$/.test(pathname)) { await route.continue(); return; }
+      deleteCalls += 1;
+      if (deleteCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    page.on("dialog", (dialog) => { void dialog.accept(); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Delete Cross Room 1239");
+    await page.getByPlaceholder("Email").fill(`r1239-delete-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "ZZDEL1239 Alpha");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "ZZDEL1239 Beta");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").locator("button").filter({ hasText: "ZZDEL1239 Alpha" }).first().click();
+    await expect(page.locator("header").getByText("ZZDEL1239 Alpha", { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: /Delete room/ }).click();
+    await expect.poll(() => deleteCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").locator("button").filter({ hasText: "ZZDEL1239 Beta" }).first().click();
+    await expect(page.locator("header").getByText("ZZDEL1239 Beta", { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: /Delete room/ }).click();
+    await page.waitForTimeout(9000);
+    await page.getByRole("button", { name: "Back to rooms" }).click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+    const alpha = await page.locator("aside").locator("button").filter({ hasText: "ZZDEL1239 Alpha" }).count();
+    const beta = await page.locator("aside").locator("button").filter({ hasText: "ZZDEL1239 Beta" }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1239: deleteCalls=${deleteCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(deleteCalls, "both room deletes must fire").toBe(2);
+    expect(alpha, "Alpha room survived").toBe(0);
+    expect(beta, "Beta room survived").toBe(0);
+    expect(banner, "error banner over cross-room delete").toBe(0);
+    console.log("round 1239: both rooms deleted");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("leaving a second room while the first room leave is in flight leaves both (round 1240)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #364 — leave-room guard is
+  // global, not per room. Leave Alpha (slow DELETE),
+  // switch to Beta and leave it too; the boolean guard
+  // silently swallows Beta's leave and the member stays.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1240-leave-member-${unique}@example.com`;
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const owner = await ownerCtx.newPage();
+  try {
+    let deleteCalls = 0;
+    await member.route("**/groups/*/members/*", async (route) => {
+      if (route.request().method() !== "DELETE") { await route.continue(); return; }
+      deleteCalls += 1;
+      if (deleteCalls === 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    member.on("dialog", (dialog) => { void dialog.accept(); });
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Owner1240");
+    await owner.getByPlaceholder("Email").fill(`r1240-leave-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("Member1240");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "ZZLEAVE1240 Alpha");
+    const inviteAlpha = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteAlpha);
+    await expect(member.locator("header").getByText("ZZLEAVE1240 Alpha", { exact: true })).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(owner, "ZZLEAVE1240 Beta");
+    const inviteBeta = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteBeta);
+    await expect(member.locator("header").getByText("ZZLEAVE1240 Beta", { exact: true })).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    await member.locator("aside").locator("button").filter({ hasText: "ZZLEAVE1240 Alpha" }).first().click();
+    await expect(member.locator("header").getByText("ZZLEAVE1240 Alpha", { exact: true })).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.locator(".room-more-menu").getByRole("button", { name: /Leave room/ }).click();
+    await expect.poll(() => deleteCalls, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await member.getByRole("button", { name: "Back to rooms" }).click();
+    await member.locator("aside").locator("button").filter({ hasText: "ZZLEAVE1240 Beta" }).first().click();
+    await expect(member.locator("header").getByText("ZZLEAVE1240 Beta", { exact: true })).toBeVisible({ timeout: 30000 });
+    await member.getByRole("button", { name: "More room actions" }).click();
+    await member.locator(".room-more-menu").getByRole("button", { name: /Leave room/ }).click();
+    await member.waitForTimeout(9000);
+    await member.getByRole("button", { name: "Back to rooms" }).click({ timeout: 5000 }).catch(() => {});
+    await member.waitForTimeout(1000);
+    const alpha = await member.locator("aside").locator("button").filter({ hasText: "ZZLEAVE1240 Alpha" }).count();
+    const beta = await member.locator("aside").locator("button").filter({ hasText: "ZZLEAVE1240 Beta" }).count();
+    const banner = await member.locator(".app-error").count();
+    console.log(`round 1240: deleteCalls=${deleteCalls} alpha=${alpha} beta=${beta} banner=${banner}`);
+    expect(deleteCalls, "both room leaves must fire").toBe(2);
+    expect(alpha, "member still in Alpha").toBe(0);
+    expect(beta, "member still in Beta").toBe(0);
+    expect(banner, "error banner over cross-room leave").toBe(0);
+    console.log("round 1240: both rooms left");
+  } finally {
+    await memberCtx.close();
+    await ownerCtx.close();
+  }
+});
+
+test("switching the edit target and back keeps the unsaved edit draft (round 1241)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #365 — edit draft ownership.
+  // Edit Alpha and change the text, switch to editing
+  // Beta, then back to Alpha: the unsaved Alpha draft
+  // is overwritten by the original content and lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Edit Draft 1241");
+    await page.getByPlaceholder("Email").fill(`r1241-edit-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Edit Draft Room 1241");
+    await sendMessage(page, "ZZEDIT1241 Alpha original");
+    await sendMessage(page, "ZZEDIT1241 Beta original");
+    const composer = page.getByPlaceholder(/Share a thought/);
+    const alphaArticle = page.locator("article[data-message-id]").filter({ hasText: "ZZEDIT1241 Alpha original" }).first();
+    await alphaArticle.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(composer).toHaveValue("ZZEDIT1241 Alpha original", { timeout: 15000 });
+    await composer.fill("ZZEDIT1241 Alpha draft");
+    const betaArticle = page.locator("article[data-message-id]").filter({ hasText: "ZZEDIT1241 Beta original" }).first();
+    await betaArticle.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(composer).toHaveValue("ZZEDIT1241 Beta original", { timeout: 15000 });
+    await alphaArticle.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = await composer.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1241: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved Alpha edit draft lost").toBe("ZZEDIT1241 Alpha draft");
+    expect(banner, "error banner over edit draft switch").toBe(0);
+    console.log("round 1241: edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching the memory edit target and back keeps the unsaved edit draft (round 1242)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #366 — memory edit draft
+  // ownership. Edit Alpha and change the text, switch
+  // to editing Beta, then back to Alpha: the form
+  // remounts with the original content and the unsaved
+  // Alpha draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Edit Draft 1242");
+    await page.getByPlaceholder("Email").fill(`r1242-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Edit Draft Room 1242");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    const add = page.getByRole("button", { name: "Add memory" });
+    await box.fill("ZZMEM1242 Alpha fact");
+    await add.click();
+    await expect(page.locator(".context").getByText("ZZMEM1242 Alpha fact", { exact: true })).toBeVisible({ timeout: 30000 });
+    await box.fill("ZZMEM1242 Beta fact");
+    await add.click();
+    await expect(page.locator(".context").getByText("ZZMEM1242 Beta fact", { exact: true })).toBeVisible({ timeout: 30000 });
+    const alphaCard = page.locator(".context div.rounded-xl").filter({ hasText: "ZZMEM1242 Alpha fact" }).first();
+    const betaCard = page.locator(".context div.rounded-xl").filter({ hasText: "ZZMEM1242 Beta fact" }).first();
+    await alphaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    const editBox = page.getByLabel("Memory content");
+    await expect(editBox).toHaveValue("ZZMEM1242 Alpha fact", { timeout: 15000 });
+    await editBox.fill("ZZMEM1242 Alpha draft");
+    await betaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(editBox).toHaveValue("ZZMEM1242 Beta fact", { timeout: 15000 });
+    await alphaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = await editBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1242: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved Alpha memory edit draft lost").toBe("ZZMEM1242 Alpha draft");
+    expect(banner, "error banner over memory edit draft switch").toBe(0);
+    console.log("round 1242: memory edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching the event edit target and back keeps the unsaved edit draft (round 1243)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #367 — event edit draft
+  // ownership. Edit Alpha and change the title, switch
+  // to editing Beta, then back to Alpha: the form
+  // remounts with the original title and the unsaved
+  // Alpha draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Edit Draft 1243");
+    await page.getByPlaceholder("Email").fill(`r1243-event-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Edit Draft Room 1243");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const drawer = page.locator(".context");
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await page.getByPlaceholder("Event name").fill("ZZEVENT1243 Alpha picnic");
+    await drawer.locator("input[name=\"starts_at\"]").first().fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("ZZEVENT1243 Alpha picnic", { exact: true })).toBeVisible({ timeout: 60000 });
+    await page.getByPlaceholder("Event name").fill("ZZEVENT1243 Beta picnic");
+    await drawer.locator("input[name=\"starts_at\"]").first().fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("ZZEVENT1243 Beta picnic", { exact: true })).toBeVisible({ timeout: 60000 });
+    const alphaCard = drawer.locator("div.rounded-xl").filter({ hasText: "ZZEVENT1243 Alpha picnic" }).first();
+    const betaCard = drawer.locator("div.rounded-xl").filter({ hasText: "ZZEVENT1243 Beta picnic" }).first();
+    await alphaCard.getByRole("button", { name: "Edit event" }).click();
+    const titleBox = drawer.getByLabel("Event name", { exact: true });
+    await expect(titleBox).toHaveValue("ZZEVENT1243 Alpha picnic", { timeout: 15000 });
+    await titleBox.fill("ZZEVENT1243 Alpha draft");
+    await betaCard.getByRole("button", { name: "Edit event" }).click();
+    await expect(titleBox).toHaveValue("ZZEVENT1243 Beta picnic", { timeout: 15000 });
+    await alphaCard.getByRole("button", { name: "Edit event" }).click();
+    await page.waitForTimeout(1000);
+    const value = await titleBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1243: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved Alpha event edit draft lost").toBe("ZZEVENT1243 Alpha draft");
+    expect(banner, "error banner over event edit draft switch").toBe(0);
+    console.log("round 1243: event edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching the helper edit target and back keeps the unsaved edit draft (round 1244)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #368 — helper edit draft
+  // ownership. Edit Alpha and change the name, switch
+  // to editing Beta, then back to Alpha: the form
+  // remounts with the original name and the unsaved
+  // Alpha draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Helper Edit Draft 1244");
+    await page.getByPlaceholder("Email").fill(`r1244-helper-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Edit Draft Room 1244");
+    for (const name of ["Alpha1244", "Beta1244"]) {
+      await page.getByRole("button", { name: "Add helper" }).first().click();
+      await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+      await page.getByPlaceholder("Name, e.g. Planner").fill(name);
+      await page.getByRole("button", { name: "Create and add" }).click();
+      await expect(page.getByRole("button", { name })).toBeVisible({ timeout: 15000 });
+    }
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Alpha1244")).toBeVisible({ timeout: 15000 });
+    const alphaCard = drawer.locator("div:has(> div > span > b:text-is('Alpha1244'))");
+    const betaCard = drawer.locator("div:has(> div > span > b:text-is('Beta1244'))");
+    await alphaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    const nameBox = drawer.getByLabel("Helper name");
+    await expect(nameBox).toHaveValue("Alpha1244", { timeout: 15000 });
+    await nameBox.fill("AlphaDraft1244");
+    await betaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(nameBox).toHaveValue("Beta1244", { timeout: 15000 });
+    await alphaCard.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = await nameBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1244: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved Alpha helper edit draft lost").toBe("AlphaDraft1244");
+    expect(banner, "error banner over helper edit draft switch").toBe(0);
+    console.log("round 1244: helper edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
