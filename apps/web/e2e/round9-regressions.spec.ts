@@ -43214,3 +43214,567 @@ test("switching the helper edit target and back keeps the unsaved edit draft (ro
     await ctx.close();
   }
 });
+
+test("switching context tabs and back keeps the unsaved memory create draft (round 1245)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #369 — memory create draft
+  // ownership. Type a memory draft, switch to the
+  // People tab, then back: the panel remounts with an
+  // empty form and the unsaved draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Tab Draft 1245");
+    await page.getByPlaceholder("Email").fill(`r1245-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Tab Draft Room 1245");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await box.fill("ZZMEM1245 draft fact");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.waitForTimeout(1000);
+    const value = await box.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1245: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved memory create draft lost on tab switch").toBe("ZZMEM1245 draft fact");
+    expect(banner, "error banner over memory tab draft switch").toBe(0);
+    console.log("round 1245: memory create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved event create draft (round 1246)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #370 — event create draft
+  // ownership. Type an event title draft, switch to
+  // the People tab, then back: the panel remounts with
+  // an empty form and the unsaved draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Tab Draft 1246");
+    await page.getByPlaceholder("Email").fill(`r1246-event-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Tab Draft Room 1246");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const titleBox = page.getByPlaceholder("Event name");
+    await titleBox.fill("ZZEVENT1246 draft picnic");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    await page.waitForTimeout(1000);
+    const value = await titleBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1246: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved event create draft lost on tab switch").toBe("ZZEVENT1246 draft picnic");
+    expect(banner, "error banner over event tab draft switch").toBe(0);
+    console.log("round 1246: event create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved plan create draft (round 1247)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #371 — plan create draft
+  // ownership. Type a plan title draft, switch to the
+  // People tab, then back: the panel remounts with an
+  // empty form and the unsaved draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Plan Tab Draft 1247");
+    await page.getByPlaceholder("Email").fill(`r1247-plan-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Plan Tab Draft Room 1247");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    const titleBox = page.getByPlaceholder("What are we planning?");
+    await titleBox.fill("ZZPLAN1247 draft picnic");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Plans" }).click();
+    await page.waitForTimeout(1000);
+    const value = await titleBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1247: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved plan create draft lost on tab switch").toBe("ZZPLAN1247 draft picnic");
+    expect(banner, "error banner over plan tab draft switch").toBe(0);
+    console.log("round 1247: plan create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved action create draft (round 1248)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #372 — action create draft
+  // ownership. Type a next-step title draft, switch to
+  // the People tab, then back: the panel remounts with
+  // an empty form and the unsaved draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Action Tab Draft 1248");
+    await page.getByPlaceholder("Email").fill(`r1248-action-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Action Tab Draft Room 1248");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Next", exact: true }).click();
+    const titleBox = page.getByPlaceholder("What needs to happen next?");
+    await titleBox.fill("ZZACT1248 draft step");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = await titleBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1248: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved action create draft lost on tab switch").toBe("ZZACT1248 draft step");
+    expect(banner, "error banner over action tab draft switch").toBe(0);
+    console.log("round 1248: action create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved poll create draft (round 1249)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #373 — poll create draft
+  // ownership. Type a poll question draft, switch to
+  // the People tab, then back: the panel remounts with
+  // an empty form and the unsaved draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Tab Draft 1249");
+    await page.getByPlaceholder("Email").fill(`r1249-poll-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Tab Draft Room 1249");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Vote", exact: true }).click();
+    const questionBox = page.getByPlaceholder("What should we choose?");
+    await questionBox.fill("ZZPOLL1249 draft question");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Vote", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = await questionBox.inputValue();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1249: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved poll create draft lost on tab switch").toBe("ZZPOLL1249 draft question");
+    expect(banner, "error banner over poll tab draft switch").toBe(0);
+    console.log("round 1249: poll create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved memory edit draft (round 1250)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #374 — memory edit draft
+  // tab ownership. Edit a memory and change the text,
+  // switch to the People tab, then back: the panel
+  // remounts with the edit form closed and the unsaved
+  // draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Edit Tab Draft 1250");
+    await page.getByPlaceholder("Email").fill(`r1250-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Edit Tab Draft Room 1250");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await box.fill("ZZMEM1250 fact");
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(page.locator(".context").getByText("ZZMEM1250 fact", { exact: true })).toBeVisible({ timeout: 30000 });
+    const card = page.locator(".context div.rounded-xl").filter({ hasText: "ZZMEM1250 fact" }).first();
+    await card.getByRole("button", { name: "Edit", exact: true }).click();
+    const editBox = page.getByLabel("Memory content");
+    await expect(editBox).toHaveValue("ZZMEM1250 fact", { timeout: 15000 });
+    await editBox.fill("ZZMEM1250 draft");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.waitForTimeout(1000);
+    const value = (await editBox.count()) > 0 ? await editBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1250: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved memory edit draft lost on tab switch").toBe("ZZMEM1250 draft");
+    expect(banner, "error banner over memory edit tab draft switch").toBe(0);
+    console.log("round 1250: memory edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved event edit draft (round 1251)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #375 — event edit draft
+  // tab ownership. Edit an event and change the title,
+  // switch to the People tab, then back: the panel
+  // remounts with the edit form closed and the unsaved
+  // draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Event Edit Tab Draft 1251");
+    await page.getByPlaceholder("Email").fill(`r1251-event-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Event Edit Tab Draft Room 1251");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    const drawer = page.locator(".context");
+    const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+    start.setSeconds(0, 0);
+    start.setMinutes(0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    await page.getByPlaceholder("Event name").fill("ZZEVENT1251 picnic");
+    await drawer.locator("input[name=\"starts_at\"]").first().fill(startStr);
+    await page.getByRole("button", { name: "Add reminder" }).click();
+    await expect(drawer.getByText("ZZEVENT1251 picnic", { exact: true })).toBeVisible({ timeout: 60000 });
+    const card = drawer.locator("div.rounded-xl").filter({ hasText: "ZZEVENT1251 picnic" }).first();
+    await card.getByRole("button", { name: "Edit event" }).click();
+    const titleBox = drawer.getByLabel("Event name", { exact: true });
+    await expect(titleBox).toHaveValue("ZZEVENT1251 picnic", { timeout: 15000 });
+    await titleBox.fill("ZZEVENT1251 draft");
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Events" }).click();
+    await page.waitForTimeout(1000);
+    const value = (await titleBox.count()) > 0 ? await titleBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1251: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved event edit draft lost on tab switch").toBe("ZZEVENT1251 draft");
+    expect(banner, "error banner over event edit tab draft switch").toBe(0);
+    console.log("round 1251: event edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved helper edit draft (round 1252)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #376 — helper edit draft
+  // tab ownership. Edit a helper and change the name,
+  // switch to the Remember tab, then back: the panel
+  // remounts with the edit form closed and the unsaved
+  // draft is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Helper Edit Tab Draft 1252");
+    await page.getByPlaceholder("Email").fill(`r1252-helper-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Edit Tab Draft Room 1252");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Alpha1252");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Alpha1252" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    const drawer = page.locator(".context");
+    await expect(drawer.getByText("Alpha1252")).toBeVisible({ timeout: 15000 });
+    const card = drawer.locator("div:has(> div > span > b:text-is('Alpha1252'))");
+    await card.getByRole("button", { name: "Edit", exact: true }).click();
+    const nameBox = drawer.getByLabel("Helper name");
+    await expect(nameBox).toHaveValue("Alpha1252", { timeout: 15000 });
+    await nameBox.fill("AlphaDraft1252");
+    await page.locator(".context nav").getByRole("button", { name: "Remember", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const value = (await nameBox.count()) > 0 ? await nameBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1252: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved helper edit draft lost on tab switch").toBe("AlphaDraft1252");
+    expect(banner, "error banner over helper edit tab draft switch").toBe(0);
+    console.log("round 1252: helper edit draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the unsaved poll choice (round 1253)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #377 — poll choice tab
+  // ownership. Pick Beta without saving, switch to the
+  // People tab, then back: the panel remounts with no
+  // choice selected and the unsaved pick is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Poll Choice Tab 1253");
+    await page.getByPlaceholder("Email").fill(`r1253-poll-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Poll Choice Tab Room 1253");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Vote", exact: true }).click();
+    const drawer = page.locator(".context");
+    await page.getByPlaceholder("What should we choose?").fill("ZZPOLL1253 pick one");
+    await drawer.locator("textarea").first().fill("Alpha1253\nBeta1253");
+    await page.getByRole("button", { name: "Start a vote" }).click();
+    await expect(drawer.getByText("ZZPOLL1253 pick one", { exact: true })).toBeVisible({ timeout: 30000 });
+    const betaOption = drawer.getByRole("button", { name: /Beta1253/ });
+    await betaOption.click();
+    await expect(betaOption).toContainText("●", { timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Vote", exact: true }).click();
+    await page.waitForTimeout(1000);
+    const betaText = (await betaOption.count()) > 0 ? await betaOption.innerText() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1253: beta=${JSON.stringify(betaText)} banner=${banner}`);
+    expect(betaText, "unsaved poll choice lost on tab switch").toContain("●");
+    expect(banner, "error banner over poll choice tab switch").toBe(0);
+    console.log("round 1253: poll choice kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching context tabs and back keeps the memory search filter (round 1254)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #378 — memory search tab
+  // ownership. Type a search filter, switch to the
+  // People tab, then back: the panel remounts with an
+  // empty search box and the filter is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Search Tab 1254");
+    await page.getByPlaceholder("Email").fill(`r1254-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Search Tab Room 1254");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const drawer = page.locator(".context");
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await box.fill("ZZMEM1254 alpha fact");
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(drawer.getByText("ZZMEM1254 alpha fact", { exact: true })).toBeVisible({ timeout: 30000 });
+    await box.fill("ZZMEM1254 beta fact");
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(drawer.getByText("ZZMEM1254 beta fact", { exact: true })).toBeVisible({ timeout: 30000 });
+    const searchBox = drawer.getByLabel("Search memories");
+    await searchBox.fill("alpha");
+    await expect(drawer.getByText("ZZMEM1254 beta fact", { exact: true })).toHaveCount(0, { timeout: 15000 });
+    await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    await page.waitForTimeout(1000);
+    const value = (await searchBox.count()) > 0 ? await searchBox.inputValue() : "";
+    const betaCount = await drawer.getByText("ZZMEM1254 beta fact", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1254: value=${JSON.stringify(value)} beta=${betaCount} banner=${banner}`);
+    expect(value, "memory search filter lost on tab switch").toBe("alpha");
+    expect(betaCount, "memory search filter no longer applied after tab switch").toBe(0);
+    expect(banner, "error banner over memory search tab switch").toBe(0);
+    console.log("round 1254: memory search filter kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching auth mode and back keeps the typed display name (round 1255)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #379 — auth name mode
+  // ownership. Type a display name on the register
+  // form, switch to sign-in, then back: the name
+  // input unmounts and the typed name is lost,
+  // while email and password survive the toggle.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    const nameBox = page.getByPlaceholder("Display name");
+    await nameBox.fill("Auth Name 1255");
+    await page.getByPlaceholder("Email").fill(`r1255-auth-${unique}@example.com`);
+    await page.getByRole("button", { name: "Already registered? Sign in" }).click();
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.waitForTimeout(1000);
+    const value = (await nameBox.count()) > 0 ? await nameBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1255: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "typed display name lost on auth mode switch").toBe("Auth Name 1255");
+    expect(banner, "error banner over auth mode switch").toBe(0);
+    console.log("round 1255: display name kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("folding advanced settings and back keeps the custom model name (round 1256)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #380 — agent model fold
+  // ownership. Type a custom model name in the
+  // advanced settings, fold them, then unfold: the
+  // input remounts with the provider default and
+  // the custom name is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Model Fold 1256");
+    await page.getByPlaceholder("Email").fill(`r1256-model-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Model Fold Room 1256");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("FoldHelper1256");
+    const advancedToggle = page.getByRole("button", { name: /Advanced settings/ });
+    await advancedToggle.click();
+    const modelBox = page.locator('input[name="model"]');
+    await expect(modelBox).toBeVisible({ timeout: 15000 });
+    await modelBox.fill("zzmodel1256");
+    await advancedToggle.click();
+    await page.waitForTimeout(1000);
+    await advancedToggle.click();
+    await page.waitForTimeout(1000);
+    const value = (await modelBox.count()) > 0 ? await modelBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1256: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "custom model name lost on advanced fold").toBe("zzmodel1256");
+    expect(banner, "error banner over advanced fold").toBe(0);
+    console.log("round 1256: custom model name kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("turning quiet hours off and back on keeps the custom start time (round 1257)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #381 — quiet hours toggle
+  // ownership. Enable quiet hours, set a custom
+  // start, turn it off, then back on: the toggle
+  // re-enables with the factory 22:00 start and
+  // the custom time is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Quiet Toggle 1257");
+    await page.getByPlaceholder("Email").fill(`r1257-quiet-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Quiet Toggle Room 1257");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context nav").getByRole("button", { name: "Events" }).click();
+    const quietBox = page.getByLabel("Enable quiet hours");
+    await quietBox.scrollIntoViewIfNeeded();
+    await quietBox.check();
+    await expect(quietBox).toBeChecked();
+    const quietStart = page.getByLabel("Quiet hours start");
+    await expect(quietStart).toBeVisible({ timeout: 15000 });
+    await quietStart.fill("23:30");
+    await expect(page.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    await quietBox.uncheck();
+    await expect(quietBox).not.toBeChecked();
+    await expect(page.getByText("Notification settings saved")).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    await quietBox.check();
+    await expect(quietBox).toBeChecked();
+    await expect(quietStart).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await quietStart.count()) > 0 ? await quietStart.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1257: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "custom quiet hours start lost on toggle").toBe("23:30");
+    expect(banner, "error banner over quiet hours toggle").toBe(0);
+    console.log("round 1257: custom quiet hours kept");
+  } finally {
+    await ctx.close();
+  }
+});
