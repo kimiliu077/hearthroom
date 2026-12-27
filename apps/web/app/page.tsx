@@ -3295,6 +3295,10 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
   const { language, setLanguage, t } = useI18n();
   const passwordRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
+  // The display-name input only exists in register mode, so an
+  // uncontrolled value dies when the user flips to sign-in and
+  // back; keep it in state like the email field (round 1255).
+  const [authName, setAuthName] = useState("");
   useEffect(() => { if (prefillPassword && passwordRef.current) passwordRef.current.value = prefillPassword; }, [prefillPassword]);
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -3307,6 +3311,8 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
         {registering && (
           <input
             name="name"
+            value={authName}
+            onChange={(event) => setAuthName(event.target.value)}
             placeholder={t("auth.name")}
             autoComplete="name"
             className="field mt-5"
@@ -3835,6 +3841,36 @@ function ContextPanel({
   onCollapse,
 }: any) {
   const { language, t } = useI18n();
+  // The memory create draft lives here (round 1245):
+  // switching tabs unmounts MemoryPanel, and its local
+  // form state took the unsaved draft with it.
+  const [memoryCreateDraft, setMemoryCreateDraft] = useState({ v: "", expiry: "" });
+  // Same for the memory edit state (round 1250): the
+  // open edit form and its per-memory drafts lived in
+  // MemoryPanel, so a tab switch closed the editor and
+  // dropped the unsaved edit. ContextPanel is keyed by
+  // gid, so this stays isolated per room.
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [memoryEditDrafts, setMemoryEditDrafts] = useState<Record<string, { content: string; validity: string; expiry: string }>>({});
+  // Same for the memory search filter (round 1254).
+  const [memorySearch, setMemorySearch] = useState("");
+  // Same for the event edit state (round 1251).
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventEditDrafts, setEventEditDrafts] = useState<Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>>({});
+  // Same for the helper edit state (round 1252). The
+  // api_key field is never parked.
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  const [agentEditDrafts, setAgentEditDrafts] = useState<Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>>({});
+  // Same for the event create draft (round 1246).
+  const [eventCreateDraft, setEventCreateDraft] = useState({ title: "", starts_at: "", ends_at: "", location: "", reminder_minutes: "60" });
+  // Same for the plan create draft (round 1247).
+  const [planCreateDraft, setPlanCreateDraft] = useState({ title: "", description: "", policy: "all_humans" });
+  // Same for the action create draft (round 1248).
+  const [actionCreateDraft, setActionCreateDraft] = useState({ v: "", dueAt: "", ownerId: me.id });
+  // Same for the poll create draft (round 1249).
+  const [pollCreateDraft, setPollCreateDraft] = useState({ question: "", options: "" });
+  // Same for unsaved poll choices (round 1253).
+  const [pollChoices, setPollChoices] = useState<Record<string, string[]>>({});
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [stripScrollable, setStripScrollable] = useState(false);
   useEffect(() => {
@@ -3873,10 +3909,22 @@ function ContextPanel({
             me={me}
             onMessage={onMessage}
             sessionGenRef={sessionGenRef}
+            editingAgentId={editingAgentId}
+            setEditingAgentId={setEditingAgentId}
+            agentEditDrafts={agentEditDrafts}
+            setAgentEditDrafts={setAgentEditDrafts}
           />
         )}{" "}
         {active === "memory" && (
           <MemoryPanel
+            memoryCreateDraft={memoryCreateDraft}
+            setMemoryCreateDraft={setMemoryCreateDraft}
+            editingMemoryId={editingMemoryId}
+            setEditingMemoryId={setEditingMemoryId}
+            memoryEditDrafts={memoryEditDrafts}
+            setMemoryEditDrafts={setMemoryEditDrafts}
+            memorySearch={memorySearch}
+            setMemorySearch={setMemorySearch}
             ctx={ctx}
             token={token}
             gid={gid}
@@ -3889,6 +3937,8 @@ function ContextPanel({
         )}{" "}
         {active === "decisions" && (
           <DecisionPanel
+            planCreateDraft={planCreateDraft}
+            setPlanCreateDraft={setPlanCreateDraft}
             ctx={ctx}
             token={token}
             gid={gid}
@@ -3900,6 +3950,10 @@ function ContextPanel({
         )}{" "}
         {active === "polls" && (
           <PollPanel
+            pollCreateDraft={pollCreateDraft}
+            setPollCreateDraft={setPollCreateDraft}
+            pollChoices={pollChoices}
+            setPollChoices={setPollChoices}
             ctx={ctx}
             token={token}
             gid={gid}
@@ -3908,9 +3962,11 @@ function ContextPanel({
             sessionGenRef={sessionGenRef}
           />
         )}{" "}
-        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} sessionGenRef={sessionGenRef} />}{" "}
+        {active === "events" && <EventPanel ctx={ctx} token={token} gid={gid} me={me} refresh={refresh} fail={fail} sessionGenRef={sessionGenRef} eventCreateDraft={eventCreateDraft} setEventCreateDraft={setEventCreateDraft} editingEventId={editingEventId} setEditingEventId={setEditingEventId} eventEditDrafts={eventEditDrafts} setEventEditDrafts={setEventEditDrafts} />}{" "}
         {active === "actions" && (
           <ActionPanel
+            actionCreateDraft={actionCreateDraft}
+            setActionCreateDraft={setActionCreateDraft}
             ctx={ctx}
             token={token}
             gid={gid}
@@ -3924,13 +3980,14 @@ function ContextPanel({
     </aside>
   );
 }
-function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
+function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, eventCreateDraft, setEventCreateDraft, editingEventId, setEditingEventId, eventEditDrafts, setEventEditDrafts }: any) {
+  const parkEventCreateDraft = (patch: Partial<{ title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => setEventCreateDraft((current: any) => ({ ...current, ...patch }));
   const { language } = useI18n();
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   // Unsaved event edit drafts park per event (round
   // 1243): switching the edit target remounted the form
-  // with the original values and lost the draft.
-  const [eventEditDrafts, setEventEditDrafts] = useState<Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>>({});
+  // with the original values and lost the draft. The
+  // edit state lives in ContextPanel (round 1251) so a
+  // tab switch does not close the editor either.
   // datetime-local needs a local YYYY-MM-DDTHH:MM string; the server
   // time is UTC (naive from sqlite), so parse it as UTC first.
   const toLocalInput = (s: string) => {
@@ -3959,8 +4016,8 @@ function EventPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) 
   // A changed second save queues behind the first; only an
   // identical re-submit (double-tap) is dropped.
   const eventEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
-const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => setEventEditDrafts((current) => ({ ...current, [event.id]: { ...(current[event.id] || { title: event.title, starts_at: toLocalInput(event.starts_at), ends_at: event.ends_at ? toLocalInput(event.ends_at) : "", location: event.location || "", reminder_minutes: String(event.reminder_minutes ?? 60) }), ...patch } }));
-  const clearEventDraft = (id: string) => setEventEditDrafts((current) => { const next = { ...current }; delete next[id]; return next; });
+const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => setEventEditDrafts((current: Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => ({ ...current, [event.id]: { ...(current[event.id] || { title: event.title, starts_at: toLocalInput(event.starts_at), ends_at: event.ends_at ? toLocalInput(event.ends_at) : "", location: event.location || "", reminder_minutes: String(event.reminder_minutes ?? 60) }), ...patch } }));
+  const clearEventDraft = (id: string) => setEventEditDrafts((current: Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>) => { const next = { ...current }; delete next[id]; return next; });
   const [prefs, setPrefs] = useState<Obj>(ctx.notifications || {});
   const [prefsSaveState, setPrefsSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const prefsDirty = useRef(false);
@@ -3968,6 +4025,10 @@ const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: s
   const prefsSaveVersion = useRef(0);
   const prefsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const serverPrefsRef = useRef<Obj>(ctx.notifications || {});
+  // Turning quiet hours off and back on must restore
+  // the last custom window instead of the factory
+  // 22:00-07:00 default.
+  const lastQuietHoursRef = useRef<Obj | null>(null);
   useEffect(() => {
     serverPrefsRef.current = ctx.notifications || {};
     if (!prefsDirty.current) {
@@ -4052,12 +4113,12 @@ const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: s
   };
   return <>
     <PanelTitle title={language === "zh" ? "家庭事件与提醒" : "Family events"} />
-    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); const submittedTitle = String(f.get("title") || ""); const bodyKey = JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))}); const gen = sessionGenRef?.current; const queued = eventCreateQueueRef.current; if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventSubmittingRef.current = true; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:bodyKey}); if (sessionGenRef && gen !== sessionGenRef.current) return; const titleInput = form.elements.namedItem("title") as HTMLInputElement | null; if (!titleInput || titleInput.value === submittedTitle) form.reset(); refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventSubmittingRef.current = false; } }); eventCreateQueueRef.current = { promise: next, bodyKey }; void next.then(() => { if (eventCreateQueueRef.current?.promise === next) eventCreateQueueRef.current = null; }); }}>
-      <input name="title" className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
-      <input name="starts_at" type="datetime-local" className="field" required />
-      <input name="ends_at" type="datetime-local" className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
-      <input name="location" className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
-      <select name="reminder_minutes" className="field" defaultValue="60" aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const f=new FormData(form); const submittedTitle = String(f.get("title") || ""); const bodyKey = JSON.stringify({title:f.get("title"),starts_at:new Date(String(f.get("starts_at"))).toISOString(),ends_at:f.get("ends_at")?new Date(String(f.get("ends_at"))).toISOString():null,location:f.get("location")||null,reminder_minutes:Number(f.get("reminder_minutes"))}); const gen = sessionGenRef?.current; const queued = eventCreateQueueRef.current; if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { eventSubmittingRef.current = true; try { await call(`/groups/${gid}/events`,token,{method:"POST",body:bodyKey}); if (sessionGenRef && gen !== sessionGenRef.current) return; const titleInput = form.elements.namedItem("title") as HTMLInputElement | null; if (!titleInput || titleInput.value === submittedTitle) { form.reset(); setEventCreateDraft({ title: "", starts_at: "", ends_at: "", location: "", reminder_minutes: "60" }); } refresh(); } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { eventSubmittingRef.current = false; } }); eventCreateQueueRef.current = { promise: next, bodyKey }; void next.then(() => { if (eventCreateQueueRef.current?.promise === next) eventCreateQueueRef.current = null; }); }}>
+      <input name="title" defaultValue={eventCreateDraft.title} onChange={(e) => parkEventCreateDraft({ title: e.target.value })} className="field" placeholder={language === "zh" ? "例如：奶奶生日" : "Event name"} required />
+      <input name="starts_at" type="datetime-local" defaultValue={eventCreateDraft.starts_at} onChange={(e) => parkEventCreateDraft({ starts_at: e.target.value })} className="field" required />
+      <input name="ends_at" type="datetime-local" defaultValue={eventCreateDraft.ends_at} onChange={(e) => parkEventCreateDraft({ ends_at: e.target.value })} className="field" aria-label={language === "zh" ? "结束时间（可选）" : "End time (optional)"} />
+      <input name="location" defaultValue={eventCreateDraft.location} onChange={(e) => parkEventCreateDraft({ location: e.target.value })} className="field" placeholder={language === "zh" ? "地点（可选）" : "Location (optional)"} />
+      <select name="reminder_minutes" className="field" defaultValue={eventCreateDraft.reminder_minutes} onChange={(e) => parkEventCreateDraft({ reminder_minutes: e.target.value })} aria-label={language === "zh" ? "提醒时间" : "Reminder"}>
         <option value="5">{fmtReminder(5)}</option>
         <option value="15">{fmtReminder(15)}</option>
         <option value="30">{fmtReminder(30)}</option>
@@ -4093,13 +4154,13 @@ const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: s
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_messages !== false} onChange={(e) => updateNotifications({notify_messages:e.target.checked})} />{language === "zh" ? "新消息提醒" : "New message notifications"}</label>
     <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={prefs.notify_mentions !== false} onChange={(e) => updateNotifications({notify_mentions:e.target.checked})} />{language === "zh" ? "被提及时提醒" : "Mention notifications"}</label>
-    <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!prefs.quiet_hours?.start} onChange={(e) => updateNotifications({quiet_hours:e.target.checked ? {start:"22:00",end:"07:00"} : null})} />{language === "zh" ? "开启静默时段" : "Enable quiet hours"}</label>
+    <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!prefs.quiet_hours?.start} onChange={(e) => { if (e.target.checked) { updateNotifications({quiet_hours:lastQuietHoursRef.current || {start:"22:00",end:"07:00"}}); } else { if (prefs.quiet_hours?.start && prefs.quiet_hours?.end) lastQuietHoursRef.current = prefs.quiet_hours; updateNotifications({quiet_hours:null}); } }} />{language === "zh" ? "开启静默时段" : "Enable quiet hours"}</label>
     {!!prefs.quiet_hours?.start && <div className="mt-2 grid grid-cols-2 gap-2 text-xs"><label>{language === "zh" ? "开始" : "Start"}<input aria-label={language === "zh" ? "静默开始" : "Quiet hours start"} type="time" className="field mt-1" value={prefs.quiet_hours.start} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,start:e.target.value}})} /></label><label>{language === "zh" ? "结束" : "End"}<input aria-label={language === "zh" ? "静默结束" : "Quiet hours end"} type="time" className="field mt-1" value={prefs.quiet_hours.end} onChange={(e) => updateNotifications({quiet_hours:{...prefs.quiet_hours,end:e.target.value}})} /></label></div>}
     <p className="mt-2 min-h-4 text-[11px] text-[#6f7f73]" role="status" aria-live="polite">{prefsSaveState === "saving" ? (language === "zh" ? "正在保存通知设置…" : "Saving notification settings…") : prefsSaveState === "saved" ? (language === "zh" ? "通知设置已保存" : "Notification settings saved") : ""}</p>
     <p className="mt-2 text-[11px] text-[#8d99ad]">{language === "zh" ? "静默时段按此设备的本地时间暂停浏览器弹窗，消息仍会保留在通知中心。" : "Quiet hours use this device's local time and pause browser pop-ups; notifications remain in your inbox."}</p>
   </>;
 }
-function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sessionGenRef }: any) {
+function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sessionGenRef, editingAgentId, setEditingAgentId, agentEditDrafts, setAgentEditDrafts }: any) {
   // Requests still in flight at sign-out must not land their ctx
   // installs / refresh / error banner in the next account (round 1146).
   const stale = (gen: any) => !!sessionGenRef && gen !== sessionGenRef.current;
@@ -4109,14 +4170,14 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
   const [savedAgent, setSavedAgent] = useState("");
   const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
   const [confirmDeleteAgentId, setConfirmDeleteAgentId] = useState<string | null>(null);
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
   // Unsaved helper edit drafts park per helper (round
   // 1244): switching the edit target remounted the form
   // with the original values and lost the draft. The
+  // edit state lives in ContextPanel (round 1252) so a
+  // tab switch does not close the editor either. The
   // api_key field is never parked.
-  const [agentEditDrafts, setAgentEditDrafts] = useState<Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>>({});
-  const parkAgentDraft = (a: Obj, patch: Partial<{ name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>) => setAgentEditDrafts((current) => ({ ...current, [a.id]: { ...(current[a.id] || { name: a.name, role: a.role_description || "", model: a.model, system_instructions: a.system_instructions || "", temperature: String(a.temperature), max_output_tokens: String(a.max_output_tokens) }), ...patch } }));
-  const clearAgentDraft = (id: string) => setAgentEditDrafts((current) => { const next = { ...current }; delete next[id]; return next; });
+  const parkAgentDraft = (a: Obj, patch: Partial<{ name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>) => setAgentEditDrafts((current: Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>) => ({ ...current, [a.id]: { ...(current[a.id] || { name: a.name, role: a.role_description || "", model: a.model, system_instructions: a.system_instructions || "", temperature: String(a.temperature), max_output_tokens: String(a.max_output_tokens) }), ...patch } }));
+  const clearAgentDraft = (id: string) => setAgentEditDrafts((current: Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>) => { const next = { ...current }; delete next[id]; return next; });
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState<string | null>(null);
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null);
   // One member remove at a time per member (round 1186):
@@ -4462,9 +4523,11 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, sess
     </>
   );
 }
-function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: any) {
+function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef, memoryCreateDraft, setMemoryCreateDraft, editingMemoryId, setEditingMemoryId, memoryEditDrafts, setMemoryEditDrafts, memorySearch, setMemorySearch }: any) {
   const { language } = useI18n();
-  const [v, setV] = useState(""), [expiry, setExpiry] = useState("");
+  const v = memoryCreateDraft.v, expiry = memoryCreateDraft.expiry;
+  const setV = (next: any) => setMemoryCreateDraft((current: any) => ({ ...current, v: typeof next === "function" ? next(current.v) : next }));
+  const setExpiry = (next: any) => setMemoryCreateDraft((current: any) => ({ ...current, expiry: typeof next === "function" ? next(current.expiry) : next }));
   // One memory creation at a time (round 1170): a double-tap
   // on Add memory fired two POST /memories and left two
   // identical memory cards.
@@ -4482,12 +4545,12 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
   // queue behind it, not be swallowed; only an identical
   // re-submit (double-tap) is dropped.
   const memoryEditQueueRef = useRef<Map<string, { promise: Promise<void>; bodyKey: string }>>(new Map());
-  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
-  // Unsaved edit drafts belong to their memory (round 1242):
-  // switching the edit target unmounted the form and the
-  // changed text was lost on return.
-  const [memoryEditDrafts, setMemoryEditDrafts] = useState<Record<string, { content: string; validity: string; expiry: string }>>({});
-  const [memorySearch, setMemorySearch] = useState("");
+  // editingMemoryId and memoryEditDrafts live in
+  // ContextPanel (round 1250): unsaved edit drafts belong
+  // to their memory (round 1242), and a tab switch must
+  // not close the editor or drop them.
+  // memorySearch lives in ContextPanel (round 1254) so
+  // a tab switch does not drop the filter.
   // Client-side filter only: GET /memories already returns every visible
   // group memory, so no backend change is needed to search them.
   const visibleMemories = (ctx.memories || []).filter((x: Obj) => x.visibility === "group");
@@ -4535,8 +4598,8 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                   created,
                 ],
               }));
-              setV((current) => (current === submittedV ? "" : current));
-              setExpiry((current) => (current === submittedExpiry ? "" : current));
+              setV((current: string) => (current === submittedV ? "" : current));
+              setExpiry((current: string) => (current === submittedExpiry ? "" : current));
             } catch (e) {
               if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
             } finally {
@@ -4606,7 +4669,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                         ...current,
                         memories: (current.memories || []).map((x: Obj) => (x.id === m.id ? updated : x)),
                       }));
-                      setMemoryEditDrafts((current) => { if (current[m.id]?.content !== body.content) return current; const next = { ...current }; delete next[m.id]; return next; });
+                      setMemoryEditDrafts((current: Record<string, { content: string; validity: string; expiry: string }>) => { if (current[m.id]?.content !== body.content) return current; const next = { ...current }; delete next[m.id]; return next; });
                       setEditingMemoryId(null);
                     } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); } finally { memoryEditSubmittingRef.current.delete(m.id); }
                   });
@@ -4614,9 +4677,9 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                   void next.then(() => { if (memoryEditQueueRef.current.get(m.id)?.promise === next) memoryEditQueueRef.current.delete(m.id); });
                 }}
               >
-                <textarea name="content" defaultValue={memoryEditDrafts[m.id]?.content ?? m.content} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), content: e.target.value } }))} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
-                <input name="validity" defaultValue={memoryEditDrafts[m.id]?.validity ?? m.validity} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), validity: e.target.value } }))} maxLength={32} className="field" aria-label={language === "zh" ? "有效性" : "Validity"} />
-                <select name="expiry" defaultValue={memoryEditDrafts[m.id]?.expiry ?? "keep"} onChange={(e) => setMemoryEditDrafts((current) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), expiry: e.target.value } }))} className="field" aria-label={language === "zh" ? "有效期" : "Expires"}>
+                <textarea name="content" defaultValue={memoryEditDrafts[m.id]?.content ?? m.content} onChange={(e) => setMemoryEditDrafts((current: Record<string, { content: string; validity: string; expiry: string }>) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), content: e.target.value } }))} className="field min-h-20" aria-label={language === "zh" ? "记忆内容" : "Memory content"} required />
+                <input name="validity" defaultValue={memoryEditDrafts[m.id]?.validity ?? m.validity} onChange={(e) => setMemoryEditDrafts((current: Record<string, { content: string; validity: string; expiry: string }>) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), validity: e.target.value } }))} maxLength={32} className="field" aria-label={language === "zh" ? "有效性" : "Validity"} />
+                <select name="expiry" defaultValue={memoryEditDrafts[m.id]?.expiry ?? "keep"} onChange={(e) => setMemoryEditDrafts((current: Record<string, { content: string; validity: string; expiry: string }>) => ({ ...current, [m.id]: { ...(current[m.id] || { content: m.content, validity: m.validity, expiry: "keep" }), expiry: e.target.value } }))} className="field" aria-label={language === "zh" ? "有效期" : "Expires"}>
                   <option value="keep">{language === "zh" ? "保持当前有效期" : "Keep current expiry"}</option>
                   <option value="">{language === "zh" ? "长期有效" : "No expiry"}</option>
                   <option value="1">{language === "zh" ? "1 天后过期" : "Expires in 1 day"}</option>
@@ -4625,7 +4688,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
                 </select>
                 <div className="flex gap-2">
                   <button type="submit" className="small-primary">{language === "zh" ? "保存" : "Save"}</button>
-                  <button type="button" onClick={() => { setMemoryEditDrafts((current) => { const next = { ...current }; delete next[m.id]; return next; }); setEditingMemoryId(null); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
+                  <button type="button" onClick={() => { setMemoryEditDrafts((current: Record<string, { content: string; validity: string; expiry: string }>) => { const next = { ...current }; delete next[m.id]; return next; }); setEditingMemoryId(null); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">{language === "zh" ? "取消" : "Cancel"}</button>
                 </div>
               </form>
             ) : (
@@ -4667,11 +4730,19 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef }: an
     </>
   );
 }
-function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
+function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef, pollCreateDraft, setPollCreateDraft, pollChoices: choices, setPollChoices: setChoices }: any) {
   const { language } = useI18n();
-  const [question, setQuestion] = useState(""),
-    [options, setOptions] = useState(""),
-    [choices, setChoices] = useState<Record<string, string[]>>({});
+  // The create draft lives in ContextPanel (round 1249):
+  // switching tabs unmounts this panel, and local form
+  // state took the unsaved draft with it. The setters
+  // accept updater functions so a create that lands
+  // after the user typed the next poll only clears the
+  // fields still holding the submitted values.
+  const question = pollCreateDraft.question, options = pollCreateDraft.options;
+  const setQuestion = (next: any) => setPollCreateDraft((current: any) => ({ ...current, question: typeof next === "function" ? next(current.question) : next }));
+  const setOptions = (next: any) => setPollCreateDraft((current: any) => ({ ...current, options: typeof next === "function" ? next(current.options) : next }));
+  // Unsaved choices live in ContextPanel (round 1253)
+  // so a tab switch does not drop the pick.
   // Vote saves for one poll run in tap order (round 1220):
   // saving Alpha (slow POST) then changing to Beta and saving
   // again let Alpha land last and silently become the
@@ -4694,7 +4765,7 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const values = options.split("\n").map((x) => x.trim()).filter(Boolean);
+          const values = options.split("\n").map((x: string) => x.trim()).filter(Boolean);
           const submittedQuestion = question;
           const submittedOptions = options;
           const bodyKey = JSON.stringify({ question: submittedQuestion, options: values });
@@ -4713,8 +4784,8 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
                 body: bodyKey,
               });
               if (sessionGenRef && gen !== sessionGenRef.current) return;
-              setQuestion((current) => (current === submittedQuestion ? "" : current));
-              setOptions((current) => (current === submittedOptions ? "" : current));
+              setQuestion((current: string) => (current === submittedQuestion ? "" : current));
+              setOptions((current: string) => (current === submittedOptions ? "" : current));
               refresh();
             } catch (e) {
               if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
@@ -4758,7 +4829,7 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
               {poll.options.map((option: Obj) => (
                 <button
                   key={option.id}
-                  onClick={() => setChoices((old) => ({ ...old, [poll.id]: [option.id] }))}
+                  onClick={() => setChoices((old: Record<string, string[]>) => ({ ...old, [poll.id]: [option.id] }))}
                   className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${selected.includes(option.id) ? "border-[#8b7cf6] bg-[#29243f]" : "border-[#30394b]"}`}
                 >
                   <span className="min-w-0 break-words">{selected.includes(option.id) ? "● " : "○ "}{option.label}</span>
@@ -4797,11 +4868,18 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef }: any) {
   );
 }
 
-function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
+function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, planCreateDraft, setPlanCreateDraft }: any) {
   const { language } = useI18n();
-  const [title, setTitle] = useState(""),
-    [description, setDescription] = useState(""),
-    [policy, setPolicy] = useState("all_humans");
+  // The create draft lives in ContextPanel (round 1247):
+  // switching tabs unmounts this panel, and local form
+  // state took the unsaved draft with it. The setters
+  // accept updater functions so a create that lands
+  // after the user typed the next plan only clears the
+  // fields still holding the submitted values.
+  const title = planCreateDraft.title, description = planCreateDraft.description, policy = planCreateDraft.policy;
+  const setTitle = (next: any) => setPlanCreateDraft((current: any) => ({ ...current, title: typeof next === "function" ? next(current.title) : next }));
+  const setDescription = (next: any) => setPlanCreateDraft((current: any) => ({ ...current, description: typeof next === "function" ? next(current.description) : next }));
+  const setPolicy = (next: any) => setPlanCreateDraft((current: any) => ({ ...current, policy: typeof next === "function" ? next(current.policy) : next }));
   // One plan creation at a time (round 1171): a double-tap
   // on Create plan fired two POST decisions and left two
   // identical plan cards.
@@ -4879,9 +4957,9 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
                 body: bodyKey,
               });
               if (sessionGenRef && gen !== sessionGenRef.current) return;
-              setTitle((current) => (current === submittedTitle ? "" : current));
-              setDescription((current) => (current === submittedDescription ? "" : current));
-              setPolicy((current) => (current === submittedPolicy ? "all_humans" : current));
+              setTitle((current: string) => (current === submittedTitle ? "" : current));
+              setDescription((current: string) => (current === submittedDescription ? "" : current));
+              setPolicy((current: string) => (current === submittedPolicy ? "all_humans" : current));
               refresh();
             } catch (e) {
               if (!sessionGenRef || gen === sessionGenRef.current) fail(e);
@@ -5043,9 +5121,18 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: an
     </>
   );
 }
-function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any) {
+function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, actionCreateDraft, setActionCreateDraft }: any) {
   const { language } = useI18n();
-  const [v, setV] = useState(""), [dueAt, setDueAt] = useState(""), [ownerId, setOwnerId] = useState(me.id);
+  // The create draft lives in ContextPanel (round 1248):
+  // switching tabs unmounts this panel, and local form
+  // state took the unsaved draft with it. The setters
+  // accept updater functions so a create that lands
+  // after the user typed the next step only clears the
+  // fields still holding the submitted values.
+  const v = actionCreateDraft.v, dueAt = actionCreateDraft.dueAt, ownerId = actionCreateDraft.ownerId;
+  const setV = (next: any) => setActionCreateDraft((current: any) => ({ ...current, v: typeof next === "function" ? next(current.v) : next }));
+  const setDueAt = (next: any) => setActionCreateDraft((current: any) => ({ ...current, dueAt: typeof next === "function" ? next(current.dueAt) : next }));
+  const setOwnerId = (next: any) => setActionCreateDraft((current: any) => ({ ...current, ownerId: typeof next === "function" ? next(current.ownerId) : next }));
   // One next-step creation at a time (round 1172): a double-tap
   // on Add next step fired two POST actions and left two
   // identical next-step cards.
@@ -5118,8 +5205,8 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef }: any)
                 body: bodyKey,
               });
               if (sessionGenRef && gen !== sessionGenRef.current) return;
-              setV((current) => (current === submittedV ? "" : current));
-              setDueAt((current) => (current === submittedDueAt ? "" : current));
+              setV((current: string) => (current === submittedV ? "" : current));
+              setDueAt((current: string) => (current === submittedDueAt ? "" : current));
               setOwnerId((current: string) => (current === submittedOwnerId ? me.id : current));
               refresh();
             } catch (e) {
@@ -5854,9 +5941,9 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
           <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
           <option value="gemini-3.8-flash">gemini-3.8-flash</option>
         </select> : <input
-          key={provider}
           name="model"
-          defaultValue={defaults[provider]}
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
           placeholder={language === "zh" ? "模型名称" : "Model name"}
           className="field mt-2"
           required
@@ -5870,7 +5957,7 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
           className="field mt-2"
         />
         </>}
-        {!advanced && <input type="hidden" name="model" value={defaults.ollama} />}
+        {!advanced && <input type="hidden" name="model" value={provider === "ollama" ? model : defaults.ollama} />}
         <label className="mt-3 flex gap-2 text-sm">
           <input name="memory" type="checkbox" defaultChecked /> {language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}
         </label>
