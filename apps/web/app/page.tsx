@@ -123,6 +123,22 @@ function isQuietTime(preferences: Obj) {
   return start < end ? current >= start && current < end : current >= start || current < end;
 }
 
+// Rename-room drafts park per (me, room) outside the dialog:
+// opening the dialog used to reset the field to the current
+// room name, silently dropping a typed-but-unsaved rename
+// when the dialog was closed and reopened (round 1263). The
+// base name is kept so a draft typed against an older room
+// name never resurfaces after the room was renamed elsewhere.
+const renameRoomDrafts = new Map<string, { base: string; draft: string }>();
+// Display-name drafts park per account the same way:
+// opening the inline edit used to reset the field to the
+// current display name, silently dropping a typed-but-
+// unsaved rename when the edit was closed and reopened
+// (round 1264). The base name is kept so a draft typed
+// against an older display name never resurfaces after
+// the name was changed elsewhere.
+const displayNameDrafts = new Map<string, { base: string; draft: string }>();
+
 export default function Home() {
   const [token, setToken] = useState("");
   const [language, setLanguageState] = useState<Language>("en");
@@ -130,6 +146,11 @@ export default function Home() {
   const [groups, setGroups] = useState<Obj[]>([]);
   const [gid, setGid] = useState("");
   const [messages, setMessages] = useState<Obj[]>([]);
+  // Which room the installed message list belongs to: a
+  // restored reply target must not be judged against the
+  // previous room's list (or the empty list) before this
+  // room's refresh lands (round 1266).
+  const messagesGidRef = useRef("");
   const [readReceipts, setReadReceipts] = useState<Record<string, boolean>>({});
   const [ctx, setCtx] = useState<Obj>({
     members: [],
@@ -312,9 +333,10 @@ export default function Home() {
   // filters the messages list, nothing tied the two together.
   useEffect(() => {
     if (!reply) return;
+    if (messagesGidRef.current !== gid) return;
     const rid = reply.id;
     if (!messages.some((m) => m.id === rid)) setReply(null);
-  }, [messages, reply]);
+  }, [messages, reply, gid]);
   // If the message being edited is deleted while the edit banner sits
   // open, close the banner instead of still offering to save an edit
   // to a deleted message (round 1048). Same stale-snapshot family as
@@ -339,23 +361,27 @@ export default function Home() {
   // draft per room: on a switch, park the outgoing room's text
   // and restore the incoming room's. An open edit is not a draft
   // (its text is the message's own content), so it is dropped on
-  // switch instead of parked, and the reply strip is room-scoped
-  // too, so it closes here rather than after the new room's
-  // messages load.
+  // switch instead of parked. The reply target parks with its
+  // draft (round 1266): dropping it restored the typed reply
+  // without its quote target, so sending posted a plain message.
   const draftsRef = useRef<Record<string, string>>({});
+  const repliesRef = useRef<Record<string, Obj | null>>({});
   const draftGidRef = useRef("");
   const textRef = useRef("");
+  const replyRef = useRef<Obj | null>(null);
   const editingRef = useRef<Obj | null>(null);
   useEffect(() => { textRef.current = text; }, [text]);
+  useEffect(() => { replyRef.current = reply; }, [reply]);
   useEffect(() => { editingRef.current = editing; }, [editing]);
   useEffect(() => {
     const prev = draftGidRef.current;
     if (prev === gid) return;
     if (prev && !editingRef.current) draftsRef.current[prev] = textRef.current;
+    if (prev) repliesRef.current[prev] = editingRef.current ? null : replyRef.current;
     if (editingRef.current) editDraftsRef.current[editingRef.current.id] = textRef.current;
     draftGidRef.current = gid;
     if (editingRef.current) setEditing(null);
-    setReply(null);
+    setReply(gid ? (repliesRef.current[gid] ?? null) : null);
     setText(gid ? (draftsRef.current[gid] ?? "") : "");
   }, [gid]);
   // UX batch item 2 (round 1052): the composer starts at one row and
@@ -1178,6 +1204,11 @@ export default function Home() {
     pendingReads.current.clear();
     if (readTimer.current !== null) window.clearTimeout(readTimer.current);
     readTimer.current = null;
+    // Parked context-panel drafts survive collapsing the
+    // panel in the same room, but a room switch discards
+    // them: a draft written for the previous room must
+    // not resurface there on return (round 1114).
+    contextPanelDrafts.clear();
     setShowHighlights(false);
     // Same for the notifications panel: it is a floating overlay
     // opened in the previous room, and a direct sidebar switch
@@ -1221,6 +1252,7 @@ export default function Home() {
     setCtx({ members: [], agents: [], memories: [], decisions: [], actions: [], polls: [] });
     // Fresh room, fresh scroll state: drop the previous room's messages so
     // the entry jump below can never compute against stale content.
+    messagesGidRef.current = "";
     setMessages([]);
     setUnread(null);
     setStuckBoth(true);
@@ -1305,6 +1337,7 @@ export default function Home() {
         refreshQueued.current = true;
         return;
       }
+      messagesGidRef.current = request.gid;
       setMessages(m);
       setReadReceipts(Object.fromEntries((receipts.message_ids || []).map((id: string) => [id, true])));
       // Rebuild a Thinking card the client never saw: the server only
@@ -2060,7 +2093,7 @@ export default function Home() {
         setText((current) => (current.trim() === typed ? "" : current));
         setReply((current) => (current?.id === reply?.id ? null : current));
       }
-      if ((draftsRef.current[sendGid] ?? "").trim() === typed) draftsRef.current[sendGid] = "";
+      if ((draftsRef.current[sendGid] ?? "").trim() === typed) { draftsRef.current[sendGid] = ""; if (repliesRef.current[sendGid]?.id === reply?.id) repliesRef.current[sendGid] = null; }
       setAttachment((current) => (current?.id === attachment?.id ? null : current));
       if (attachmentsRef.current[sendGid]?.id === attachment?.id) attachmentsRef.current[sendGid] = null;
     } catch (e) {
@@ -2101,7 +2134,7 @@ export default function Home() {
           setText((current) => (current.trim() === typed ? "" : current));
           setReply((current) => (current?.id === reply?.id ? null : current));
         }
-        if ((draftsRef.current[sendGid] ?? "").trim() === typed) draftsRef.current[sendGid] = "";
+        if ((draftsRef.current[sendGid] ?? "").trim() === typed) { draftsRef.current[sendGid] = ""; if (repliesRef.current[sendGid]?.id === reply?.id) repliesRef.current[sendGid] = null; }
         setError(language === "zh" ? OFFLINE_SAVED_ZH : OFFLINE_SAVED_EN);
       } else fail(e);
     } finally {
@@ -2328,7 +2361,12 @@ export default function Home() {
     // No native prompt(): an automated browser dismisses it before any name
     // can be typed, which made room creation untestable. A bare call opens
     // the in-page dialog instead; the dialog submits with an explicit name.
-    if (name === undefined) { setCreateRoomName(""); setCreateRoomError(""); setCreateRoomOpen(true); return false; }
+    // Opening must not reset the name: a half-typed room
+    // name closed away and reopened was silently dropped
+    // (round 1262, same draft ownership as the invite and
+    // add-helper dialogs). Success clears it below and
+    // sign-out clears it too, so it cannot leak accounts.
+    if (name === undefined) { setCreateRoomError(""); setCreateRoomOpen(true); return false; }
     const value = name.trim();
     if (!value) return false;
     const queued = createGroupQueueRef.current;
@@ -2451,10 +2489,13 @@ export default function Home() {
     // emptied too so the gid effects park blanks, not the
     // outgoing values, when gid clears above.
     draftsRef.current = {};
+    repliesRef.current = {};
     editDraftsRef.current = {};
     attachmentsRef.current = {};
     summariesRef.current = {};
     textRef.current = "";
+    replyRef.current = null;
+    messagesGidRef.current = "";
     attachmentRef.current = null;
     summaryRef.current = "";
     quietSummaryRef.current = "";
@@ -2493,6 +2534,19 @@ export default function Home() {
     // account's draft onto theirs (round 1163).
     setDisplayNameEditing(false);
     setDisplayNameDraft("");
+    // Same for a create-room draft: it now survives closing
+    // the dialog (round 1262), so without this the next
+    // account on a shared browser would find the previous
+    // account's unsaved room name waiting in the dialog.
+    setCreateRoomOpen(false);
+    setCreateRoomName("");
+    setCreateRoomError("");
+    // Same for a rename-room draft (round 1263): the parked
+    // draft is keyed by account, but the open dialog state
+    // itself must not greet the next account.
+    setRenameRoomOpen(false);
+    setRenameRoomName("");
+    setRenameRoomError("");
     // Same for the context panel tab: left on Remember (or
     // Plans/Vote/…), it greets the next account instead of
     // the default People panel (round 1164).
@@ -2768,16 +2822,16 @@ export default function Home() {
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
           {displayNameEditing ? (
             <form
-              onSubmit={(e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; displayNameSaveQueueRef.current = displayNameSaveQueueRef.current.then(async () => { try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
+              onSubmit={(e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; displayNameSaveQueueRef.current = displayNameSaveQueueRef.current.then(async () => { try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.draft.trim() === v) displayNameDrafts.delete(me?.id ?? ""); else if (parked) displayNameDrafts.set(me?.id ?? "", { base: updated.display_name || v, draft: parked.draft }); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
               className="flex min-w-0 flex-1 items-center gap-1"
             >
               <Icon name="user" size={16} className="shrink-0" />
-              <input autoFocus value={displayNameDraft} onChange={(e) => setDisplayNameDraft(e.target.value)} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
+              <input autoFocus value={displayNameDraft} onChange={(e) => { const draft = e.target.value; setDisplayNameDraft(draft); const base = me?.display_name || ""; if (draft && draft !== base) displayNameDrafts.set(me?.id ?? "", { base, draft }); else displayNameDrafts.delete(me?.id ?? ""); }} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
               <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]"><Icon name="check" size={16} /></button>
               <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1"><Icon name="x" size={16} /></button>
             </form>
           ) : (
-            <button onClick={() => { setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(true); }} title={language === "zh" ? "点击修改显示名" : "Click to change your display name"} className="min-w-0 truncate text-left hover:text-[var(--text)]">
+            <button onClick={() => { const currentName = me?.display_name || ""; const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.base !== currentName) displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(parked && parked.base === currentName ? parked.draft : currentName); setDisplayNameEditing(true); }} title={language === "zh" ? "点击修改显示名" : "Click to change your display name"} className="min-w-0 truncate text-left hover:text-[var(--text)]">
               <Icon name="user" size={14} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{me?.display_name}</span>
             </button>
           )}
@@ -2873,7 +2927,7 @@ export default function Home() {
                     <button onClick={() => { setShowRoomMenu(false); void requestNotifications(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="bell" size={16} /> {t("room.notify")}</button>
                     <button onClick={() => { setShowRoomMenu(false); setLanguage(language === "en" ? "zh" : "en"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="globe" size={16} /> {t("language.switch")}</button>
                     {ctx.my_role === "owner" ? (
-                      <><button onClick={() => { setShowRoomMenu(false); setRenameRoomName(groups.find((g) => g.id === gid)?.name || ""); setRenameRoomError(""); setRenameRoomOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="pencil" size={16} /> {language === "zh" ? "重命名房间" : "Rename room"}</button>
+                      <><button onClick={() => { setShowRoomMenu(false); const currentName = groups.find((g) => g.id === gid)?.name || ""; const parked = renameRoomDrafts.get(`${me?.id ?? ""}:${gid}`); if (parked && parked.base !== currentName) renameRoomDrafts.delete(`${me?.id ?? ""}:${gid}`); setRenameRoomName(parked && parked.base === currentName ? parked.draft : currentName); setRenameRoomError(""); setRenameRoomOpen(true); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="pencil" size={16} /> {language === "zh" ? "重命名房间" : "Rename room"}</button>
                       <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "删除这个房间？所有消息、记忆、投票、活动和附件都会被永久删除。" : "Delete this room? All messages, memories, polls, events and attachments will be permanently deleted.")) void deleteRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]"><Icon name="trash" size={16} /> {language === "zh" ? "删除房间" : "Delete room"}</button></>
                     ) : (
                       <button onClick={() => { setShowRoomMenu(false); if (confirm(language === "zh" ? "退出这个房间？之后需要重新邀请才能回来。" : "Leave this room? You will need a new invite to come back.")) void leaveRoom(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-[#252b3b]"><Icon name="logout" size={16} /> {language === "zh" ? "退出房间" : "Leave room"}</button>
@@ -3190,7 +3244,7 @@ export default function Home() {
       </section>
       {showContext && gid && (
         <ContextPanel
-          key={gid}
+          key={`${me!.id}:${gid}`}
           active={panel}
           setActive={setPanel}
           ctx={ctx}
@@ -3210,6 +3264,7 @@ export default function Home() {
       )}{" "}
       {dialog === "invite" && (
         <InviteDialog
+          me={me}
           token={token}
           gid={gid}
           close={() => setDialog(null)}
@@ -3220,6 +3275,7 @@ export default function Home() {
       )}{" "}
       {dialog === "agent" && (
         <AgentDialog
+          me={me}
           token={token}
           gid={gid}
           close={() => setDialog(null)}
@@ -3250,9 +3306,12 @@ export default function Home() {
       )}
       {createRoomOpen && (
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreateRoomOpen(false)}>
+          {/* Success clears the name only if it still equals the
+              submitted value, so a newer name typed while the
+              create was in flight survives as a draft. */}
           <form
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
-            onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName(""); setCreateRoomError(""); } }}
+            onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName((current) => (current.trim() === v ? "" : current)); setCreateRoomError(""); } }}
           >
             <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={createRoomName} onChange={(e) => { setCreateRoomName(e.target.value); setCreateRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
@@ -3268,10 +3327,10 @@ export default function Home() {
         <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setRenameRoomOpen(false)}>
           <form
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
-            onSubmit={(e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } const gen = sessionGenRef.current; const targetGid = gid; renameSaveQueueRef.current = renameSaveQueueRef.current.then(async () => { try { await call(`/groups/${targetGid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); if (gen !== sessionGenRef.current) return; setRenameRoomOpen(false); setRenameRoomName(""); setRenameRoomError(""); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
+            onSubmit={(e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } const gen = sessionGenRef.current; const targetGid = gid; renameSaveQueueRef.current = renameSaveQueueRef.current.then(async () => { try { await call(`/groups/${targetGid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); if (gen !== sessionGenRef.current) return; setRenameRoomOpen(false); const key = `${me?.id ?? ""}:${targetGid}`; if (renameRoomDrafts.get(key)?.draft.trim() === v) renameRoomDrafts.delete(key); setRenameRoomName((current) => (current.trim() === v ? "" : current)); setRenameRoomError(""); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
           >
             <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
-            <input autoFocus value={renameRoomName} onChange={(e) => { setRenameRoomName(e.target.value); setRenameRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
+            <input autoFocus value={renameRoomName} onChange={(e) => { const draft = e.target.value; setRenameRoomName(draft); setRenameRoomError(""); const base = groups.find((g) => g.id === gid)?.name || ""; const key = `${me?.id ?? ""}:${gid}`; if (draft && draft !== base) renameRoomDrafts.set(key, { base, draft }); else renameRoomDrafts.delete(key); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
             {renameRoomError && <p className="mt-2 text-xs text-red-300">{renameRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => setRenameRoomOpen(false)}>{language === "zh" ? "取消" : "Cancel"}</button>
@@ -3299,6 +3358,10 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
   // uncontrolled value dies when the user flips to sign-in and
   // back; keep it in state like the email field (round 1255).
   const [authName, setAuthName] = useState("");
+  // Same for the accept-terms checkbox: register-only and
+  // uncontrolled, so flipping to sign-in and back cleared
+  // the tick (round 1267).
+  const [acceptTerms, setAcceptTerms] = useState(false);
   useEffect(() => { if (prefillPassword && passwordRef.current) passwordRef.current.value = prefillPassword; }, [prefillPassword]);
   return (
     <main className="auth-shell min-h-screen grid place-items-center bg-[radial-gradient(circle_at_top,#263d32,#111714_42%)] p-4">
@@ -3386,7 +3449,7 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
             {t("auth.password.help")}
           </p>
         )}
-        {registering && <label className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[var(--text-soft)]"><input name="accept_terms" type="checkbox" required className="mt-0.5"/><span>{language === "zh" ? "我同意" : "I agree to the"} <a href="/terms" className="text-[var(--accent-strong)]">{language === "zh" ? "服务条款" : "Terms"}</a> {language === "zh" ? "和" : "and"} <a href="/privacy" className="text-[var(--accent-strong)]">{language === "zh" ? "隐私政策" : "Privacy Policy"}</a>.</span></label>}
+        {registering && <label className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[var(--text-soft)]"><input name="accept_terms" type="checkbox" required checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5"/><span>{language === "zh" ? "我同意" : "I agree to the"} <a href="/terms" className="text-[var(--accent-strong)]">{language === "zh" ? "服务条款" : "Terms"}</a> {language === "zh" ? "和" : "and"} <a href="/privacy" className="text-[var(--accent-strong)]">{language === "zh" ? "隐私政策" : "Privacy Policy"}</a>.</span></label>}
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
         {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
@@ -3537,6 +3600,16 @@ function localizeNotificationPreview(preview: string, kind: string, language: st
   const verb = kind === "reply" ? "回复了你的消息：" : "提到了你：";
   return `${preview.slice(0, idx)}${verb}${preview.slice(idx + sep.length)}`;
 }
+// Generated share links park per message id (round
+// 1269): the link box was Message-local state, so
+// switching rooms unmounted the message and lost
+// the link, forcing a second live share link to
+// be minted. The message id is globally unique
+// and the parked link was minted by this user and
+// only renders under that message, so no account
+// key is needed; a deleted message simply stops
+// rendering (at most one entry per message).
+const shareLinkDrafts = new Map<string, string>();
 function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canShare, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare, sessionGenRef }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
@@ -3564,7 +3637,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const [translating, setTranslating] = useState(false);
   const [remembered, setRemembered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(null);
+  const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(() => { const parked = shareLinkDrafts.get(String(m.id)); return parked ? { url: parked, copied: false } : null; });
   // One share-link creation at a time (round 1174): tapping
   // Share message link again while the first POST was still
   // in flight created a second live share link.
@@ -3678,7 +3751,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   >
                     {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
                   </button>
-                  {canShare && <button onClick={() => { setMenuOpen(false); if (shareSubmittingRef.current) return; shareSubmittingRef.current = true; void onShare().then((url: string) => setShareInfo({ url, copied: false })).catch(() => setShareInfo({ url: "", error: true })).finally(() => { shareSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
+                  {canShare && <button onClick={() => { setMenuOpen(false); if (shareSubmittingRef.current) return; shareSubmittingRef.current = true; void onShare().then((url: string) => { if (url) shareLinkDrafts.set(String(m.id), url); setShareInfo({ url, copied: false }); }).catch(() => setShareInfo({ url: "", error: true })).finally(() => { shareSubmittingRef.current = false; }); }} className="msg-menu-item"><Icon name="arrow-up-right" size={16} /> {language === "zh" ? "分享消息链接" : "Share message link"}</button>}
                   <button onClick={() => { setMenuOpen(false); if (saveSubmittingRef.current) return; saveSubmittingRef.current = true; void onSave().finally(() => { saveSubmittingRef.current = false; }); }} className="msg-menu-item">{m.saved ? <Icon name="star" size={16} filled /> : <Icon name="star" size={16} />} {m.saved ? (language === "zh" ? "取消保存消息" : "Unsave message") : (language === "zh" ? "保存消息" : "Save message")}</button>
                   <button onClick={() => { setMenuOpen(false); const prefix = prompt(language === "zh" ? "添加一句话（可选）" : "Add a note (optional)"); const bodyKey = prefix || ""; const queued = forwardQueueRef.current; if (queued && queued.bodyKey === bodyKey) return; const prev = queued?.promise || Promise.resolve(); const next = prev.then(async () => { forwardSubmittingRef.current = true; try { await onForward(prefix); } finally { forwardSubmittingRef.current = false; } }); forwardQueueRef.current = { promise: next, bodyKey }; void next.then(() => { if (forwardQueueRef.current?.promise === next) forwardQueueRef.current = null; }); }} className="msg-menu-item"><Icon name="forward" size={16} /> {language === "zh" ? "转发消息" : "Forward message"}</button>
                   {m.sender_type === "human" && m.is_edited && <button onClick={() => { setMenuOpen(false); if (historySubmittingRef.current) return; historySubmittingRef.current = true; void Promise.resolve(onHistory()).finally(() => { historySubmittingRef.current = false; }); }} className="msg-menu-item">{language === "zh" ? "历史" : "History"}</button>}
@@ -3826,6 +3899,15 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     </div>
   );
 }
+// Context-panel drafts park per (me, room) outside the
+// panel component: collapsing the side panel unmounts
+// ContextPanel entirely, so the draft state lifted here
+// for tab switches (rounds 1245-1254) was still dropped
+// on collapse and reopen. Keyed by me.id too so a draft
+// never surfaces for a different account on this browser
+// (same lesson as dmDrafts). The api_key field is never
+// part of these drafts.
+const contextPanelDrafts = new Map<string, any>();
 function ContextPanel({
   active,
   setActive,
@@ -3841,36 +3923,41 @@ function ContextPanel({
   onCollapse,
 }: any) {
   const { language, t } = useI18n();
+  const draftKey = `${me?.id ?? ""}:${gid}`;
+  const parked = contextPanelDrafts.get(draftKey);
   // The memory create draft lives here (round 1245):
   // switching tabs unmounts MemoryPanel, and its local
   // form state took the unsaved draft with it.
-  const [memoryCreateDraft, setMemoryCreateDraft] = useState({ v: "", expiry: "" });
+  const [memoryCreateDraft, setMemoryCreateDraft] = useState(parked?.memoryCreateDraft ?? { v: "", expiry: "" });
   // Same for the memory edit state (round 1250): the
   // open edit form and its per-memory drafts lived in
   // MemoryPanel, so a tab switch closed the editor and
   // dropped the unsaved edit. ContextPanel is keyed by
   // gid, so this stays isolated per room.
-  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
-  const [memoryEditDrafts, setMemoryEditDrafts] = useState<Record<string, { content: string; validity: string; expiry: string }>>({});
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(parked?.editingMemoryId ?? null);
+  const [memoryEditDrafts, setMemoryEditDrafts] = useState<Record<string, { content: string; validity: string; expiry: string }>>(parked?.memoryEditDrafts ?? {});
   // Same for the memory search filter (round 1254).
-  const [memorySearch, setMemorySearch] = useState("");
+  const [memorySearch, setMemorySearch] = useState(parked?.memorySearch ?? "");
   // Same for the event edit state (round 1251).
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
-  const [eventEditDrafts, setEventEditDrafts] = useState<Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>>({});
+  const [editingEventId, setEditingEventId] = useState<string | null>(parked?.editingEventId ?? null);
+  const [eventEditDrafts, setEventEditDrafts] = useState<Record<string, { title: string; starts_at: string; ends_at: string; location: string; reminder_minutes: string }>>(parked?.eventEditDrafts ?? {});
   // Same for the helper edit state (round 1252). The
   // api_key field is never parked.
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
-  const [agentEditDrafts, setAgentEditDrafts] = useState<Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>>({});
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(parked?.editingAgentId ?? null);
+  const [agentEditDrafts, setAgentEditDrafts] = useState<Record<string, { name: string; role: string; model: string; system_instructions: string; temperature: string; max_output_tokens: string }>>(parked?.agentEditDrafts ?? {});
   // Same for the event create draft (round 1246).
-  const [eventCreateDraft, setEventCreateDraft] = useState({ title: "", starts_at: "", ends_at: "", location: "", reminder_minutes: "60" });
+  const [eventCreateDraft, setEventCreateDraft] = useState(parked?.eventCreateDraft ?? { title: "", starts_at: "", ends_at: "", location: "", reminder_minutes: "60" });
   // Same for the plan create draft (round 1247).
-  const [planCreateDraft, setPlanCreateDraft] = useState({ title: "", description: "", policy: "all_humans" });
+  const [planCreateDraft, setPlanCreateDraft] = useState(parked?.planCreateDraft ?? { title: "", description: "", policy: "all_humans" });
   // Same for the action create draft (round 1248).
-  const [actionCreateDraft, setActionCreateDraft] = useState({ v: "", dueAt: "", ownerId: me.id });
+  const [actionCreateDraft, setActionCreateDraft] = useState(parked?.actionCreateDraft ?? { v: "", dueAt: "", ownerId: me.id });
   // Same for the poll create draft (round 1249).
-  const [pollCreateDraft, setPollCreateDraft] = useState({ question: "", options: "" });
+  const [pollCreateDraft, setPollCreateDraft] = useState(parked?.pollCreateDraft ?? { question: "", options: "" });
   // Same for unsaved poll choices (round 1253).
-  const [pollChoices, setPollChoices] = useState<Record<string, string[]>>({});
+  const [pollChoices, setPollChoices] = useState<Record<string, string[]>>(parked?.pollChoices ?? {});
+  useEffect(() => {
+    contextPanelDrafts.set(draftKey, { memoryCreateDraft, editingMemoryId, memoryEditDrafts, memorySearch, editingEventId, eventEditDrafts, editingAgentId, agentEditDrafts, eventCreateDraft, planCreateDraft, actionCreateDraft, pollCreateDraft, pollChoices });
+  }, [draftKey, memoryCreateDraft, editingMemoryId, memoryEditDrafts, memorySearch, editingEventId, eventEditDrafts, editingAgentId, agentEditDrafts, eventCreateDraft, planCreateDraft, actionCreateDraft, pollCreateDraft, pollChoices]);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [stripScrollable, setStripScrollable] = useState(false);
   useEffect(() => {
@@ -5380,10 +5467,32 @@ function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef, sh
     </div>
   );
 }
-function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
+// Invite email drafts park per (me, room) outside the dialog:
+// closing the dialog unmounts it, and the typed address used to
+// be silently lost. Keyed by me.id too so a draft never surfaces
+// for a different account signing in on this browser.
+const inviteEmailDrafts = new Map<string, string>();
+// Generated invite links park per (me, room) the same way:
+// closing the dialog before copying used to drop the link,
+// leaving only the pending row (email + expiry, no link), so
+// the user had to invite again and mint a second live link.
+// Keyed by me.id too so a link never surfaces for a different
+// account signing in on this browser.
+const inviteLinkDrafts = new Map<string, { url: string; expires: string; email: string }>();
+function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) {
   const { language } = useI18n();
-  const [inviteUrl, setInviteUrl] = useState("");
-  const [inviteExpires, setInviteExpires] = useState("");
+  const draftKey = `${me?.id ?? ""}:${gid}`;
+  const [emailDraft, setEmailDraft] = useState(() => inviteEmailDrafts.get(draftKey) ?? "");
+  useEffect(() => {
+    if (emailDraft) inviteEmailDrafts.set(draftKey, emailDraft);
+    else inviteEmailDrafts.delete(draftKey);
+  }, [draftKey, emailDraft]);
+  const [inviteUrl, setInviteUrl] = useState(() => {
+    const parked = inviteLinkDrafts.get(draftKey);
+    if (parked && parked.expires && new Date(parked.expires).getTime() <= Date.now()) { inviteLinkDrafts.delete(draftKey); return ""; }
+    return parked?.url ?? "";
+  });
+  const [inviteExpires, setInviteExpires] = useState(() => inviteLinkDrafts.get(draftKey)?.expires ?? "");
   const [alreadyMember, setAlreadyMember] = useState("");
   const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
   // One invite at a time (round 1168): a double-tap on Invite
@@ -5405,7 +5514,7 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
   // in-flight guard, so a GET slower than the poll
   // interval stacked overlapping fetches.
   const loadInvitesSubmittingRef = useRef(false);
-  const loadInvites = () => { if (loadInvitesSubmittingRef.current) return Promise.resolve(); loadInvitesSubmittingRef.current = true; const gen = sessionGenRef.current; return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (!stale(gen)) setPendingInvites(rows); }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { loadInvitesSubmittingRef.current = false; }); };
+  const loadInvites = () => { if (loadInvitesSubmittingRef.current) return Promise.resolve(); loadInvitesSubmittingRef.current = true; const gen = sessionGenRef.current; const parkedAtStart = inviteLinkDrafts.get(draftKey); return call(`/groups/${gid}/invites`,token).then((rows: Obj[]) => { if (stale(gen)) return; setPendingInvites(rows); const parked = inviteLinkDrafts.get(draftKey); if (parked && parked === parkedAtStart) { const live = rows.some((item: Obj) => !item.used_at && String(item.email || "").trim().toLowerCase() === parked.email.trim().toLowerCase() && (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())); if (!live) { inviteLinkDrafts.delete(draftKey); setInviteUrl((current: string) => (current === parked.url ? "" : current)); setInviteExpires((current: string) => (current === parked.expires ? "" : current)); } } }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { loadInvitesSubmittingRef.current = false; }); };
   // Pending rows and the link box show date + time: a date alone hides
   // when exactly the 7-day link lapses (round 9 round 5).
   const fmtExpiry = (d: string) => {
@@ -5430,6 +5539,14 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const email = String(f.get("email") || "");
+          // A parked link belongs to its own email (round 1268
+          // follow-up): inviting someone else must not keep
+          // showing the previous person's link while the
+          // request is in flight. Clear only the display;
+          // the parked copy stays so reopening the dialog
+          // (or a failed POST) can still recover it.
+          const parkedLink = inviteLinkDrafts.get(draftKey);
+          if (parkedLink && parkedLink.email.trim().toLowerCase() !== email.trim().toLowerCase()) { setInviteUrl(""); setInviteExpires(""); }
           const gen = sessionGenRef.current;
           const queued = inviteQueueRef.current;
           if (queued && queued.email === email) return;
@@ -5441,17 +5558,27 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
                 method: "POST",
                 body: JSON.stringify({ email }),
               });
+              // The invite landed, so its draft is consumed:
+              // clear the parked copy directly (the sync
+              // effect never runs if the dialog closed while
+              // the request was in flight), guarded so a
+              // newer address typed meanwhile survives.
+              if (inviteEmailDrafts.get(draftKey) === email) inviteEmailDrafts.delete(draftKey);
+              setEmailDraft((current: string) => (current === email ? "" : current));
               if (stale(gen)) return;
               if (result.already_member) {
                 // Already an active member: say so in the dialog instead
                 // of minting a useless pending invite (round 9 round 5).
+                inviteLinkDrafts.delete(draftKey);
                 setAlreadyMember(email);
                 setInviteUrl("");
                 setInviteExpires("");
                 return;
               }
               if (result.pending && result.invite_token) {
-                setInviteUrl(`${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`);
+                const url = `${window.location.origin}/?invite=${encodeURIComponent(result.invite_token)}`;
+                inviteLinkDrafts.set(draftKey, { url, expires: result.expires_at || "", email });
+                setInviteUrl(url);
                 setInviteExpires(result.expires_at || "");
                 setAlreadyMember("");
                 void loadInvites();
@@ -5475,6 +5602,8 @@ function InviteDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         <input
           name="email"
           type="email"
+          value={emailDraft}
+          onChange={(e) => setEmailDraft(e.target.value)}
           placeholder={language === "zh" ? "对方的邮箱" : "Their email"}
           className="field"
           required
@@ -5757,11 +5886,20 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   );
 }
 
-function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
+// Helper name/role drafts park per (me, room) outside the
+// dialog: closing it unmounts the uncontrolled inputs and
+// the typed draft used to be silently lost. Keyed by me.id
+// too so a draft never surfaces for a different account
+// signing in on this browser. The api_key is never parked.
+const agentDialogDrafts = new Map<string, { name: string; role: string; advanced: boolean; provider: string; model: string; models: Record<string, string>; memory: boolean }>();
+function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) {
   const stale = (gen: number) => gen !== sessionGenRef.current;
   const { language } = useI18n();
-  const [provider, setProvider] = useState("ollama");
-  const [advanced, setAdvanced] = useState(false);
+  const draftKey = `${me?.id ?? ""}:${gid}`;
+  const [nameDraft, setNameDraft] = useState(() => agentDialogDrafts.get(draftKey)?.name ?? "");
+  const [roleDraft, setRoleDraft] = useState(() => agentDialogDrafts.get(draftKey)?.role ?? "");
+  const [provider, setProvider] = useState(() => agentDialogDrafts.get(draftKey)?.provider ?? "ollama");
+  const [advanced, setAdvanced] = useState(() => agentDialogDrafts.get(draftKey)?.advanced ?? false);
   const [chatgpt, setChatgpt] = useState<Obj | null>(null);
   const [chatgptModels, setChatgptModels] = useState<Obj[]>([]);
   const [connectInfo, setConnectInfo] = useState<Obj | null>(null);
@@ -5777,7 +5915,22 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
     openai_compatible: "default",
   };
   const needsKey = ["openai", "gemini", "anthropic", "openai_compatible"].includes(provider);
-  const [model, setModel] = useState(defaults.ollama);
+  const [model, setModel] = useState(() => agentDialogDrafts.get(draftKey)?.model ?? defaults.ollama);
+  const [memory, setMemory] = useState(() => agentDialogDrafts.get(draftKey)?.memory ?? true);
+  // Each provider parks its last model name:
+  // switching away and back must restore a custom
+  // name instead of the provider default.
+  const modelByProviderRef = useRef<Record<string, string>>(agentDialogDrafts.get(draftKey)?.models ?? {});
+  // Park the whole dialog draft (advanced provider/model
+  // and the memory toggle included, api_key never) so
+  // closing and reopening does not reset it to defaults.
+  useEffect(() => {
+    const models = { ...modelByProviderRef.current, [provider]: model };
+    const customModel = Object.entries(models).some(([p, m]) => m !== (defaults[p] ?? ""));
+    if (nameDraft || roleDraft || advanced || provider !== "ollama" || customModel || !memory) agentDialogDrafts.set(draftKey, { name: nameDraft, role: roleDraft, advanced, provider, model, models, memory });
+    else agentDialogDrafts.delete(draftKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, nameDraft, roleDraft, advanced, provider, model, memory]);
   // One in-flight status fetch at a time: switching
   // the provider away and back must not stack a
   // second overlapping GET (round 1212).
@@ -5860,6 +6013,8 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
           setSubmitting(true);
           try {
             const selectedProvider = String(f.get("provider"));
+            const submittedName = String(f.get("name") || "");
+            const submittedRole = String(f.get("role") || "");
             await call(`/groups/${gid}/agents/new`, token, {
               method: "POST",
               body: JSON.stringify({
@@ -5871,6 +6026,26 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
                 can_read_group_memory: f.get("memory") === "on",
               }),
             });
+            // The helper was created, so its draft is
+            // consumed: clear the parked copy directly
+            // (the sync effect never runs if the dialog
+            // closed while the request was in flight),
+            // guarded so a newer draft typed meanwhile
+            // survives.
+            const submittedModel = String(f.get("model") || "");
+            const submittedMemory = f.get("memory") === "on";
+            const parkedDraft = agentDialogDrafts.get(draftKey);
+            const consumed = !!parkedDraft && parkedDraft.name === submittedName && parkedDraft.role === submittedRole && parkedDraft.memory === submittedMemory && (!parkedDraft.advanced || (parkedDraft.provider === selectedProvider && parkedDraft.model === submittedModel));
+            if (consumed) agentDialogDrafts.delete(draftKey);
+            setNameDraft((current: string) => (current === submittedName ? "" : current));
+            setRoleDraft((current: string) => (current === submittedRole ? "" : current));
+            if (consumed) {
+              setAdvanced(false);
+              setProvider((current: string) => (current === selectedProvider ? "ollama" : current));
+              setModel((current: string) => (current === submittedModel ? defaults.ollama : current));
+              setMemory((current: boolean) => (current === submittedMemory ? true : current));
+              modelByProviderRef.current = {};
+            }
             if (stale(gen)) return;
             close();
             void Promise.resolve(done()).catch((err: any) => { if (!stale(gen)) fail(err); });
@@ -5881,6 +6056,8 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
       >
         <input
           name="name"
+          value={nameDraft}
+          onChange={(e) => setNameDraft(e.target.value)}
           placeholder={language === "zh" ? "名称，例如：计划助手" : "Name, e.g. Planner"}
           pattern="[A-Za-z0-9_-]+"
           title={language === "zh" ? "请使用字母、数字、连字符或下划线，方便 @ 邀请助手。" : "Use letters, numbers, hyphens, or underscores so @mentions work."}
@@ -5892,6 +6069,8 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         </p>
         <input
           name="role"
+          value={roleDraft}
+          onChange={(e) => setRoleDraft(e.target.value)}
           placeholder={language === "zh" ? "这个助手可以帮大家做什么？（可选）" : "What should this helper help with? (optional)"}
           className="field mt-2"
         />
@@ -5901,7 +6080,7 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         {!advanced && <input type="hidden" name="provider" value="ollama" />}
         {advanced && <>
         <label className="mt-2 block text-xs text-[var(--muted)]">{language === "zh" ? "AI 来源" : "AI source"}</label>
-        <select name="provider" value={provider} onChange={(e) => { const next=e.target.value; setProvider(next); setModel(defaults[next]); setConnectionNotice(""); }} className="field mt-1">
+        <select name="provider" value={provider} onChange={(e) => { const next=e.target.value; modelByProviderRef.current[provider]=model; setProvider(next); setModel(modelByProviderRef.current[next] ?? defaults[next]); setConnectionNotice(""); }} className="field mt-1">
           <option value="ollama">Ollama (private, on this server)</option>
           <option value="chatgpt_subscription">ChatGPT Subscription (OAuth, no API key)</option>
           <option value="openai">OpenAI API</option>
@@ -5959,7 +6138,7 @@ function AgentDialog({ token, gid, close, done, fail, sessionGenRef }: any) {
         </>}
         {!advanced && <input type="hidden" name="model" value={provider === "ollama" ? model : defaults.ollama} />}
         <label className="mt-3 flex gap-2 text-sm">
-          <input name="memory" type="checkbox" defaultChecked /> {language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}
+          <input name="memory" type="checkbox" checked={memory} onChange={(e) => setMemory(e.target.checked)} /> {language === "zh" ? "允许使用房间共享记忆" : "Let this helper use the room's shared memories"}
         </label>
         <p className="text-xs text-amber-300">
           {provider === "ollama"
