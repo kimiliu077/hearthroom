@@ -5539,6 +5539,14 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const email = String(f.get("email") || "");
+          // A parked link belongs to its own email (round 1268
+          // follow-up): inviting someone else must not keep
+          // showing the previous person's link while the
+          // request is in flight. Clear only the display;
+          // the parked copy stays so reopening the dialog
+          // (or a failed POST) can still recover it.
+          const parkedLink = inviteLinkDrafts.get(draftKey);
+          if (parkedLink && parkedLink.email.trim().toLowerCase() !== email.trim().toLowerCase()) { setInviteUrl(""); setInviteExpires(""); }
           const gen = sessionGenRef.current;
           const queued = inviteQueueRef.current;
           if (queued && queued.email === email) return;
