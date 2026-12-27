@@ -43778,3 +43778,529 @@ test("turning quiet hours off and back on keeps the custom start time (round 125
     await ctx.close();
   }
 });
+
+test("switching provider away and back keeps the custom model name (round 1258)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #382 — agent model provider
+  // ownership. Type a custom model name under
+  // Ollama, switch the provider to OpenAI, then
+  // back: the switch resets the model to the
+  // provider default and the custom name is lost.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Model Provider 1258");
+    await page.getByPlaceholder("Email").fill(`r1258-model-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Model Provider Room 1258");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await page.getByPlaceholder("Name, e.g. Planner").fill("ProviderHelper1258");
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    const modelBox = page.locator('input[name="model"]');
+    await expect(modelBox).toBeVisible({ timeout: 15000 });
+    await modelBox.fill("zzmodel1258");
+    const providerSelect = page.locator('select[name="provider"]');
+    await providerSelect.selectOption("openai");
+    await page.waitForTimeout(1000);
+    await providerSelect.selectOption("ollama");
+    await page.waitForTimeout(1000);
+    const value = (await modelBox.count()) > 0 ? await modelBox.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1258: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "custom model name lost on provider switch").toBe("zzmodel1258");
+    expect(banner, "error banner over provider switch").toBe(0);
+    console.log("round 1258: custom model name kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("collapsing the side panel and reopening keeps the unsaved memory create draft (round 1259)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #383 — context panel draft
+  // ownership. Type a memory draft, collapse the
+  // side panel, then reopen it: collapsing unmounts
+  // the whole context panel, so the draft state that
+  // survives tab switches is dropped and the form
+  // comes back empty.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Memory Collapse Draft 1259");
+    await page.getByPlaceholder("Email").fill(`r1259-memory-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Memory Collapse Draft Room 1259");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context").getByRole("button", { name: "Remember" }).click();
+    const box = page.getByPlaceholder("e.g. Mom does not eat spicy food");
+    await box.fill("ZZMEM1259 draft fact");
+    await page.locator(".context").getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(page.locator(".context")).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1259: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved memory create draft lost on panel collapse").toBe("ZZMEM1259 draft fact");
+    expect(banner, "error banner over memory panel collapse").toBe(0);
+    console.log("round 1259: memory create draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the invite dialog keeps the unsent invite email draft (round 1260)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #384 — invite dialog draft
+  // ownership. Type an invite email, close the
+  // dialog, then reopen it: closing unmounts the
+  // dialog and its uncontrolled email input, so the
+  // typed address is silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Invite Draft 1260");
+    await page.getByPlaceholder("Email").fill(`r1260-invite-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite Draft Room 1260");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const box = page.getByPlaceholder("Their email");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill(`zzguest1260-${unique}@example.com`);
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1260: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsent invite email draft lost on dialog close").toBe(`zzguest1260-${unique}@example.com`);
+    expect(banner, "error banner over invite dialog reopen").toBe(0);
+    console.log("round 1260: invite email draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the add helper dialog keeps the unsaved helper name draft (round 1261)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #385 — agent dialog draft
+  // ownership. Type a helper name, close the
+  // dialog, then reopen it: closing unmounts the
+  // dialog and its uncontrolled name input, so the
+  // typed name is silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Helper Draft 1261");
+    await page.getByPlaceholder("Email").fill(`r1261-helper-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Draft Room 1261");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    const box = page.getByPlaceholder("Name, e.g. Planner");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill("DraftHelper1261");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1261: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved helper name draft lost on dialog close").toBe("DraftHelper1261");
+    expect(banner, "error banner over add helper dialog reopen").toBe(0);
+    console.log("round 1261: helper name draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the create room dialog keeps the unsaved room name draft (round 1262)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #386 — create-room dialog draft
+  // ownership. Type a room name, close the dialog, then
+  // reopen it: opening the dialog resets the name state,
+  // so the typed name is silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Room Draft 1262");
+    await page.getByPlaceholder("Email").fill(`r1262-room-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    const box = page.getByPlaceholder("Room name");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill("DraftRoom1262");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1262: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved room name draft lost on dialog close").toBe("DraftRoom1262");
+    expect(banner, "error banner over create room dialog reopen").toBe(0);
+    console.log("round 1262: room name draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the rename room dialog keeps the unsaved name draft (round 1263)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #387 — rename-room dialog draft
+  // ownership. Type a new room name, close the dialog, then
+  // reopen it: opening resets the field to the current room
+  // name, so the typed draft is silently dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Rename Draft 1263");
+    await page.getByPlaceholder("Email").fill(`r1263-rename-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Rename Draft Room 1263");
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    const box = page.getByPlaceholder("Room name");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill("DraftRename1263");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Rename room" }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1263: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved rename draft lost on dialog close").toBe("DraftRename1263");
+    expect(banner, "error banner over rename room dialog reopen").toBe(0);
+    console.log("round 1263: rename draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the display name edit keeps the unsaved name draft (round 1264)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #388 — display-name edit draft
+  // ownership. Type a new display name, close the inline
+  // edit, then reopen it: opening resets the field to the
+  // current display name, so the typed draft is silently
+  // dropped.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Display Draft 1264");
+    await page.getByPlaceholder("Email").fill(`r1264-display-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByTitle("Click to change your display name").click();
+    const box = page.locator("aside").getByLabel("Display name", { exact: true });
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill("DraftDisplay1264");
+    await page.locator("aside").getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1264: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved display name draft lost on edit close").toBe("DraftDisplay1264");
+    expect(banner, "error banner over display name edit reopen").toBe(0);
+    console.log("round 1264: display name draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the add helper dialog keeps the unsaved advanced model draft (round 1265)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #389 — agent dialog advanced
+  // draft ownership. Name and role drafts survive a
+  // close, but the advanced provider/model choice is
+  // reset to defaults when the dialog unmounts.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Helper Model Draft 1265");
+    await page.getByPlaceholder("Email").fill(`r1265-helper-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Helper Model Draft Room 1265");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    const box = page.getByPlaceholder("Model name");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill("zz-model-1265");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    if ((await box.count()) === 0) await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 ? await box.inputValue() : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1265: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "unsaved advanced model draft lost on dialog close").toBe("zz-model-1265");
+    expect(banner, "error banner over add helper dialog reopen").toBe(0);
+    console.log("round 1265: advanced model draft kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching rooms and back keeps the unsent reply target with its draft (round 1266)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #390 — reply draft ownership.
+  // The composer text parks per room, but the reply
+  // target is dropped on a room switch, so returning
+  // restores the typed reply without its quote target
+  // and sending posts it as a plain message.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Reply Draft 1266");
+    await page.getByPlaceholder("Email").fill(`r1266-reply-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Reply Draft Alpha 1266");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Reply Draft Beta 1266");
+    await switchTo("Reply Draft Alpha 1266");
+    await sendMessage(page, "REPLY TARGET 1266 original");
+    const original = page.locator("article[data-message-id]").filter({ hasText: "REPLY TARGET 1266" }).first();
+    await expect(original).toBeVisible({ timeout: 15000 });
+    await original.hover();
+    await original.getByRole("button", { name: "More actions" }).click();
+    await original.getByRole("button", { name: "Reply" }).click();
+    const strip = page.locator("div.rounded-xl", { hasText: "Replying to Reply Draft 1266" });
+    await expect(strip).toBeVisible({ timeout: 15000 });
+    await composer.fill("REPLY DRAFT 1266 unsent");
+    await switchTo("Reply Draft Beta 1266");
+    await expect(strip).toHaveCount(0);
+    await expect(composer).toHaveValue("");
+    await switchTo("Reply Draft Alpha 1266");
+    await page.waitForTimeout(1000);
+    const value = await composer.inputValue();
+    const stripCount = await strip.count();
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1266: value=${JSON.stringify(value)} strip=${stripCount} banner=${banner}`);
+    expect(value, "unsent reply draft text lost on room switch").toBe("REPLY DRAFT 1266 unsent");
+    expect(stripCount, "unsent reply target lost on room switch").toBe(1);
+    expect(banner, "error banner over reply draft room switch").toBe(0);
+    console.log("round 1266: reply target kept with draft");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching auth mode and back keeps the accepted terms checkbox (round 1267)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #391 — auth terms mode
+  // ownership. Check the accept-terms box on the
+  // register form, switch to sign-in, then back:
+  // the checkbox unmounts and the tick is lost,
+  // while the display name survives the toggle.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Auth Terms 1267");
+    await page.getByPlaceholder("Email").fill(`r1267-auth-${unique}@example.com`);
+    const box = page.getByRole("checkbox");
+    await box.check();
+    await expect(box).toBeChecked();
+    await page.getByRole("button", { name: "Already registered? Sign in" }).click();
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.waitForTimeout(1000);
+    const value = (await box.count()) > 0 && (await box.isChecked()) ? "checked" : "unchecked";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1267: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "accepted terms checkbox lost on auth mode switch").toBe("checked");
+    expect(banner, "error banner over auth mode switch").toBe(0);
+    console.log("round 1267: terms checkbox kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening the invite dialog keeps the generated invite link (round 1268)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #392 — invite link
+  // ownership. Invite a new email so a link box
+  // appears, close the dialog without copying,
+  // then reopen it: closing unmounts the dialog
+  // and its link state, so only the pending row
+  // (email + expiry, no link) survives and the
+  // user must invite again to mint a new link.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Invite Link 1268");
+    await page.getByPlaceholder("Email").fill(`r1268-invite-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite Link Room 1268");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const box = page.getByPlaceholder("Their email");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill(`zzguest1268-${unique}@example.com`);
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    const link = page.locator("text=/\\?invite=/").first();
+    await expect(link).toBeVisible({ timeout: 15000 });
+    const before = (await link.textContent())?.trim() ?? "";
+    expect(before).toContain("?invite=");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const after = (await link.count()) > 0 ? ((await link.textContent())?.trim() ?? "") : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1268: before=${JSON.stringify(before)} after=${JSON.stringify(after)} banner=${banner}`);
+    expect(after, "generated invite link lost on dialog close").toBe(before);
+    expect(banner, "error banner over invite dialog reopen").toBe(0);
+    console.log("round 1268: invite link kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching rooms and back keeps the generated share link (round 1269)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #393 — share link
+  // ownership. Generate a share link for an own
+  // message, switch to another room and back:
+  // the Message unmounts on the switch and its
+  // link box is lost, so the user must mint a
+  // second live share link to copy one again.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Share Link 1269");
+    await page.getByPlaceholder("Email").fill(`r1269-share-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Share Link Alpha 1269");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Share Link Beta 1269");
+    await switchTo("Share Link Alpha 1269");
+    await sendMessage(page, "SHARE TARGET 1269 original");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "SHARE TARGET 1269" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Share message link/ }).click();
+    await expect(article.locator("p.break-all")).toBeVisible({ timeout: 15000 });
+    const before = (await article.locator("p.break-all").textContent())?.trim() ?? "";
+    expect(before).toContain("/shared/messages/");
+    await switchTo("Share Link Beta 1269");
+    await expect(article).toHaveCount(0);
+    await switchTo("Share Link Alpha 1269");
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const after = (await article.locator("p.break-all").count()) > 0 ? ((await article.locator("p.break-all").textContent())?.trim() ?? "") : "";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1269: before=${JSON.stringify(before)} after=${JSON.stringify(after)} banner=${banner}`);
+    expect(after, "generated share link lost on room switch").toBe(before);
+    expect(banner, "error banner over share link room switch").toBe(0);
+    console.log("round 1269: share link kept");
+  } finally {
+    await ctx.close();
+  }
+});
