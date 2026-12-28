@@ -44304,3 +44304,795 @@ test("switching rooms and back keeps the generated share link (round 1269)", asy
     await ctx.close();
   }
 });
+
+test("switching rooms and back keeps the remembered checkmark on a message (round 1270)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #394 — remembered marker
+  // ownership. Remember a message so its menu item
+  // flips to a checkmark, switch to another room
+  // and back: the Message unmounts on the switch
+  // and the checkmark is lost, so the user thinks
+  // it was never remembered and taps again, making
+  // a second identical memory card.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Remember Mark 1270");
+    await page.getByPlaceholder("Email").fill(`r1270-remember-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Remember Mark Alpha 1270");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Remember Mark Beta 1270");
+    await switchTo("Remember Mark Alpha 1270");
+    await sendMessage(page, "REMEMBER TARGET 1270 original");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "REMEMBER TARGET 1270" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Remember", exact: true }).click();
+    await page.waitForTimeout(1000);
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    const checkBefore = article.getByRole("button", { name: "Remember", exact: true }).locator('svg[data-icon="check"]');
+    await expect(checkBefore).toBeVisible({ timeout: 15000 });
+    await page.keyboard.press("Escape");
+    await switchTo("Remember Mark Beta 1270");
+    await expect(article).toHaveCount(0);
+    await switchTo("Remember Mark Alpha 1270");
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Remember", exact: true })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await article.getByRole("button", { name: "Remember", exact: true }).locator('svg[data-icon="check"]').count()) > 0 ? "remembered" : "not";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1270: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "remembered checkmark lost on room switch").toBe("remembered");
+    expect(banner, "error banner over remembered marker room switch").toBe(0);
+    console.log("round 1270: remembered checkmark kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching rooms and back keeps the translated text under a message (round 1271)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #395 — translation result
+  // ownership. Translate a message so the translated
+  // text shows under it, switch to another room and
+  // back: the Message unmounts on the switch and the
+  // translation is lost, so reading it again means
+  // tapping Translate and paying for a second
+  // provider call for the same message. A stub
+  // Ollama answers immediately (round 1002 pattern),
+  // so the translation is deterministic; a reload
+  // still clears it (round 1002), only the room
+  // switch must keep it.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      res.end('{"message":{"content":"TRANSLATED1271 hello"},"done":false}\n{"done":true}\n');
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Translate Keep 1271");
+    await page.getByPlaceholder("Email").fill(`r1271-translate-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Translate Keep Alpha 1271");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Trans1271");
+    await page.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await page.locator('select[name="provider"]').selectOption("ollama");
+    await page.locator('input[name="model"]').fill("trans1271");
+    await page.getByRole("button", { name: "Create and add" }).click();
+    await expect(page.getByRole("button", { name: "Trans1271" }).first()).toBeVisible({ timeout: 15000 });
+    await sendMessage(page, "TRANSLATE 1271 SOURCE: hello family dinner");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "TRANSLATE 1271 SOURCE" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Translate" }).click();
+    await expect(article.getByText(/TRANSLATED1271/)).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Translate Keep Beta 1271");
+    await switchTo("Translate Keep Alpha 1271");
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const value = (await article.getByText(/TRANSLATED1271/).count()) > 0 ? "kept" : "lost";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1271: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "translated text lost on room switch").toBe("kept");
+    expect(banner, "error banner over translation room switch").toBe(0);
+    console.log("round 1271: translated text kept");
+  } finally {
+    await restoreApi();
+    await ctx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("inviting a second different email does not keep showing the first parked invite link (round 1272)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #396 — parked invite link
+  // ownership across a second invite. The parked link
+  // restored on reopen belongs to the first email;
+  // submitting a different email must stop showing it
+  // at once, or copying/reading the box while the new
+  // invite is in flight hands out the first person's
+  // private link, which the second person cannot use.
+  // The second invite POST is held so the in-flight
+  // display is deterministic.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const emailA = `zzguest1272a-${unique}@example.com`;
+  const emailB = `zzguest1272b-${unique}@example.com`;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const guestCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const guest = await guestCtx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Invite Second 1272");
+    await page.getByPlaceholder("Email").fill(`r1272-invite-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Invite Second Room 1272");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const box = page.getByPlaceholder("Their email");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await box.fill(emailA);
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    const link = page.locator("text=/\\?invite=/").first();
+    await expect(link).toBeVisible({ timeout: 15000 });
+    const linkA = (await link.textContent())?.trim() ?? "";
+    expect(linkA).toContain("?invite=");
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(box).toHaveCount(0);
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await expect(link).toBeVisible({ timeout: 15000 });
+    const parked = (await link.textContent())?.trim() ?? "";
+    expect(parked, "parked invite link not restored on reopen").toBe(linkA);
+    await page.route("**/groups/*/members", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await box.fill(emailB);
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    await page.waitForTimeout(800);
+    const during = (await link.count()) > 0 ? ((await link.textContent())?.trim() ?? "") : "";
+    const value = during === linkA ? "stale" : during ? "other" : "cleared";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1272: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "first person's parked invite link still shown while inviting a different email").not.toBe("stale");
+    await expect.poll(async () => (await link.count()) > 0 ? ((await link.textContent())?.trim() ?? "") : "", { timeout: 30000 }).not.toBe(linkA);
+    await expect(link).toBeVisible({ timeout: 15000 });
+    const linkB = (await link.textContent())?.trim() ?? "";
+    expect(linkB).toContain("?invite=");
+    expect(linkB, "second invite link must differ from the first").not.toBe(linkA);
+    await page.unroute("**/groups/*/members");
+    await page.getByRole("button", { name: "×" }).click();
+    await guest.goto(linkB);
+    await expect(guest.getByPlaceholder("Display name")).toBeVisible({ timeout: 15000 });
+    await guest.getByPlaceholder("Display name").fill("Invite Guest 1272");
+    await guest.getByPlaceholder("Email").fill(emailB);
+    await guest.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await guest.getByRole("checkbox").check();
+    await guest.getByRole("button", { name: "Create account" }).click();
+    await expect(guest.locator("header").getByText("Invite Second Room 1272")).toBeVisible({ timeout: 60000 });
+    expect(banner, "error banner over second invite").toBe(0);
+    console.log("round 1272: second invite link fresh and usable");
+  } finally {
+    await guestCtx.close();
+    await ctx.close();
+  }
+});
+
+test("switching rooms and back keeps an expanded image preview open (round 1273)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #397 — image preview ownership.
+  // Expand an image attachment so the picture shows under
+  // the message, switch to another room and back: the
+  // Message unmounts on the switch, its blob URL state is
+  // lost (and revoked by the unmount effect), so the
+  // preview collapses and reading the picture again means
+  // tapping Preview image and re-fetching the attachment.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Preview Keep 1273");
+    await page.getByPlaceholder("Email").fill(`r1273-preview-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Preview Keep Alpha 1273");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
+    await page.locator('input[type="file"]').setInputFiles({ name: "photo-1273.png", buffer: png, mimeType: "image/png" });
+    await expect(page.getByText("photo-1273.png", { exact: true })).toBeVisible({ timeout: 30000 });
+    await composer.fill("preview keep photo 1273");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]").filter({ hasText: "preview keep photo 1273" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: "Preview image" }).click();
+    await expect(article.locator("img")).toBeVisible({ timeout: 30000 });
+    await expect(article.getByRole("button", { name: "Hide image" })).toBeVisible({ timeout: 15000 });
+    const before = await article.locator("img").getAttribute("src");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Preview Keep Beta 1273");
+    await switchTo("Preview Keep Alpha 1273");
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const imgCount = await article.locator("img").count();
+    const after = imgCount > 0 ? await article.locator("img").getAttribute("src") : "";
+    const natural = imgCount > 0 ? await article.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth) : 0;
+    const value = imgCount > 0 && after === before && natural > 0 ? "kept" : "lost";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1273: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "expanded image preview collapsed on room switch").toBe("kept");
+    expect(banner, "error banner over image preview room switch").toBe(0);
+    await article.getByRole("button", { name: "Hide image" }).click();
+    await expect(article.locator("img")).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "Preview image" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1273: image preview kept and still hides");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("switching rooms and back keeps a loaded voice player and its speed (round 1274)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #398 — voice player ownership.
+  // Load a voice note so the audio player shows under the
+  // message, set playback speed to 1.5x, switch to another
+  // room and back: the Message unmounts on the switch, its
+  // blob URL state is lost (and revoked by the unmount
+  // effect) and the speed select is uncontrolled, so the
+  // player collapses back to the Play button and listening
+  // again means re-fetching the attachment and re-picking
+  // the speed.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const composer = page.getByPlaceholder(/Share a thought/);
+  const switchTo = async (name: string) => {
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await page.locator("aside").getByRole("button", { name: new RegExp(name) }).click();
+    await expect(page.locator("header").getByText(name)).toBeVisible({ timeout: 15000 });
+    await expect(composer).toBeVisible({ timeout: 15000 });
+  };
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Voice Keep 1274");
+    await page.getByPlaceholder("Email").fill(`r1274-voice-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Voice Keep Alpha 1274");
+    const wav = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64");
+    await page.locator('input[type="file"]').setInputFiles({ name: "note-1274.wav", buffer: wav, mimeType: "audio/wav" });
+    await expect(page.getByText("note-1274.wav", { exact: true })).toBeVisible({ timeout: 30000 });
+    await composer.fill("voice keep note 1274");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const article = page.locator("article[data-message-id]").filter({ hasText: "voice keep note 1274" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: /Play voice note/ }).click();
+    await expect(article.locator("audio")).toBeVisible({ timeout: 30000 });
+    const before = await article.locator("audio").getAttribute("src");
+    const speed = article.getByLabel(/Playback speed/);
+    await expect(speed).toBeVisible({ timeout: 15000 });
+    await speed.selectOption("1.5");
+    await expect.poll(async () => article.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate), { timeout: 15000 }).toBe(1.5);
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await createRoom(page, "Voice Keep Beta 1274");
+    await switchTo("Voice Keep Alpha 1274");
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const audioCount = await article.locator("audio").count();
+    const after = audioCount > 0 ? await article.locator("audio").getAttribute("src") : "";
+    const speedAfter = audioCount > 0 ? await article.getByLabel(/Playback speed/).inputValue() : "";
+    const rateAfter = audioCount > 0 ? await article.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate) : 0;
+    const value = audioCount > 0 && after === before && speedAfter === "1.5" && rateAfter === 1.5 ? "kept" : "lost";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1274: value=${JSON.stringify(value)} banner=${banner} speed=${JSON.stringify(speedAfter)} rate=${rateAfter}`);
+    expect(value, "loaded voice player or its speed lost on room switch").toBe("kept");
+    expect(banner, "error banner over voice player room switch").toBe(0);
+    console.log("round 1274: voice player and speed kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing and reopening a DM keeps a loaded voice player and its speed (round 1275)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #399 — DM voice player ownership.
+  // Twin of the room voice player probe: load a DM voice
+  // note so the audio player shows in the bubble, set
+  // playback speed to 1.5x, close the dialog and reopen
+  // it from People: the dialog unmounts on close, its
+  // blob URL state is lost and the speed select is
+  // uncontrolled, so the player collapses back to the
+  // Play button and listening again means re-fetching
+  // the attachment and re-picking the speed.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1275-dmvoice-member-${unique}@example.com`;
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerContext = await browser.newContext();
+  const member = await memberContext.newPage();
+  const owner = await ownerContext.newPage();
+  try {
+    await register(owner, "DM Voice Keep Owner 1275", `r1275-dmvoice-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Voice Keep Member 1275");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Voice Keep Room 1275");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Voice Keep Room 1275")).toBeVisible();
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = member.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    const wav = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64");
+    await card.locator('input[type="file"]').setInputFiles({ name: "note-1275.wav", buffer: wav, mimeType: "audio/wav" });
+    await expect(card.getByText("note-1275.wav", { exact: true })).toBeVisible({ timeout: 30000 });
+    await card.getByPlaceholder(/Write a private message/).fill("dm voice keep note 1275");
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(card.getByText("dm voice keep note 1275")).toBeVisible({ timeout: 30000 });
+    await card.getByRole("button", { name: /Play voice note/ }).click();
+    await expect(card.locator("audio")).toBeVisible({ timeout: 30000 });
+    const before = await card.locator("audio").getAttribute("src");
+    const speed = card.getByLabel(/Playback speed/);
+    await expect(speed).toBeVisible({ timeout: 15000 });
+    await speed.selectOption("1.5");
+    await expect.poll(async () => card.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate), { timeout: 15000 }).toBe(1.5);
+    await card.locator("div.mb-3").getByRole("button", { name: "×", exact: true }).click();
+    await expect(member.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+    if (await member.locator(".context").count() === 0) {
+      await member.getByRole("button", { name: "Room info" }).click();
+      await expect(member.locator(".context")).toHaveCount(1);
+      await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    }
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    await expect(card).toBeVisible();
+    await expect(card.getByText("dm voice keep note 1275")).toBeVisible({ timeout: 30000 });
+    await member.waitForTimeout(1000);
+    const audioCount = await card.locator("audio").count();
+    const after = audioCount > 0 ? await card.locator("audio").getAttribute("src") : "";
+    const speedAfter = audioCount > 0 ? await card.getByLabel(/Playback speed/).inputValue() : "";
+    const rateAfter = audioCount > 0 ? await card.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate) : 0;
+    const value = audioCount > 0 && after === before && speedAfter === "1.5" && rateAfter === 1.5 ? "kept" : "lost";
+    const banner = await member.locator(".app-error").count();
+    console.log(`round 1275: value=${JSON.stringify(value)} banner=${banner} speed=${JSON.stringify(speedAfter)} rate=${rateAfter}`);
+    expect(value, "loaded DM voice player or its speed lost on dialog reopen").toBe("kept");
+    expect(banner, "error banner over DM voice player reopen").toBe(0);
+    console.log("round 1275: DM voice player and speed kept");
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("closing and reopening a DM keeps an expanded image preview open (round 1276)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #400 — DM image preview ownership.
+  // Twin of the room image preview and DM voice player
+  // probes: expand a DM image attachment so the picture
+  // shows in the bubble, close the dialog and reopen it
+  // from People: the dialog unmounts on close, its blob
+  // URL state is lost, so the preview collapses and
+  // reading the picture again means tapping Preview image
+  // and re-fetching the attachment.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1276-dmpreview-member-${unique}@example.com`;
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerContext = await browser.newContext();
+  const member = await memberContext.newPage();
+  const owner = await ownerContext.newPage();
+  try {
+    await register(owner, "DM Preview Keep Owner 1276", `r1276-dmpreview-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Preview Keep Member 1276");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Preview Keep Room 1276");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Preview Keep Room 1276")).toBeVisible();
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = member.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
+    await card.locator('input[type="file"]').setInputFiles({ name: "photo-1276.png", buffer: png, mimeType: "image/png" });
+    await expect(card.getByText("photo-1276.png", { exact: true })).toBeVisible({ timeout: 30000 });
+    await card.getByPlaceholder(/Write a private message/).fill("dm preview keep photo 1276");
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(card.getByText("dm preview keep photo 1276")).toBeVisible({ timeout: 30000 });
+    await card.getByRole("button", { name: "Preview image" }).click();
+    await expect(card.locator("img")).toBeVisible({ timeout: 30000 });
+    await expect(card.getByRole("button", { name: "Hide image" })).toBeVisible({ timeout: 15000 });
+    const before = await card.locator("img").getAttribute("src");
+    const naturalBefore = await card.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth);
+    expect(naturalBefore, "DM image preview did not load before close").toBeGreaterThan(0);
+    await card.locator("div.mb-3").getByRole("button", { name: "×", exact: true }).click();
+    await expect(member.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+    if (await member.locator(".context").count() === 0) {
+      await member.getByRole("button", { name: "Room info" }).click();
+      await expect(member.locator(".context")).toHaveCount(1);
+      await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    }
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    await expect(card).toBeVisible();
+    await expect(card.getByText("dm preview keep photo 1276")).toBeVisible({ timeout: 30000 });
+    await member.waitForTimeout(1000);
+    const imgCount = await card.locator("img").count();
+    const after = imgCount > 0 ? await card.locator("img").getAttribute("src") : "";
+    const natural = imgCount > 0 ? await card.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth) : 0;
+    const value = imgCount > 0 && after === before && natural > 0 ? "kept" : "lost";
+    const banner = await member.locator(".app-error").count();
+    console.log(`round 1276: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "expanded DM image preview collapsed on dialog reopen").toBe("kept");
+    expect(banner, "error banner over DM image preview reopen").toBe(0);
+    await card.getByRole("button", { name: "Hide image" }).click();
+    await expect(card.locator("img")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Preview image" })).toBeVisible({ timeout: 15000 });
+    console.log("round 1276: DM image preview kept and still hides");
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("closing and reopening the add helper dialog keeps the ChatGPT connect command (round 1277)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #401 — ChatGPT connect
+  // command ownership. The generated import_code
+  // command lives in dialog state, so closing the
+  // dialog drops it and stops the status poll;
+  // reopening forces a fresh code instead of
+  // resuming the pending authorization.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  try {
+    let connectCalls = 0;
+    await page.route("**/model-connections/chatgpt/connect", async (route) => {
+      connectCalls += 1;
+      await route.fulfill({ json: { import_code: "test-import-code-1277", expires_at: new Date(Date.now() + 600000).toISOString() } });
+    });
+    await page.route("**/model-connections/chatgpt", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      await route.fulfill({ json: { enabled: true, connected: false, scope_authorized: false } });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("ChatGPT Connect 1277");
+    await page.getByPlaceholder("Email").fill(`r1277-chatgpt-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "ChatGPT Connect 1277 Room");
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Name, e.g. Planner").fill("Connector1277");
+    await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await page.locator('select[name="provider"]').selectOption("chatgpt_subscription");
+    await page.getByRole("button", { name: "Continue with ChatGPT" }).click();
+    const command = page.locator("code", { hasText: "connect-chatgpt.py" });
+    await expect(command).toBeVisible({ timeout: 15000 });
+    const before = (await command.textContent()) || "";
+    expect(before).toContain("test-import-code-1277");
+    expect(connectCalls).toBe(1);
+    await page.getByRole("button", { name: "×" }).click();
+    await expect(command).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    if ((await page.locator('select[name="provider"]').count()) === 0) await page.getByRole("button", { name: /Advanced settings/ }).click();
+    await page.waitForTimeout(1500);
+    const after = (await command.count()) > 0 ? ((await command.first().textContent()) || "") : "";
+    const value = after === before && after.includes("test-import-code-1277") ? "kept" : "lost";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1277: value=${JSON.stringify(value)} connectCalls=${connectCalls} banner=${banner}`);
+    expect(value, "ChatGPT connect command lost on dialog close").toBe("kept");
+    expect(connectCalls, "reopening regenerated the connect code").toBe(1);
+    expect(banner, "error banner over add helper dialog reopen").toBe(0);
+    console.log("round 1277: ChatGPT connect command kept");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("closing a DM while recording releases the microphone and sends nothing (round 1278)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #402 — DM recording ownership.
+  // Start a voice take inside a DM, then close the
+  // dialog with the x button: the dialog unmounts, but
+  // nothing stops the recorder, so the microphone stays
+  // live with no way to stop it and reopening starts a
+  // fresh recorder while the old stream leaks.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1278-dmmic-member-${unique}@example.com`;
+  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ownerContext = await browser.newContext();
+  const member = await memberContext.newPage();
+  const owner = await ownerContext.newPage();
+  // Wrap getUserMedia on the member page: keep every
+  // track handed out and count stop() calls on it, so
+  // the probe can tell a released mic from a leaked one.
+  await member.addInitScript(() => {
+    const md = navigator.mediaDevices;
+    if (!md) return;
+    const orig = md.getUserMedia.bind(md);
+    (window as any).__micTracks1278 = [];
+    (window as any).__micStops1278 = 0;
+    md.getUserMedia = async (...args: any[]) => {
+      const stream = await (orig as any)(...args);
+      for (const track of stream.getTracks()) {
+        (window as any).__micTracks1278.push(track);
+        const origStop = track.stop.bind(track);
+        try {
+          track.stop = () => { (window as any).__micStops1278 += 1; origStop(); };
+        } catch { /* readyState below still tells the story */ }
+      }
+      return stream;
+    };
+  });
+  try {
+    await register(owner, "DM Mic Release Owner 1278", `r1278-dmmic-owner-${unique}@example.com`);
+    await member.goto("/");
+    await member.getByRole("button", { name: "Need an account? Register" }).click();
+    await member.getByPlaceholder("Display name").fill("DM Mic Release Member 1278");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "DM Mic Release Room 1278");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Mic Release Room 1278")).toBeVisible();
+    await member.getByRole("button", { name: "Room info" }).click();
+    await expect(member.locator(".context")).toHaveCount(1);
+    await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = member.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    const mic = card.locator('button[title="Record voice"]');
+    await expect(mic).toBeEnabled({ timeout: 15000 });
+    await mic.click();
+    await expect(card.locator(".recording-active")).toHaveCount(1, { timeout: 15000 });
+    await member.waitForTimeout(1000);
+    const liveBefore = await member.evaluate(() => ((window as any).__micTracks1278 || []).map((t: MediaStreamTrack) => t.readyState));
+    expect(liveBefore.length, "no mic track handed out").toBeGreaterThan(0);
+    expect(liveBefore.every((s: string) => s === "live"), "mic track not live while recording").toBe(true);
+    await card.locator("div.mb-3").getByRole("button", { name: "×", exact: true }).click();
+    await expect(member.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+    await member.waitForTimeout(1000);
+    const after = await member.evaluate(() => ({
+      states: ((window as any).__micTracks1278 || []).map((t: MediaStreamTrack) => t.readyState),
+      stops: (window as any).__micStops1278 || 0,
+    }));
+    const value = after.states.length > 0 && after.states.every((s: string) => s === "ended") ? "stopped" : "leaked";
+    const banner = await member.locator(".app-error").count();
+    console.log(`round 1278: value=${JSON.stringify(value)} banner=${banner} stops=${after.stops} states=${JSON.stringify(after.states)}`);
+    expect(value, "microphone still live after closing the DM mid-recording").toBe("stopped");
+    expect(banner, "error banner over DM close mid-recording").toBe(0);
+    if (await member.locator(".context").count() === 0) {
+      await member.getByRole("button", { name: "Room info" }).click();
+      await expect(member.locator(".context")).toHaveCount(1);
+      await member.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    }
+    await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    await expect(card).toBeVisible();
+    await member.waitForTimeout(1500);
+    await expect(card.getByText(/Voice message/)).toHaveCount(0);
+    await expect(card.locator(".recording-active")).toHaveCount(0);
+    console.log("round 1278: mic released on DM close, nothing sent");
+  } finally {
+    await memberContext.close();
+    await ownerContext.close();
+  }
+});
+
+test("signing out clears the parked share link for the next account (round 1279)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #403 — share link account
+  // ownership. Generated share links park in a module
+  // map keyed by message id only, and sign-out never
+  // clears the park: on a shared browser the next
+  // account to sign in and open the same room finds
+  // the previous account's live share link rendered
+  // under the message, even though that account is
+  // neither the room owner nor the sender and cannot
+  // mint a share link itself. Flow: the owner mints
+  // a link at phone width, signs out, the member
+  // signs in on the same page and opens the room —
+  // no link box under the owner's message.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1279-signout-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "Share Signout Member 1279", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Share Signout Owner 1279");
+    await owner.getByPlaceholder("Email").fill(`r1279-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Share Signout Room 1279");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Share Signout Room 1279")).toBeVisible({ timeout: 30000 });
+    await sendMessage(owner, "SHARE SIGNOUT TARGET 1279 original");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "SHARE SIGNOUT TARGET 1279" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: /Share message link/ }).click();
+    await expect(article.locator("p.break-all")).toBeVisible({ timeout: 15000 });
+    const before = (await article.locator("p.break-all").textContent())?.trim() ?? "";
+    expect(before).toContain("/shared/messages/");
+    console.log("round 1279: owner share link minted");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Share Signout Room 1279")).toBeVisible({ timeout: 60000 });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(1000);
+    const after = (await article.locator("p.break-all").count()) > 0 ? ((await article.locator("p.break-all").textContent())?.trim() ?? "") : "";
+    const value = after === before ? "leaked" : "cleared";
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1279: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "previous account's share link leaked to the next account after sign-out").toBe("cleared");
+    expect(banner, "error banner over share link sign-out").toBe(0);
+    console.log("round 1279: share link cleared on sign-out");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("signing out clears the remembered checkmark for the next account (round 1280)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #404 — remembered marker
+  // account ownership. Remembered checkmarks park in
+  // a module set keyed by message id only, and
+  // sign-out never clears the park: on a shared
+  // browser the next account to sign in and open the
+  // same room finds the previous account's checkmark
+  // on the Remember menu item and thinks it already
+  // remembered the message itself, so it may skip
+  // its own Remember. Flow: the owner remembers a
+  // message at phone width, signs out, the member
+  // signs in on the same page and opens the room —
+  // the Remember item carries no checkmark.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1280-signout-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "Remember Signout Member 1280", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Remember Signout Owner 1280");
+    await owner.getByPlaceholder("Email").fill(`r1280-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Remember Signout Room 1280");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Remember Signout Room 1280")).toBeVisible({ timeout: 30000 });
+    await sendMessage(owner, "REMEMBER SIGNOUT TARGET 1280 original");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "REMEMBER SIGNOUT TARGET 1280" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Remember", exact: true }).click();
+    await owner.waitForTimeout(1000);
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Remember", exact: true }).locator('svg[data-icon="check"]')).toBeVisible({ timeout: 15000 });
+    console.log("round 1280: owner remembered checkmark shown");
+    await owner.keyboard.press("Escape");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Remember Signout Room 1280")).toBeVisible({ timeout: 60000 });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(article.getByRole("button", { name: "Remember", exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(1000);
+    const value = (await article.getByRole("button", { name: "Remember", exact: true }).locator('svg[data-icon="check"]').count()) > 0 ? "leaked" : "cleared";
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1280: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "previous account's remembered checkmark leaked to the next account after sign-out").toBe("cleared");
+    expect(banner, "error banner over remembered checkmark sign-out").toBe(0);
+    console.log("round 1280: remembered checkmark cleared on sign-out");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});

@@ -2488,6 +2488,24 @@ export default function Home() {
     // summary cards) waiting in its composer. The refs are
     // emptied too so the gid effects park blanks, not the
     // outgoing values, when gid clears above.
+    // Generated share links park in the module-level
+    // shareLinkDrafts map keyed by message id only
+    // (defined below Home, but initialized before any
+    // sign-out can run): left parked, the next account
+    // to open the same room on this browser finds the
+    // outgoing account's live share link rendered
+    // under the message even when it could not mint
+    // one itself (round 1279).
+    shareLinkDrafts.clear();
+    // Remembered checkmarks park in the module-level
+    // rememberedMessages set keyed by message id only
+    // (round 1270): left parked, the next account to
+    // open the same room on this browser finds the
+    // outgoing account's checkmark on the Remember
+    // item and thinks it already remembered the
+    // message itself, so it may skip its own Remember
+    // (round 1280).
+    rememberedMessages.clear();
     draftsRef.current = {};
     repliesRef.current = {};
     editDraftsRef.current = {};
@@ -3610,6 +3628,61 @@ function localizeNotificationPreview(preview: string, kind: string, language: st
 // key is needed; a deleted message simply stops
 // rendering (at most one entry per message).
 const shareLinkDrafts = new Map<string, string>();
+// Remembered checkmarks park per message id (round
+// 1270): the marker was Message-local state, so
+// switching rooms unmounted the message and lost
+// the checkmark, inviting a second Remember tap
+// that created a duplicate memory card. The
+// message id is globally unique and the marker
+// only renders under that message, so no account
+// key is needed; a deleted message simply stops
+// rendering (at most one entry per message).
+const rememberedMessages = new Set<string>();
+// Translation results park per message id (round
+// 1271): the translated text was Message-local
+// state, so switching rooms unmounted the message
+// and lost it, and reading it again meant a second
+// provider call for the same message. The message
+// id is globally unique and the result only renders
+// under that message, so no account key is needed;
+// a deleted message simply stops rendering (at most
+// one entry per message), and a reload still clears
+// it since the map is module state only.
+const translationDrafts = new Map<string, string>();
+// Expanded image previews park per message id (round
+// 1273): the blob URL was Message-local state, so
+// switching rooms unmounted the message, collapsed the
+// preview, and revoked the URL, and reading the picture
+// again meant re-fetching the attachment. The message
+// id is globally unique and the preview only renders
+// under that message, so no account key is needed; the
+// unmount effect must not revoke a parked URL, and
+// hiding the preview clears the park by value so the
+// effect revokes it then. A reload still clears it
+// since the map is module state only. The DM dialog
+// reuses this same map (round 1276): room and DM
+// message ids are both uuid4, so they never collide,
+// and closing the dialog used to collapse its expanded
+// preview the same way; the dialog has no unmount
+// revoke, so a parked URL survives reopening and Hide
+// clears the park by value and revokes it then.
+const imagePreviewDrafts = new Map<string, string>();
+// Loaded voice players park per message id (round 1274):
+// the blob URL was Message-local state and the speed
+// select uncontrolled, so switching rooms unmounted the
+// message, collapsed the player back to the Play button,
+// revoked the URL, and reset the speed to 1x, and
+// listening again meant re-fetching the attachment and
+// re-picking the speed. The message id is globally
+// unique and the player only renders under that message,
+// so no account key is needed; the unmount effect must
+// not revoke a parked URL. A reload still clears it
+// since the map is module state only. The DM dialog
+// reuses this same map (round 1275): room and DM
+// message ids are both uuid4, so they never collide,
+// and closing the dialog used to collapse its loaded
+// player and reset its speed the same way.
+const voicePlayerDrafts = new Map<string, { url: string; speed: string }>();
 function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canShare, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare, sessionGenRef }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
@@ -3621,9 +3694,10 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   // prefix would otherwise leak back into the body as plain text (the
   // regex fallback in stripBakedQuote covers that case).
   const displayContent = stripBakedQuote(m.content, m.reply_to?.content);
-  const [translation, setTranslation] = useState("");
-  const [audioUrl, setAudioUrl] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [translation, setTranslation] = useState(() => translationDrafts.get(String(m.id)) || "");
+  const [audioUrl, setAudioUrl] = useState(() => voicePlayerDrafts.get(String(m.id))?.url || "");
+  const [audioSpeed, setAudioSpeed] = useState(() => voicePlayerDrafts.get(String(m.id))?.speed || "1");
+  const [imageUrl, setImageUrl] = useState(() => imagePreviewDrafts.get(String(m.id)) || "");
   const audioRef = useRef<HTMLAudioElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   // Swipe-to-reply (round 1054, UX batch item 4): a horizontal swipe
@@ -3635,7 +3709,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   const swipeRef = useRef<{ x: number; y: number; fired: boolean } | null>(null);
   const onVisibleRef = useRef(onVisible);
   const [translating, setTranslating] = useState(false);
-  const [remembered, setRemembered] = useState(false);
+  const [remembered, setRemembered] = useState(() => rememberedMessages.has(String(m.id)));
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareInfo, setShareInfo] = useState<{ url: string; copied: boolean } | { url: ""; error: true } | null>(() => { const parked = shareLinkDrafts.get(String(m.id)); return parked ? { url: parked, copied: false } : null; });
   // One share-link creation at a time (round 1174): tapping
@@ -3710,7 +3784,8 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   // under the message body (mt-2 below) are untouched.
   const quickReactions = ["👍", "❤️", "😂"];
   useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
-  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl]);
+  useEffect(() => () => { if (audioUrl && voicePlayerDrafts.get(String(m.id))?.url !== audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl && imagePreviewDrafts.get(String(m.id)) !== imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl, m.id]);
+  useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = Number(audioSpeed); }, [audioUrl, audioSpeed]);
   useEffect(() => {
     if (mine || !articleRef.current || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver((entries) => {
@@ -3746,7 +3821,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   </div>
                   <button onClick={() => { setMenuOpen(false); onReply(); }} className="msg-menu-item"><Icon name="reply" size={16} /> {t("message.reply")}</button>
                   <button
-                    onClick={async () => { setMenuOpen(false); if (rememberSubmittingRef.current) return; rememberSubmittingRef.current = true; try { if (await onRemember()) setRemembered(true); } finally { rememberSubmittingRef.current = false; } }}
+                    onClick={async () => { setMenuOpen(false); if (rememberSubmittingRef.current) return; rememberSubmittingRef.current = true; try { if (await onRemember()) { rememberedMessages.add(String(m.id)); setRemembered(true); } } finally { rememberSubmittingRef.current = false; } }}
                     className="msg-menu-item"
                   >
                     {remembered ? <Icon name="check" size={16} /> : <Icon name="star" size={16} />} {t("panel.memory")}
@@ -3767,7 +3842,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                       translateSubmittingRef.current = true;
                       setTranslating(true);
                       const gen = sessionGenRef?.current;
-                      try { const translated = await onTranslate(m.content); if (gen === sessionGenRef?.current) setTranslation(translated); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); }
+                      try { const translated = await onTranslate(m.content); if (gen === sessionGenRef?.current) { if (translated) translationDrafts.set(String(m.id), translated); setTranslation(translated); } } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); }
                       finally { translateSubmittingRef.current = false; if (gen === sessionGenRef?.current) setTranslating(false); }
                     }}
                     className="msg-menu-item"
@@ -3810,11 +3885,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         {m.attachment && (
           m.attachment.content_type?.startsWith("audio/") ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
-              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { if (voiceSubmittingRef.current) return; voiceSubmittingRef.current = true; const gen = sessionGenRef?.current; try { const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { voiceSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
-              {audioUrl && <select defaultValue="1" aria-label={t("message.voiceSpeed")} onChange={(e) => { if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
+              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { if (voiceSubmittingRef.current) return; voiceSubmittingRef.current = true; const gen = sessionGenRef?.current; try { const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeed }); setAudioUrl(url); } } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { voiceSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
+              {audioUrl && <select value={audioSpeed} aria-label={t("message.voiceSpeed")} onChange={(e) => { setAudioSpeed(e.target.value); voicePlayerDrafts.set(String(m.id), { url: audioUrl, speed: e.target.value }); if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "下载" : "Download"}><Icon name="download" size={14} /></button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (!imageUrl) { if (previewSubmittingRef.current) return; previewSubmittingRef.current = true; } const gen = sessionGenRef?.current; try { const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrl(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { previewSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (!imageUrl) { if (previewSubmittingRef.current) return; previewSubmittingRef.current = true; } const gen = sessionGenRef?.current; try { const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); else if (imagePreviewDrafts.get(String(m.id)) === imageUrl) imagePreviewDrafts.delete(String(m.id)); setImageUrl(url); } } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { previewSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -5539,14 +5614,17 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const email = String(f.get("email") || "");
-          // A parked link belongs to its own email (round 1268
-          // follow-up): inviting someone else must not keep
-          // showing the previous person's link while the
-          // request is in flight. Clear only the display;
-          // the parked copy stays so reopening the dialog
-          // (or a failed POST) can still recover it.
+          // A parked link belongs to its own email: inviting
+          // someone else must stop showing it immediately, or
+          // copying/reading the box while the new invite is
+          // in flight hands out the previous person's private
+          // link. Clear only the display; the parked copy
+          // stays until the new invite replaces it.
           const parkedLink = inviteLinkDrafts.get(draftKey);
-          if (parkedLink && parkedLink.email.trim().toLowerCase() !== email.trim().toLowerCase()) { setInviteUrl(""); setInviteExpires(""); }
+          if (parkedLink && parkedLink.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+            setInviteUrl("");
+            setInviteExpires("");
+          }
           const gen = sessionGenRef.current;
           const queued = inviteQueueRef.current;
           if (queued && queued.email === email) return;
@@ -5645,10 +5723,35 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   // transcript — a DM take's content is always "🎙️ Voice message".
   const [recording, setRecording] = useState(false);
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
+  const [audioSpeeds, setAudioSpeeds] = useState<Record<string, string>>({});
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  // Reapply parked speeds whenever players (re)mount,
+  // e.g. after the dialog reopens (round 1275).
+  useEffect(() => {
+    for (const [id, speed] of Object.entries(audioSpeeds)) { const el = audioRefs.current[id]; if (el) el.playbackRate = Number(speed); }
+  }, [audioUrls, audioSpeeds, messages]);
   const recorder = useRef<MediaRecorder | null>(null);
   const voiceChunks = useRef<Blob[]>([]);
   const discardVoiceRef = useRef(false);
+  // Closing the dialog unmounts it: a take still recording
+  // must be discarded and the microphone released instead
+  // of leaking a live stream with no way to stop it
+  // (round 1278). onstop stops the tracks and the discard
+  // flag keeps the take from sending. A normal stop or
+  // cancel already nulled the recorder, so this is a
+  // no-op then; the mounted flag also covers closing
+  // while getUserMedia is still pending.
+  const dmMountedRef = useRef(true);
+  useEffect(() => {
+    dmMountedRef.current = true;
+    return () => {
+      dmMountedRef.current = false;
+      if (!recorder.current) return;
+      discardVoiceRef.current = true;
+      recorder.current.stop();
+      recorder.current = null;
+    };
+  }, []);
   // Same one-download-per-attachment guard as the room view
   // (round 1198).
   const downloadSubmittingRef = useRef<Set<string>>(new Set());
@@ -5675,7 +5778,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   // than the interval (round 1211, same guard as the
   // invite-list poll).
   const loadInFlightRef = useRef(false);
-  const load = async (id: string, gen = sessionGenRef?.current) => { if (loadInFlightRef.current) return; loadInFlightRef.current = true; try { const rows = await call(`/direct-threads/${id}/messages`, token); if (gen === sessionGenRef?.current) setMessages(rows); } finally { loadInFlightRef.current = false; } };
+  const load = async (id: string, gen = sessionGenRef?.current) => { if (loadInFlightRef.current) return; loadInFlightRef.current = true; try { const rows = await call(`/direct-threads/${id}/messages`, token); if (gen === sessionGenRef?.current) { setMessages(rows); setImageUrls((old) => { const n = { ...old }; for (const r of rows) { const parked = imagePreviewDrafts.get(String(r.id)); if (parked && !n[r.id]) n[r.id] = parked; } return n; }); setAudioUrls((old) => { const n = { ...old }; for (const r of rows) { const parked = voicePlayerDrafts.get(String(r.id)); if (parked && !n[r.id]) n[r.id] = parked.url; } return n; }); setAudioSpeeds((old) => { const n = { ...old }; for (const r of rows) { const parked = voicePlayerDrafts.get(String(r.id)); if (parked && !n[r.id]) n[r.id] = parked.speed; } return n; }); } } finally { loadInFlightRef.current = false; } };
   useEffect(() => {
     let active = true;
     const gen = sessionGenRef?.current;
@@ -5786,7 +5889,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
     const gen = sessionGenRef.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (gen !== sessionGenRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+      if (gen !== sessionGenRef.current || !dmMountedRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       const media = new MediaRecorder(stream); voiceChunks.current = []; recorder.current = media;
       media.ondataavailable = (event) => { if (event.data.size) voiceChunks.current.push(event.data); };
       media.onstop = () => { stream.getTracks().forEach((track) => track.stop()); if (discardVoiceRef.current) { discardVoiceRef.current = false; return; } const file = new File([new Blob(voiceChunks.current, { type: media.mimeType || "audio/webm" })], `voice-${Date.now()}.webm`, { type: media.mimeType || "audio/webm" }); void sendVoiceDM(file); };
@@ -5869,7 +5972,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close} aria-label="×"><Icon name="x" size={16} /></button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setImageUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select defaultValue="1" aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) setAudioUrls((old) => ({ ...old, [m.id]: url })); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[10px] text-[#8d99ad]">{new Date(parseServerTime(m.created_at)).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { const hidden = imageUrls[m.id]; if (imagePreviewDrafts.get(String(m.id)) === hidden) imagePreviewDrafts.delete(String(m.id)); URL.revokeObjectURL(hidden); setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); setImageUrls((old) => ({ ...old, [m.id]: url })); } } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select value={audioSpeeds[m.id] || "1"} aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { setAudioSpeeds((old) => ({ ...old, [m.id]: e.target.value })); voicePlayerDrafts.set(String(m.id), { url: audioUrls[m.id], speed: e.target.value }); const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeeds[m.id] || voicePlayerDrafts.get(String(m.id))?.speed || "1" }); setAudioUrls((old) => ({ ...old, [m.id]: url })); } } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="×"><Icon name="x" size={14} /></button></div>}
@@ -5892,6 +5995,15 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
 // too so a draft never surfaces for a different account
 // signing in on this browser. The api_key is never parked.
 const agentDialogDrafts = new Map<string, { name: string; role: string; advanced: boolean; provider: string; model: string; models: Record<string, string>; memory: boolean }>();
+// A pending ChatGPT connect command parks per account
+// (the connection is account-level, not room-level)
+// outside the dialog: closing it used to drop the
+// import_code command and stop the status poll, so
+// reopening forced a fresh code. Keyed by me.id so it
+// never surfaces for a different account; an expired
+// code is discarded on restore. Reload still clears
+// it. The api_key is never parked.
+const chatgptConnectDrafts = new Map<string, Obj>();
 function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) {
   const stale = (gen: number) => gen !== sessionGenRef.current;
   const { language } = useI18n();
@@ -5902,7 +6014,13 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
   const [advanced, setAdvanced] = useState(() => agentDialogDrafts.get(draftKey)?.advanced ?? false);
   const [chatgpt, setChatgpt] = useState<Obj | null>(null);
   const [chatgptModels, setChatgptModels] = useState<Obj[]>([]);
-  const [connectInfo, setConnectInfo] = useState<Obj | null>(null);
+  const connectKey = String(me?.id ?? "");
+  const [connectInfo, setConnectInfo] = useState<Obj | null>(() => {
+    const parked = chatgptConnectDrafts.get(connectKey);
+    if (!parked) return null;
+    if (parked.expires_at && new Date(parked.expires_at).getTime() <= Date.now()) { chatgptConnectDrafts.delete(connectKey); return null; }
+    return parked;
+  });
   const [connecting, setConnecting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [connectionNotice, setConnectionNotice] = useState("");
@@ -5944,6 +6062,8 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
       if (stale(gen)) return;
       setChatgpt(status);
       if (status.connected && status.scope_authorized) {
+        chatgptConnectDrafts.delete(connectKey);
+        setConnectInfo(null);
         const discovered = await call("/model-connections/chatgpt/models", token);
         if (stale(gen)) return;
         setChatgptModels(discovered.models || []);
@@ -5976,6 +6096,7 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
           setChatgpt(status);
           setChatgptModels(models);
           setModel((current) => current || models[0]?.id || "");
+          chatgptConnectDrafts.delete(connectKey);
           setConnectInfo(null);
           setConnectionNotice(language === "zh" ? "ChatGPT 已连接，可以继续创建助手。" : "ChatGPT connected. You can continue creating your helper.");
         } else setChatgpt(status);
@@ -5986,11 +6107,11 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
     void poll();
     const interval = window.setInterval(() => void poll(), 2000);
     return () => { cancelled = true; window.clearInterval(interval); };
-  }, [chatgpt?.connected, connectInfo, language, provider, token]);
+  }, [chatgpt?.connected, connectInfo, connectKey, language, provider, token]);
   const beginChatGPTConnect = async () => {
     const gen = sessionGenRef.current;
     setConnecting(true);
-    try { const info = await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" }); if (!stale(gen)) setConnectInfo(info); }
+    try { const info = await call("/model-connections/chatgpt/connect", token, { method: "POST", body: "{}" }); if (!stale(gen)) { chatgptConnectDrafts.set(connectKey, info); setConnectInfo(info); } }
     catch (e) { if (!stale(gen)) fail(e); }
     finally { if (!stale(gen)) setConnecting(false); }
   };
@@ -5999,6 +6120,7 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
     try {
       const result=await call("/model-connections/chatgpt",token,{method:"DELETE"});
       if (stale(gen)) return;
+      chatgptConnectDrafts.delete(connectKey);
       setConnectInfo(null); await loadChatGPT();
       if (!stale(gen) && result && !result.revocation_confirmed) fail(new Error(language === "zh" ? "本地凭证已删除，但远程撤销未确认；请在 ChatGPT 设置中断开应用。" : "Local credentials were deleted, but remote revocation was not confirmed. Disconnect the app in ChatGPT Settings."));
     } catch (e) { if (!stale(gen)) fail(e); }
