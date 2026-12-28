@@ -35,3 +35,8 @@ Issues labeled `good first issue` are scoped for a first contribution.
 - Security reports should follow `SECURITY.md` rather than public issues.
 - Keep the authorization boundary server-side: membership, agent access, and
   memory visibility are enforced by the API, not the client.
+
+## Code of Conduct
+
+Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md) in all community spaces.
+
