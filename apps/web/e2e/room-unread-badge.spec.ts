@@ -25,7 +25,7 @@ async function createRoom(page: Page, name: string) {
 }
 
 async function sendMessage(page: Page, text: string) {
-  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill(text);
+  await page.getByPlaceholder("Share a thought").fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator("article[data-message-id]", { hasText: text })).toBeVisible({ timeout: 15000 });
 }

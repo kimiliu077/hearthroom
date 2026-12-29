@@ -40,11 +40,13 @@ test("deleting an account needs the right password, then signs out for good (rou
   // ("Delete account" also substrings the sidebar room button
   // "# Delete Account Room", so match it exactly.)
   page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+  await page.locator("aside").getByTitle("Account settings").click();
   await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
   await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
   await expect(page.locator("header").getByText("Delete Account Room")).toBeVisible();
   // The right password deletes the account and signs out.
   page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+  await page.locator("aside").getByTitle("Account settings").click();
   await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
   // Sign out resets the auth mode to sign-in (round 10 round 42): after
   // deleting, the form must NOT stay in Create account mode.
@@ -93,11 +95,13 @@ test("deleting an account needs the right password, then signs out for good at 3
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete Narrow Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -144,6 +148,7 @@ test("deleting an account never shows 'Session revoked' on the sign-in screen (r
     await route.fulfill({ response });
   });
   page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+  await page.locator("aside").getByTitle("Account settings").click();
   await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -178,6 +183,7 @@ test("deleting an account needs the right password, then signs out for good at 3
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     const banner = page.getByText("Password confirmation failed");
     await expect(banner).toBeVisible({ timeout: 15000 });
@@ -188,6 +194,7 @@ test("deleting an account needs the right password, then signs out for good at 3
     await expect(page.locator("aside").getByRole("button", { name: "Delete Narrow Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -237,11 +244,13 @@ test("deleting an account needs the right password, then signs out for good on G
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete S24 Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -293,11 +302,13 @@ test("deleting an account needs the right password, then signs out for good on i
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete SE Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -349,11 +360,13 @@ test("deleting an account needs the right password, then signs out for good on P
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete 6a Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -406,11 +419,13 @@ test("deleting an account needs the right password, then signs out for good on i
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete 14 Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
@@ -463,11 +478,13 @@ test("deleting an account needs the right password, then signs out for good on P
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
     // A wrong password leaves the account (and the session) alone.
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("prompt"); await dialog.accept("wrong-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByText("Password confirmation failed")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("aside").getByRole("button", { name: "Delete 6 Account Room" })).toBeVisible();
     // The right password deletes the account and signs out.
     page.once("dialog", async (dialog) => { await dialog.accept("safe-password-123"); });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);

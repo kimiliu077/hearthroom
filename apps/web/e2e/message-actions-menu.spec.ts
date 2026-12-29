@@ -66,7 +66,7 @@ test("message actions show only ⋯ in the header and the More menu fits at 390p
     await page.getByPlaceholder("Room name").fill("Menu Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu Narrow Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -122,7 +122,7 @@ test("message actions show only ⋯ in the header and the More menu fits on Gala
     await page.getByPlaceholder("Room name").fill("Menu S24 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu S24 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -178,7 +178,7 @@ test("message actions show only ⋯ in the header and the More menu fits on iPho
     await page.getByPlaceholder("Room name").fill("Menu SE Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu SE Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -234,7 +234,7 @@ test("message actions show only ⋯ in the header and the More menu fits on Pixe
     await page.getByPlaceholder("Room name").fill("Menu 6a Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu 6a Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -291,7 +291,7 @@ test("message actions show only ⋯ in the header and the More menu fits on iPho
     await page.getByPlaceholder("Room name").fill("Menu 14 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu 14 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -348,7 +348,7 @@ test("message actions show only ⋯ in the header and the More menu fits on Pixe
     await page.getByPlaceholder("Room name").fill("Menu 6 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu 6 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -407,7 +407,7 @@ test("message actions show only ⋯ in the header and the More menu fits at 320p
     await page.getByPlaceholder("Room name").fill("Menu 320 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Menu 320 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Menu check message");
+    await page.getByPlaceholder("Share a thought").fill("Menu check message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Menu check message" });
     await expect(article).toBeVisible({ timeout: 15000 });

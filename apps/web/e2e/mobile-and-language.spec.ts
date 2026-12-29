@@ -31,7 +31,7 @@ test("mobile room layout stays usable and language survives reload", async ({ pa
   // Switch language from the room ⋯ menu.
   await page.locator("header").getByRole("button", { name: "More room actions" }).click();
   await page.getByRole("button", { name: /中文/ }).click();
-  await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
+  await expect(page.getByPlaceholder("分享一个想法")).toBeVisible();
 
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
@@ -41,7 +41,7 @@ test("mobile room layout stays usable and language survives reload", async ({ pa
 
   await page.reload();
   // After reload the user auto-enters the first room, still in Chinese.
-  await expect(page.getByPlaceholder("分享一个想法 · 输入 @ 邀请助手")).toBeVisible();
+  await expect(page.getByPlaceholder("分享一个想法")).toBeVisible();
   // Back to the list, and the room is there.
   await page.getByRole("button", { name: "返回房间列表" }).click();
   await expect(page.locator("aside").getByRole("button", { name: /手机房间/ })).toBeVisible();

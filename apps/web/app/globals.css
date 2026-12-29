@@ -330,6 +330,20 @@ select:focus-visible {
   background: #edf3e9 !important;
   border-left: 3px solid var(--accent);
 }
+/* Room list hierarchy: New room is the single solid primary; the
+   shared-plan demo is a plain text link. Both sit directly in the
+   sidebar, so they must outrank the transparent rule above. */
+.sidebar > button.room-new-primary {
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  font-weight: 600;
+}
+.sidebar > button.room-new-primary:hover {
+  background: var(--accent-strong) !important;
+}
+.sidebar > button.room-demo-link {
+  color: var(--accent-strong) !important;
+}
 .room-header {
   height: auto !important;
   min-height: 4rem;

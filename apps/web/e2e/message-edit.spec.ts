@@ -41,7 +41,7 @@ test("editing a message marks it edited and keeps the history (round 10 round 26
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Edit Owner", `r26-edit-${Date.now()}@example.com`);
   await createRoom(page, "Edit Room");
-  const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+  const composer = page.getByPlaceholder("Share a thought");
   await composer.fill("Edit me original");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -92,7 +92,7 @@ test("editing a message marks it edited at 390px (round 94)", async ({ browser }
     await page.getByPlaceholder("Room name").fill("Edit Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit Narrow Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -134,7 +134,7 @@ test("editing a message marks it edited at 320px (round 107)", async ({ browser 
     await page.getByPlaceholder("Room name").fill("Edit Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit Narrow Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -179,7 +179,7 @@ test("editing a message marks it edited on Galaxy S24 (round 357)", async ({ bro
     await page.getByPlaceholder("Room name").fill("Edit S24 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit S24 Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -224,7 +224,7 @@ test("editing a message marks it edited on iPhone SE (round 358)", async ({ brow
     await page.getByPlaceholder("Room name").fill("Edit SE Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit SE Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -269,7 +269,7 @@ test("editing a message marks it edited on Pixel 6a (round 359)", async ({ brows
     await page.getByPlaceholder("Room name").fill("Edit 6a Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit 6a Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -314,7 +314,7 @@ test("editing a message marks it edited on iPhone 14 (round 360)", async ({ brow
     await page.getByPlaceholder("Room name").fill("Edit 14 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit 14 Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });
@@ -360,7 +360,7 @@ test("editing a message marks it edited on Pixel 6 (round 361)", async ({ browse
     await page.getByPlaceholder("Room name").fill("Edit 6 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Edit 6 Room")).toBeVisible();
-    const composer = page.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = page.getByPlaceholder("Share a thought");
     await composer.fill("Edit me original");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "Edit me original" });

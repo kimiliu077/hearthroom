@@ -37,7 +37,7 @@ test("agent message feedback sticks and survives a reload (round 10 round 34)", 
   await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
   // The demo room seeds one human message only; @-mention the mock
   // helper to get an agent message to give feedback on.
-  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+  await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
   // Helpful first: the menu shows the ✓ on the chosen item.
@@ -77,7 +77,7 @@ test("agent message feedback sticks and survives a reload at 390px (round 97)", 
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -122,7 +122,7 @@ test("agent message feedback sticks and survives a reload at 320px (round 110)",
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -171,7 +171,7 @@ test("agent message feedback sticks and survives a reload on Galaxy S24 (round 3
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -219,7 +219,7 @@ test("agent message feedback sticks and survives a reload on iPhone SE (round 37
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -268,7 +268,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6a (round 374
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -317,7 +317,7 @@ test("agent message feedback sticks and survives a reload on iPhone 14 (round 37
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
@@ -367,7 +367,7 @@ test("agent message feedback sticks and survives a reload on Pixel 6 (round 376)
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     await page.locator("aside").getByRole("button", { name: "Try a shared plan" }).click();
     await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("@Planner Say hello in one short sentence");
+    await page.getByPlaceholder("Share a thought").fill("@Planner Say hello in one short sentence");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator('article[data-sender-type="agent"]').first()).toBeVisible({ timeout: 60000 });
     // Helpful first: the menu shows the ✓ on the chosen item.
