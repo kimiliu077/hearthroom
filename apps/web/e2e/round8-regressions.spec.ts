@@ -199,7 +199,7 @@ test("Chinese mode shows localized message timestamps and reaction labels", asyn
   // buttons' aria-labels were hardcoded English too. zh-CN uses the
   // 24-hour clock, so the localized time has no AM/PM marker at all.
   const time = page.locator("article[data-message-id] time").first();
-  await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(time).toHaveText(/^\d{2}:\d{2}$/);
   // Round 1054: reactions moved into the ⋯ menu — open it
   // first (the ⋯ is the only .msg-action button left in the
   // header; class locator works in zh mode too).
@@ -642,7 +642,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -1210,7 +1210,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on Gal
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -1676,7 +1676,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -2256,7 +2256,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on Pix
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
