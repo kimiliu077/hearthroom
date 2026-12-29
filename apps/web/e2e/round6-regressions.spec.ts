@@ -237,6 +237,7 @@ test("a wrong password on delete-account shows the error on the welcome page", a
   // have nowhere to render an error, so a wrong password failed silently.
   await expect(page.getByText("Make plans together")).toBeVisible();
   page.on("dialog", (d) => d.accept("wrong-password"));
+  await page.locator("aside").getByTitle("Account settings").click();
   await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
   await expect(page.locator(".app-error")).toHaveCount(1);
   await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -349,7 +350,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     // copy used to promise direct join; the fix was to correct the copy.
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -358,7 +359,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r6-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -1667,6 +1668,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -1702,6 +1704,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -1736,6 +1739,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -1771,6 +1775,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -1806,6 +1811,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -1842,6 +1848,7 @@ test("a wrong password on delete-account shows the error on the welcome page on 
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     page.on("dialog", (d) => d.accept("wrong-password"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account" }).click();
     await expect(page.locator(".app-error")).toHaveCount(1);
     await expect(page.locator(".app-error")).toContainText("Password confirmation failed");
@@ -2323,7 +2330,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2331,7 +2338,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r666-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -2372,7 +2379,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2380,7 +2387,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r667-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -2421,7 +2428,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2429,7 +2436,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r668-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -2470,7 +2477,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2478,7 +2485,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r669-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -2519,7 +2526,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2527,7 +2534,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r670-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -2569,7 +2576,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await owner.getByRole("button", { name: "×" }).click();
     await member.goto(inviteUrl!);
     await expect(member.locator("header").getByText("Direct Join Room")).toBeVisible();
@@ -2577,7 +2584,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByPlaceholder("Their email").fill(`r671-dj-new-${unique}@example.com`);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     await expect(owner.locator("text=/\\?invite=/").first()).toBeVisible();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   } finally {
     await ownerContext.close();
     await memberContext.close();

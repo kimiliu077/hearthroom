@@ -32,7 +32,7 @@ test("reactions toggle on and off with a count chip (round 10 round 24)", async 
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Reaction Owner", `r24-react-${Date.now()}@example.com`);
   await createRoom(page, "Reaction Room");
-  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+  await page.getByPlaceholder("Share a thought").fill("React to this");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const article = page.locator("article[data-message-id]", { hasText: "React to this" });
   await expect(article).toBeVisible({ timeout: 15000 });
@@ -70,7 +70,7 @@ test("reactions toggle on and off with a count chip at 390px (round 96)", async 
     await page.getByPlaceholder("Room name").fill("Reaction Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction Narrow Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -120,7 +120,7 @@ test("reactions toggle on and off with a count chip at 320px (round 109)", async
     await page.getByPlaceholder("Room name").fill("Reaction Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction Narrow Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -173,7 +173,7 @@ test("reactions toggle on and off with a count chip on Galaxy S24 (round 382)", 
     await page.getByPlaceholder("Room name").fill("Reaction S24 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction S24 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -226,7 +226,7 @@ test("reactions toggle on and off with a count chip on iPhone SE (round 383)", a
     await page.getByPlaceholder("Room name").fill("Reaction SE Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction SE Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -279,7 +279,7 @@ test("reactions toggle on and off with a count chip on Pixel 6a (round 384)", as
     await page.getByPlaceholder("Room name").fill("Reaction 6a Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction 6a Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -333,7 +333,7 @@ test("reactions toggle on and off with a count chip on iPhone 14 (round 385)", a
     await page.getByPlaceholder("Room name").fill("Reaction 14 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction 14 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });
@@ -388,7 +388,7 @@ test("reactions toggle on and off with a count chip on Pixel 6 (round 386)", asy
     await page.getByPlaceholder("Room name").fill("Reaction 6 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Reaction 6 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("React to this");
+    await page.getByPlaceholder("Share a thought").fill("React to this");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const article = page.locator("article[data-message-id]", { hasText: "React to this" });
     await expect(article).toBeVisible({ timeout: 15000 });

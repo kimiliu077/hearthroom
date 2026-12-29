@@ -29,7 +29,7 @@ async function createRoom(page: Page, name: string) {
 }
 
 async function sendMessage(page: Page, text: string) {
-  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill(text);
+  await page.getByPlaceholder("Share a thought").fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator("article[data-message-id]", { hasText: text })).toBeVisible({ timeout: 15000 });
 }
@@ -91,10 +91,10 @@ test("deleting a message asks first, then removes only that message at 390px (ro
     await page.getByPlaceholder("Room name").fill("Delete Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete Narrow Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -143,10 +143,10 @@ test("deleting a message asks first, then removes only that message at 320px (ro
     await page.getByPlaceholder("Room name").fill("Delete Narrow Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete Narrow Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -197,10 +197,10 @@ test("deleting a message asks first, then removes only that message on Galaxy S2
     await page.getByPlaceholder("Room name").fill("Delete S24 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete S24 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -250,10 +250,10 @@ test("deleting a message asks first, then removes only that message on iPhone SE
     await page.getByPlaceholder("Room name").fill("Delete SE Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete SE Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -303,10 +303,10 @@ test("deleting a message asks first, then removes only that message on Pixel 6a 
     await page.getByPlaceholder("Room name").fill("Delete 6a Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete 6a Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -356,10 +356,10 @@ test("deleting a message asks first, then removes only that message on iPhone 14
     await page.getByPlaceholder("Room name").fill("Delete 14 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete 14 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.
@@ -410,10 +410,10 @@ test("deleting a message asks first, then removes only that message on Pixel 6 (
     await page.getByPlaceholder("Room name").fill("Delete 6 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Delete 6 Room")).toBeVisible();
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Keep this message");
+    await page.getByPlaceholder("Share a thought").fill("Keep this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Keep this message" })).toBeVisible({ timeout: 15000 });
-    await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill("Delete this message");
+    await page.getByPlaceholder("Share a thought").fill("Delete this message");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator("article[data-message-id]", { hasText: "Delete this message" })).toBeVisible({ timeout: 15000 });
     // Dismissing the confirm keeps the message.

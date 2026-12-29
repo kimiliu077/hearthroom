@@ -30,7 +30,7 @@ async function createRoom(page: Page, name: string) {
 }
 
 async function sendMessage(page: Page, text: string) {
-  await page.getByPlaceholder("Share a thought · type @ to ask a helper").fill(text);
+  await page.getByPlaceholder("Share a thought").fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator("article[data-message-id]", { hasText: text })).toBeVisible({ timeout: 15000 });
 }
@@ -63,8 +63,8 @@ test("pinned and saved messages show in Highlights and jump back (round 10 round
   // Unpinning empties the Pinned section while Saved keeps its item.
   await menuAction(page, "Pin this highlight", /Unpin message/);
   await page.getByRole("button", { name: "Highlights", exact: true }).click();
-  await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
-  await expect(panel.getByText("Save this highlight")).toBeVisible();
+  await expect(panel.getByText("Save this highlight")).toBeVisible({ timeout: 15000 });
+  await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
 });
 
 test("the Highlights panel fits at 390px (round 55)", async ({ browser }) => {
@@ -155,8 +155,8 @@ test("unpinning empties the Pinned section while Saved keeps its item at 390px (
     // Unpinning empties the Pinned section while Saved keeps its item.
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
-    await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("Save this unpin highlight")).toBeVisible();
+    await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -187,8 +187,8 @@ test("unpinning empties the Pinned section while Saved keeps its item at 320px (
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" })).toBeVisible();
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
-    await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("Save this unpin highlight")).toBeVisible();
+    await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -472,8 +472,8 @@ test("unpinning empties the Pinned section while Saved keeps its item on Pixel 6
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" })).toBeVisible();
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
-    await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByText("Save this unpin highlight")).toBeVisible();
+    await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }

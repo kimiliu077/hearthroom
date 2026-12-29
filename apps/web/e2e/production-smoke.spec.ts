@@ -69,7 +69,7 @@ test("production supports a real room conversation with Ollama", async ({
     await expect(agentMessages).toHaveCount(2, { timeout: 120_000 });
 
     await page.reload();
-    await page.getByRole("button", { name: `# ${roomName}` }).click();
+    await page.getByRole("button", { name: roomName }).click();
     await expect(
       page.locator('article[data-sender-type="agent"]').filter({ hasText: "PRODUCTION_OLLAMA_OK" }).first(),
     ).toBeVisible();

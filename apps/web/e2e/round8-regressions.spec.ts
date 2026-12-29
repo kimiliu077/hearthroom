@@ -199,7 +199,7 @@ test("Chinese mode shows localized message timestamps and reaction labels", asyn
   // buttons' aria-labels were hardcoded English too. zh-CN uses the
   // 24-hour clock, so the localized time has no AM/PM marker at all.
   const time = page.locator("article[data-message-id] time").first();
-  await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(time).toHaveText(/^\d{2}:\d{2}$/);
   // Round 1054: reactions moved into the ⋯ menu — open it
   // first (the ⋯ is the only .msg-action button left in the
   // header; class locator works in zh mode too).
@@ -329,6 +329,7 @@ test("the export filename uses the local date, not UTC", async ({ browser }) => 
     // Freeze the clock at 02:00 UTC: 18:00 the previous day in Los Angeles.
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
     const downloadPromise = page.waitForEvent("download");
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.getByRole("button", { name: "Export data", exact: true }).click();
     const download = await downloadPromise;
     // Before the fix the name used toISOString (UTC): 2026-11-07.
@@ -641,7 +642,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -888,6 +889,7 @@ test("the export filename uses the local date, not UTC, on iPhone 15 (round 726)
     // forever and even force:true misses — the dispatched mouse
     // event still lands on the portal. The portal is a dev-server
     // artifact, absent in production.
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
@@ -1208,7 +1210,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on Gal
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -1348,6 +1350,7 @@ test("the export filename uses the local date, not UTC, on Galaxy S24 (round 736
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     // Freeze the clock at 02:00 UTC: 18:00 the previous day in Los Angeles.
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
@@ -1673,7 +1676,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on iPh
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -1922,6 +1925,7 @@ test("the export filename uses the local date, not UTC, on iPhone SE (round 748)
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     // Freeze the clock at 02:00 UTC: 18:00 the previous day in Los Angeles.
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);
@@ -2252,7 +2256,7 @@ test("Chinese mode shows localized message timestamps and reaction labels on Pix
     // buttons' aria-labels were hardcoded English too. zh-CN uses the
     // 24-hour clock, so the localized time has no AM/PM marker at all.
     const time = page.locator("article[data-message-id] time").first();
-    await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(time).toHaveText(/^\d{2}:\d{2}$/);
     // Round 1054: reactions moved into the ⋯ menu — open it
     // first (the ⋯ is the only .msg-action button left in the
     // header; class locator works in zh mode too).
@@ -2503,6 +2507,7 @@ test("the export filename uses the local date, not UTC, on Pixel 6a (round 760)"
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
     // Freeze the clock at 02:00 UTC: 18:00 the previous day in Los Angeles.
     await page.clock.setFixedTime(new Date("2026-11-07T02:00:00Z"));
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.getByRole("button", { name: "Export data", exact: true }).evaluate((el) => (el as HTMLElement).click());
     // Before the fix the name used toISOString (UTC): 2026-11-07.
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __capturedDownloads: string[] }).__capturedDownloads)).toEqual(["hearthroom-data-2026-11-06.json"]);

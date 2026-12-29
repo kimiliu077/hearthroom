@@ -59,7 +59,7 @@ async function inviteByEmail(owner: Page, email: string) {
   // time, not date alone (round 9 round 5 Polish fix). Match the full
   // "Expires <date> <time>" shape: a bare /\d{1,2}:\d{2}/ would also
   // match the ":3100" port inside the invite URL itself.
-  await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+  await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
   await owner.getByRole("button", { name: "×" }).click();
   return inviteUrl!;
 }
@@ -3209,7 +3209,7 @@ test("the add-helper dialog fits at 320px in both views (round 792)", async ({ b
     };
     await checkStacked([
       ["name", nameInput],
-      ["role", page.getByPlaceholder("What should this helper help with? (optional)")],
+      ["role", page.getByPlaceholder("What should this helper help with?")],
       ["advanced-toggle", page.getByRole("button", { name: /Advanced settings/ })],
       ["submit", page.getByRole("button", { name: "Create and add" })],
     ]);
@@ -9326,7 +9326,7 @@ test("saving then unsaving a message removes it from Saved by me at 390px (round
     // Reopening Highlights shows the empty state, not the message.
     await member.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel).toBeVisible();
-    await expect(panel.getByText("No saved messages yet")).toBeVisible({ timeout: 30000 });
+    await expect(panel.getByText("No highlights yet")).toBeVisible({ timeout: 30000 });
     await expect(panel.locator("button").filter({ hasText: "FLOW 884: save then unsave this note" })).toHaveCount(0);
     console.log("round 884: Saved by me is empty after unsave");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
@@ -10292,7 +10292,7 @@ test("pending invitations list the invite and clear it once used or revoked at 3
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     return inviteUrl!;
   };
   try {
@@ -10616,7 +10616,7 @@ test("changing the display name syncs the new name to the member's People panel 
     // Owner renames from the room list (sidebar is 0x0 inside a room).
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Display 900 Old");
@@ -11426,9 +11426,9 @@ test("unsaving a message removes it from Highlights and keeps the message at 390
     await owner.reload();
     await expect(owner.locator("header").getByText("Unsave 910 Room")).toBeVisible({ timeout: 30000 });
     await owner.getByRole("button", { name: "Highlights", exact: true }).click();
-    const ownerSavedAfter = owner.locator(".floating-panel").locator("section").filter({ hasText: "Saved by me" });
-    await expect(ownerSavedAfter.getByText("SAVE 910", { exact: false })).toHaveCount(0);
-    await expect(ownerSavedAfter.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    const ownerPanelAfter = owner.locator(".floating-panel");
+    await expect(ownerPanelAfter.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
+    await expect(ownerPanelAfter.getByText("SAVE 910", { exact: false })).toHaveCount(0);
     await owner.keyboard.press("Escape");
     console.log("round 910: owner Highlights is empty after unsave");
     // The message itself is still in the room for both sides.
@@ -11536,10 +11536,9 @@ test("pinned and saved messages stay in their own Highlights sections at 390px (
     await member.getByRole("button", { name: "Highlights", exact: true }).click();
     const memberPanel = member.locator(".floating-panel");
     const memberPinned = memberPanel.locator("section").filter({ hasText: "Pinned" });
-    const memberSaved = memberPanel.locator("section").filter({ hasText: "Saved by me" });
     await expect(memberPinned.getByText("PIN 911 A", { exact: false })).toBeVisible({ timeout: 30000 });
-    await expect(memberSaved.getByText("SAVE 911 B", { exact: false })).toHaveCount(0);
-    await expect(memberSaved.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("SAVE 911 B", { exact: false })).toHaveCount(0);
+    await expect(memberPanel.getByRole("heading", { name: "Saved by me", exact: true })).toHaveCount(0);
     console.log("round 911: member sees pinned A, saved B stays owner-only");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
     console.log(`round 911: member scrollWidth=${scrollWidth}`);
@@ -14086,7 +14085,7 @@ test("adding an AI helper syncs its chip to the member's room at 390px (round 93
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -14184,7 +14183,7 @@ test("removing an AI helper syncs its chip removal to the member's room at 390px
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -14304,7 +14303,7 @@ test("deleting an AI helper syncs its chip and card removal to the member's room
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -14821,7 +14820,7 @@ test("inviting by email copies the invite link to the clipboard and the guest jo
     const shownUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(shownUrl).toBeTruthy();
     expect(shownUrl).toContain("/?invite=");
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     console.log("round 942: invite URL shown in dialog");
     // Click "Copy link" and read the clipboard back: it must hold the
     // exact URL that was on screen. The write is fire-and-forget in the
@@ -17038,7 +17037,7 @@ test("people panel member join and leave sync live to the owner without reload a
     const panel = await openPeoplePanel(owner);
     await expect(ownerRow(panel).locator("small")).toHaveText("Owner");
     await expect(memberRow(panel)).toHaveCount(0);
-    await expect(owner.locator("header").getByText("1 people")).toBeVisible();
+    await expect(owner.locator("header").getByText("1 person")).toBeVisible();
     console.log("round 963: owner baseline sees only own row, header 1 people");
     // Member joins via the invite link (the member's own navigation;
     // the owner's panel stays open, no reload on the owner side).
@@ -17057,7 +17056,7 @@ test("people panel member join and leave sync live to the owner without reload a
     await member.locator(".room-more-menu").getByRole("button", { name: "Leave room" }).click();
     await expect(member.locator("aside").getByRole("button", { name: "People 963 Room" })).toHaveCount(0, { timeout: 30000 });
     await expect(memberRow(panel)).toHaveCount(0, { timeout: 30000 });
-    await expect(owner.locator("header").getByText("1 people")).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("header").getByText("1 person")).toBeVisible({ timeout: 30000 });
     await expect(ownerRow(panel)).toHaveCount(1);
     console.log("round 963: member row disappeared live after leave, header 1 people");
     // Owner reloads: the panel still lists only the owner row.
@@ -17115,7 +17114,7 @@ test("AI helper chip appears and disappears live for the member without reload a
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -18174,7 +18173,7 @@ test("changing the display name syncs live to the member's open People panel at 
     // Owner renames from the room list (sidebar is 0x0 inside a room).
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Display 973 Old");
@@ -18823,7 +18822,7 @@ test("renaming an AI helper syncs live to the member's chip and People card with
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   // Scope to the helper card: the People panel also has a "Remove"
@@ -19823,7 +19822,7 @@ test("deleting an AI helper removes its card and chip from the member's open vie
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -20263,10 +20262,10 @@ test("editing an event's start time flips it live on the member's open Events pa
     await expect(memberCard.getByText("Room 991")).toBeVisible();
     // Baseline display strings, computed in the member page so they
     // match the card's toLocaleString rendering exactly.
-    const oldDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US"), oldStartLocal);
+    const oldDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }), oldStartLocal);
     const newStartLocal = localInputValue(300);
     const newEndLocal = localInputValue(360);
-    const newDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US"), newStartLocal);
+    const newDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }), newStartLocal);
     await expect(memberCard.getByText(oldDisplay)).toBeVisible();
     console.log(`round 991: member baseline loaded, panel shows ${oldDisplay}`);
     // Owner edits ONLY the times: card ✏️ → edit form → +300/+360 min → Save.
@@ -20409,10 +20408,10 @@ test("editing an event's end time flips it live on the member's open Events pane
     // match the card's toLocaleString rendering exactly. The card
     // renders the end time as "· to {end}" (page.tsx:2934), so the
     // "to " prefix keeps the end assertion distinct from the start.
-    const startDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US"), startLocal);
-    const oldEndDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US"), oldEndLocal);
+    const startDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }), startLocal);
+    const oldEndDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }), oldEndLocal);
     const newEndLocal = localInputValue(360);
-    const newEndDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US"), newEndLocal);
+    const newEndDisplay = await member.evaluate((s) => new Date(s).toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }), newEndLocal);
     await expect(memberCard.getByText(startDisplay)).toBeVisible();
     await expect(memberCard.getByText(`to ${oldEndDisplay}`)).toBeVisible();
     console.log(`round 992: member baseline loaded, panel shows end ${oldEndDisplay}`);
@@ -20610,7 +20609,7 @@ test("a renamed member's sender name flips live on the owner's open message view
     // Member renames themself from the room list (sidebar name button).
     await member.getByRole("button", { name: "Back to rooms" }).click();
     await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await member.locator("aside").getByTitle("Click to change your display name").click();
+    await member.locator("aside").getByTitle("Account settings").click();
     const input = member.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Name 994 Old");
@@ -20705,7 +20704,7 @@ test("a renamed member's name flips live on the owner's open next-step card at 3
     // Member renames themself from the room list (sidebar name button).
     await member.getByRole("button", { name: "Back to rooms" }).click();
     await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await member.locator("aside").getByTitle("Click to change your display name").click();
+    await member.locator("aside").getByTitle("Account settings").click();
     const input = member.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Action 995 Member");
@@ -20814,7 +20813,7 @@ test("a renamed member's name flips live inside the forwarded-from marker at 390
     // Member renames themself from the room list (sidebar name button).
     await member.getByRole("button", { name: "Back to rooms" }).click();
     await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await member.locator("aside").getByTitle("Click to change your display name").click();
+    await member.locator("aside").getByTitle("Account settings").click();
     const input = member.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await input.fill("FwdName 996 New");
@@ -20945,7 +20944,7 @@ test("a renamed objector's name flips live on the owner's open plans panel at 39
     await member.locator(".context").getByRole("button", { name: "Collapse side panel" }).click();
     await member.getByRole("button", { name: "Back to rooms" }).click();
     await expect(member.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await member.locator("aside").getByTitle("Click to change your display name").click();
+    await member.locator("aside").getByTitle("Account settings").click();
     const input = member.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Obj 997 Member");
@@ -21032,7 +21031,7 @@ test("editing an AI helper's role syncs live to the member's People card without
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   // Scope to the helper card: the People panel also has a "Remove"
@@ -21064,7 +21063,7 @@ test("editing an AI helper's role syncs live to the member's People card without
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Helper998");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Role998Old");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Role998Old");
     await owner.getByRole("button", { name: "Create and add" }).click();
     await expect(owner.getByRole("button", { name: "Helper998" })).toBeVisible({ timeout: 15000 });
     console.log("round 998: owner added Helper998 with role Role998Old, chip visible");
@@ -21207,7 +21206,7 @@ test("an AI helper's Thinking run card syncs live to the member without reload a
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Gen999");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("gen999");
@@ -21340,7 +21339,7 @@ test("an AI helper's failed run card and Retry sync live to the member without r
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Bad1000");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("fail1000");
@@ -21630,7 +21629,7 @@ test("translating a message with a real Ollama helper shows the translation to o
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1002");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("trans1002");
@@ -22271,8 +22270,8 @@ test("saving a message lists it in Highlights Saved-by-me, unsaving clears it, a
     console.log("round 1008: member baseline loaded, both messages visible");
     // Baseline: member's Highlights Saved-by-me section is empty.
     let panel = await openHighlights(member);
-    await expect(panel.getByText("Saved by me")).toBeVisible();
-    await expect(panel.getByText("No saved messages yet")).toBeVisible();
+    await expect(panel.getByText("No highlights yet")).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Saved by me", exact: true })).toHaveCount(0);
     await closePanel(member, panel);
     console.log("round 1008: member Highlights baseline empty");
     // Member saves TARGET. The menu item flips to Unsave message;
@@ -22293,7 +22292,7 @@ test("saving a message lists it in Highlights Saved-by-me, unsaving clears it, a
     // Highlights now lists TARGET but not KEEP; clicking the item
     // jumps to the message and closes the panel.
     panel = await openHighlights(member);
-    await expect(panel.getByText("No saved messages yet")).toHaveCount(0);
+    await expect(panel.getByRole("heading", { name: "Saved by me", exact: true })).toBeVisible();
     await expect(panel.locator("button", { hasText: "SAVE 1008 TARGET" }).first()).toBeVisible();
     await expect(panel.getByText("PLAIN 1008 KEEP")).toHaveCount(0);
     await panel.locator("button", { hasText: "SAVE 1008 TARGET" }).first().click();
@@ -22306,7 +22305,7 @@ test("saving a message lists it in Highlights Saved-by-me, unsaving clears it, a
     await memberTarget.getByRole("button", { name: "Unsave message" }).click();
     console.log("round 1008: member unsaved TARGET");
     panel = await openHighlights(member);
-    await expect(panel.getByText("No saved messages yet")).toBeVisible();
+    await expect(panel.getByText("No highlights yet")).toBeVisible();
     await expect(panel.getByText("SAVE 1008 TARGET")).toHaveCount(0);
     await closePanel(member, panel);
     console.log("round 1008: Highlights empty again after unsave");
@@ -22314,7 +22313,7 @@ test("saving a message lists it in Highlights Saved-by-me, unsaving clears it, a
     // member's save (the member has nothing saved now, and the owner
     // never saved anything either).
     panel = await openHighlights(owner);
-    await expect(panel.getByText("No saved messages yet")).toBeVisible();
+    await expect(panel.getByText("No highlights yet")).toBeVisible();
     await expect(panel.getByText("SAVE 1008 TARGET")).toHaveCount(0);
     await closePanel(owner, panel);
     console.log("round 1008: owner Highlights empty, member save stays private");
@@ -22409,7 +22408,7 @@ test("a newly added helper appears in the member's @-mention dropdown live and a
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Pick1009");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("pick1009");
@@ -22796,7 +22795,7 @@ test("a member adds a helper live for the owner with no reload at 390px (round 1
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   // Close the drawer via its own collapse button (round 979 lesson:
@@ -23299,7 +23298,7 @@ test("stopping a Thinking run removes its card live on the member without reload
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Stop1016");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("stop1016");
@@ -23683,7 +23682,7 @@ test("a helper card enters and leaves the member's already-open People panel liv
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -24048,7 +24047,7 @@ test("renaming then deleting a helper flips the member's open @-mention dropdown
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -24643,7 +24642,7 @@ test("pinning and unpinning a message flips it live in the member's already-open
     await member.getByRole("button", { name: "Highlights", exact: true }).click();
     const memberPanel = member.locator(".floating-panel");
     await expect(memberPanel.getByText("Room highlights")).toBeVisible({ timeout: 15000 });
-    await expect(memberPanel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
     await expect(memberPanel.getByText("PIN 1027 TARGET", { exact: false })).toHaveCount(0);
     console.log("round 1027: member Highlights panel open, Pinned section empty");
     // Owner pins the target from the message menu.
@@ -24660,7 +24659,7 @@ test("pinning and unpinning a message flips it live in the member's already-open
     // The open Highlights panel should gain the pinned item live.
     await expect(memberPanel.getByText("PIN 1027 TARGET", { exact: false })).toBeVisible({ timeout: 30000 });
     await expect(memberPanel.getByText("PLAIN 1027", { exact: false })).toHaveCount(0);
-    await expect(memberPanel.getByText("No pinned messages yet")).toHaveCount(0);
+    await expect(memberPanel.getByRole("heading", { name: "Pinned", exact: true })).toBeVisible();
     console.log("round 1027: member open Highlights panel gained the pinned item live, no reload");
     // Owner unpins: the open panel should lose the item live.
     await pinnedArticle.hover();
@@ -24669,7 +24668,7 @@ test("pinning and unpinning a message flips it live in the member's already-open
     console.log("round 1027: owner unpinned the target message");
     await expect(memberArticle.locator("span[aria-label='Pinned']")).toHaveCount(0, { timeout: 30000 } as any);
     await expect(memberPanel.getByText("PIN 1027 TARGET", { exact: false })).toHaveCount(0, { timeout: 30000 } as any);
-    await expect(memberPanel.getByText("No pinned messages yet")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 30000 });
     console.log("round 1027: member open Highlights panel lost the unpinned item live, no reload");
     // Persistence: owner pins again, member reloads and reopens
     // Highlights — the pinned item is still there.
@@ -24793,8 +24792,8 @@ test("deleting a pinned and a saved message drops them live from the member's al
     console.log("round 1028: owner deleted the pinned message");
     await expect(member.locator("article[data-message-id]").filter({ hasText: "PIN 1028 TARGET" }).first()).toHaveCount(0, { timeout: 30000 } as any);
     await expect(memberPanel.getByText("PIN 1028 TARGET", { exact: false })).toHaveCount(0, { timeout: 30000 } as any);
-    await expect(memberPanel.getByText("No pinned messages yet")).toBeVisible({ timeout: 30000 });
-    await expect(memberSavedSection.getByText("SAVE 1028 TARGET", { exact: false })).toBeVisible({ timeout: 15000 });
+    await expect(memberSavedSection.getByText("SAVE 1028 TARGET", { exact: false })).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
     console.log("round 1028: member open Highlights panel lost the pinned item live, saved item still there");
     // Owner deletes the saved message: the open panel's Saved section
     // loses it live, Pinned stays empty.
@@ -24802,8 +24801,7 @@ test("deleting a pinned and a saved message drops them live from the member's al
     console.log("round 1028: owner deleted the saved message");
     await expect(member.locator("article[data-message-id]").filter({ hasText: "SAVE 1028 TARGET" }).first()).toHaveCount(0, { timeout: 30000 } as any);
     await expect(memberSavedSection.getByText("SAVE 1028 TARGET", { exact: false })).toHaveCount(0, { timeout: 30000 } as any);
-    await expect(memberSavedSection.getByText("No saved messages yet")).toBeVisible({ timeout: 30000 });
-    await expect(memberPanel.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 30000 });
     console.log("round 1028: member open Highlights panel lost the saved item live, no reload");
     // Persistence: member reloads and reopens Highlights — both
     // sections still empty, the plain message still in the room.
@@ -24814,8 +24812,7 @@ test("deleting a pinned and a saved message drops them live from the member's al
     const memberPanelAfter = member.locator(".floating-panel");
     await expect(memberPanelAfter.getByText("PIN 1028 TARGET", { exact: false })).toHaveCount(0);
     await expect(memberPanelAfter.getByText("SAVE 1028 TARGET", { exact: false })).toHaveCount(0);
-    await expect(memberPanelAfter.getByText("No pinned messages yet")).toBeVisible({ timeout: 15000 });
-    await expect(memberPanelAfter.locator("section").filter({ hasText: "Saved by me" }).getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanelAfter.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
     console.log("round 1028: member still sees both Highlights sections empty after reload, plain message still there");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
     console.log(`round 1028: member scrollWidth=${scrollWidth}`);
@@ -24919,7 +24916,7 @@ test("saving and unsaving a message flips it live in the member's already-open H
     await member.getByRole("button", { name: "Highlights", exact: true }).click();
     const memberPanel = member.locator(".floating-panel");
     await expect(memberPanel.getByText("Room highlights")).toBeVisible({ timeout: 15000 });
-    await expect(memberPanel.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
     await expect(memberPanel.getByText("SAVE 1029 TARGET", { exact: false })).toHaveCount(0);
     console.log("round 1029: member Highlights panel open, Saved section empty");
     // Second live session of the same member account (round 982
@@ -24940,7 +24937,7 @@ test("saving and unsaving a message flips it live in the member's already-open H
     console.log("round 1029: owner saved the plain message for himself");
     await member.waitForTimeout(5000);
     await expect(memberPanel.getByText("PLAIN 1029", { exact: false })).toHaveCount(0);
-    await expect(memberPanel.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
     console.log("round 1029: owner save stayed out of member open panel");
     // Member device B saves the target: device A's open panel should
     // gain the saved item live, with no reload.
@@ -24948,14 +24945,14 @@ test("saving and unsaving a message flips it live in the member's already-open H
     console.log("round 1029: member second session saved the target");
     await expect(memberPanel.getByText("SAVE 1029 TARGET", { exact: false })).toBeVisible({ timeout: 30000 });
     await expect(memberPanel.getByText("PLAIN 1029", { exact: false })).toHaveCount(0);
-    await expect(memberPanel.getByText("No saved messages yet")).toHaveCount(0);
+    await expect(memberPanel.getByRole("heading", { name: "Saved by me", exact: true })).toBeVisible();
     console.log("round 1029: member open Highlights panel gained the saved item live, no reload");
     // Member device B unsaves: device A's open panel should lose the
     // item live, and the empty state comes back.
     await unsaveArticle(memberB, "SAVE 1029 TARGET");
     console.log("round 1029: member second session unsaved the target");
     await expect(memberPanel.getByText("SAVE 1029 TARGET", { exact: false })).toHaveCount(0, { timeout: 30000 } as any);
-    await expect(memberPanel.getByText("No saved messages yet")).toBeVisible({ timeout: 30000 });
+    await expect(memberPanel.getByText("No highlights yet")).toBeVisible({ timeout: 30000 });
     console.log("round 1029: member open Highlights panel lost the unsaved item live, no reload");
     // Persistence: member device B saves again, member device A
     // reloads and reopens Highlights — the saved item is still there.
@@ -25156,8 +25153,8 @@ test("switching room language on one side leaves the other side's open view in i
     await pg.getByRole("button", { name: /More room actions|更多房间操作/ }).click();
     await pg.getByRole("button", { name: target }).click();
   };
-  const enPlaceholder = "Share a thought · type @ to ask a helper";
-  const zhPlaceholder = "分享一个想法 · 输入 @ 邀请助手";
+  const enPlaceholder = "Share a thought";
+  const zhPlaceholder = "分享一个想法";
   // The room Send button is an icon (➤) that only renders once the
   // composer has text (page.tsx:2152 comment: empty input shows the
   // mic instead), so a Send-label check must type first, then clear.
@@ -26445,7 +26442,7 @@ test("a renamed owner's sender name flips live in the member's already-open sear
     // and re-enters the room; the member's search box stays open.
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue(oldName);
@@ -26588,7 +26585,7 @@ test("a renamed owner's name flips live in the member's already-open reply strip
     // and re-enters the room; the member's reply strip stays open.
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue(oldName);
@@ -26701,7 +26698,7 @@ test("a renamed owner's name flips live in the member's already-open People pane
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   const oldName = "Name 1042 Old";
@@ -26725,7 +26722,7 @@ test("a renamed owner's name flips live in the member's already-open People pane
     // and re-enters the room; the member's People panel stays open.
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue(oldName);
@@ -26851,7 +26848,7 @@ test("a renamed owner's name flips live in the member's already-open private cha
     // and re-enters the room; the member's DM dialog stays open.
     await owner.getByRole("button", { name: "Back to rooms" }).click();
     await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const input = owner.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue(oldName);
@@ -26951,7 +26948,7 @@ test("adding and removing a helper flips the other member's open header helpers 
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -26970,7 +26967,7 @@ test("adding and removing a helper flips the other member's open header helpers 
     console.log("round 1044: member joined");
     // Baseline: member's open header subtitle reads 2 people, 0 helpers.
     await expect(member.locator("header").getByText("2 people")).toBeVisible();
-    await expect(member.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
     await expect(member.getByRole("button", { name: "Helper1044" })).toHaveCount(0);
     console.log("round 1044: member baseline subtitle is 2 people, 0 helpers");
     // Owner adds a helper (round 964 flow): dialog defaults to ollama /
@@ -26983,14 +26980,14 @@ test("adding and removing a helper flips the other member's open header helpers 
     console.log("round 1044: owner added Helper1044, chip visible");
     // LIVE leg 1: member does NOT reload — the subtitle helpers count
     // must flip to 1 via the 2-second ctx refresh, people count stays 2.
-    await expect(member.locator("header").getByText("1 helpers")).toBeVisible({ timeout: 30000 });
+    await expect(member.locator("header").getByText("1 helper")).toBeVisible({ timeout: 30000 });
     await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
     await expect(member.locator("header").getByText("2 people")).toBeVisible();
     await expect(member.getByRole("button", { name: "Helper1044" })).toBeVisible({ timeout: 30000 });
     console.log("round 1044: member subtitle flipped live to 1 helpers, still 2 people");
     // Two more 2s poll cycles: the flipped count must stick.
     await member.waitForTimeout(5000);
-    await expect(member.locator("header").getByText("1 helpers")).toBeVisible();
+    await expect(member.locator("header").getByText("1 helper")).toBeVisible();
     await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
     // Owner removes the helper: two-click confirm in the People panel
     // (round 964 flow). Scope to the helper card: the panel also has a
@@ -27007,20 +27004,20 @@ test("adding and removing a helper flips the other member's open header helpers 
     console.log("round 1044: owner removed Helper1044, chip gone at once");
     // LIVE leg 2: member does NOT reload — the subtitle helpers count
     // must flip back to 0 via the 2-second ctx refresh, people stays 2.
-    await expect(member.locator("header").getByText("0 helpers")).toBeVisible({ timeout: 30000 });
-    await expect(member.locator("header").getByText("1 helpers")).toHaveCount(0);
+    await expect(member.locator("header").getByText("1 helper")).toHaveCount(0, { timeout: 30000 } as any);
+    await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
     await expect(member.locator("header").getByText("2 people")).toBeVisible();
     await expect(member.getByRole("button", { name: "Helper1044" })).toHaveCount(0, { timeout: 30000 });
     console.log("round 1044: member subtitle flipped live back to 0 helpers, still 2 people");
     // Persistence: reloads on both sides confirm the removal sticks.
     await member.reload();
     await expect(member.locator("header").getByText("Helper 1044 Room")).toBeVisible({ timeout: 30000 });
-    await expect(member.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(member.locator("header").getByText("0 helpers")).toHaveCount(0);
     await expect(member.locator("header").getByText("2 people")).toBeVisible();
     await expect(member.getByRole("button", { name: "Helper1044" })).toHaveCount(0);
     await owner.reload();
     await expect(owner.locator("header").getByText("Helper 1044 Room")).toBeVisible({ timeout: 30000 });
-    await expect(owner.locator("header").getByText("0 helpers")).toBeVisible();
+    await expect(owner.locator("header").getByText("0 helpers")).toHaveCount(0);
     await expect(owner.getByRole("button", { name: "Helper1044" })).toHaveCount(0);
     console.log("round 1044: both reloads still read 0 helpers");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
@@ -27081,7 +27078,7 @@ test("a used invite clears live from the owner's already-open invite dialog at 3
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
-    await expect(owner.getByText(/Expires \d+\/\d+\/\d+ \d+:\d+/).first()).toBeVisible();
+    await expect(owner.getByText(/Expires \d+\/\d+\/\d+, \d+:\d+/).first()).toBeVisible();
     await expect(owner.getByText("Pending invitations")).toBeVisible({ timeout: 15000 });
     const row = owner.locator("div.mt-2", { hasText: memberEmail });
     await expect(row).toBeVisible({ timeout: 15000 });
@@ -28250,7 +28247,7 @@ test("a member who reloads mid-run and a member who joins mid-run both see the T
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Gen1057");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("gen1057");
@@ -28388,7 +28385,7 @@ test("a proactive helper that finds nothing to say shows a Quiet run card that c
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Quiet1058");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("quiet1058");
@@ -28525,7 +28522,7 @@ test("translating a message with an Ollama helper shows the translation under th
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1059");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("trans1059");
@@ -28632,7 +28629,7 @@ test("translating shows Translating… while slow, then surfaces the provider er
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1060");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("trans1060");
@@ -28885,7 +28882,7 @@ test("retrying a failed generation succeeds on the second try and clears the Fai
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Retry1062");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("retry1062");
@@ -29183,7 +29180,7 @@ test("an online send that keeps failing with 500 shows an error, keeps the text,
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Send1064");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("sendfail1064");
@@ -30987,7 +30984,7 @@ test("a room @-mention whose message POST aborts is queued offline, drops the Th
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Send1078");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("sendfail1078");
@@ -33356,7 +33353,7 @@ test("removing an AI helper from the room surfaces a banner and keeps the helper
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -33515,7 +33512,7 @@ test("deleting an AI helper surfaces a banner and keeps the helper when the DELE
     await pg.getByRole("button", { name: "Room info" }).click();
     await expect(pg.locator(".context")).toHaveCount(1);
     await pg.locator(".context nav").getByRole("button", { name: "People" }).click();
-    await expect(pg.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(pg.locator(".context").getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
     return pg.locator(".context");
   };
   try {
@@ -34481,7 +34478,7 @@ test("an agent run in one room does not suppress the suggestion tray in another 
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Gen1106");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("gen1106");
@@ -34791,7 +34788,7 @@ test("highlights from one room never show in another room at 390px (round 1109)"
     await openHighlights();
     // Beta's first load is held: the panel must show Beta's empty
     // state, never Alpha's pinned list carried over the switch.
-    await expect(panel.getByText("No pinned messages yet")).toBeVisible({ timeout: 5000 });
+    await expect(panel.getByText("No highlights yet")).toBeVisible({ timeout: 5000 });
     await expect(panel.getByText("HL-ALPHA-1109")).toHaveCount(0);
     console.log("round 1109: Beta panel clean while its load is held");
     await expect(panel.getByText("HL-BETA-1109")).toBeVisible({ timeout: 30000 });
@@ -34940,7 +34937,7 @@ test("dismissing the mention dropdown in one room never suppresses it in another
     await owner.getByRole("button", { name: "Add helper" }).first().click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill(name);
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("mention1111");
@@ -35018,7 +35015,7 @@ test("the notifications panel never stays open across a direct room switch (roun
     await expect(owner.locator("header").getByText("Notif 1112 Alpha")).toBeVisible({ timeout: 15000 });
     await owner.getByRole("button", { name: "Notifications", exact: true }).click();
     await expect(panel).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByRole("button", { name: "Mark all read" })).toBeVisible();
+    await expect(panel.getByText("No notifications")).toBeVisible();
     console.log("round 1112: notifications panel open in Alpha");
     await owner.locator("aside").getByRole("button", { name: /Notif 1112 Beta/ }).click();
     await expect(owner.locator("header").getByText("Notif 1112 Beta")).toBeVisible({ timeout: 15000 });
@@ -35030,7 +35027,7 @@ test("the notifications panel never stays open across a direct room switch (roun
     await composer.fill("beta usable 1112");
     await owner.getByRole("button", { name: "Notifications", exact: true }).click();
     await expect(panel).toBeVisible({ timeout: 15000 });
-    await expect(panel.getByRole("button", { name: "Mark all read" })).toBeVisible();
+    await expect(panel.getByText("No notifications")).toBeVisible();
     console.log("round 1112: bell reopens the panel in Beta");
   } finally {
     await ownerCtx.close();
@@ -35089,7 +35086,7 @@ test("the previous room's context never renders in the next room (round 1113)", 
     console.log("round 1113: Alpha helper absent in Beta while context in flight");
     releaseContext();
     await owner.unroute("**/groups/*/context");
-    await expect(owner.locator("header").getByText(/0 helpers/)).toBeVisible({ timeout: 30000 });
+    await expect(owner.locator("header").getByText("1 person")).toBeVisible({ timeout: 30000 });
     await owner.locator("aside").getByRole("button", { name: /Ctx 1113 Alpha/ }).click();
     await expect(owner.locator("header").getByText("Ctx 1113 Alpha")).toBeVisible({ timeout: 15000 });
     await expect(owner.getByText("AlphaHelper1113").first()).toBeVisible({ timeout: 30000 });
@@ -35640,7 +35637,7 @@ test("signing out clears the parked room draft for the next account (round 1123)
     const inviteUrl = await inviteByEmail(owner, memberEmail);
     await member.goto(inviteUrl);
     await expect(member.locator("header").getByText("Signout Room 1123")).toBeVisible({ timeout: 30000 });
-    const composer = owner.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = owner.getByPlaceholder("Share a thought");
     await expect(composer).toBeVisible({ timeout: 15000 });
     await composer.fill("owner private draft 1123");
     console.log("round 1123: owner draft typed");
@@ -35721,7 +35718,7 @@ test("an in-flight room summary does not land in the next account after sign-out
     await owner.getByRole("button", { name: "Sign in" }).click();
     // The member's only room auto-selects into the in-room view.
     await expect(owner.locator("header").getByText("Summary Room 1124")).toBeVisible({ timeout: 60000 });
-    const composer = owner.getByPlaceholder("Share a thought · type @ to ask a helper");
+    const composer = owner.getByPlaceholder("Share a thought");
     await expect(composer).toBeVisible({ timeout: 15000 });
     await expect(owner.locator(".insight-card-summary")).toHaveCount(0);
     console.log("round 1124: no generating card for the member");
@@ -36541,12 +36538,12 @@ test("an in-flight highlights load never installs the previous account's saved l
     await owner.getByRole("button", { name: "Sign in" }).click();
     await expect(owner.locator("header").getByText("Highlights Room 1135")).toBeVisible({ timeout: 60000 });
     await owner.getByRole("button", { name: "Highlights", exact: true }).click();
-    await expect(owner.getByText("No saved messages yet")).toBeVisible({ timeout: 15000 });
+    await expect(owner.getByText("No highlights yet")).toBeVisible({ timeout: 15000 });
     console.log("round 1135: member highlights empty, releasing owner load");
     releaseLoad();
     await owner.waitForTimeout(700);
     await expect(owner.getByText("OWNER SAVED 1135")).toHaveCount(0);
-    await expect(owner.getByText("No saved messages yet")).toBeVisible();
+    await expect(owner.getByText("No highlights yet")).toBeVisible();
     console.log("round 1135: owner saved list never installed for member");
   } finally {
     await ownerCtx.close();
@@ -36847,7 +36844,7 @@ test("an in-flight generation retry never installs its run card or error in the 
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Retry1139");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("retry1139");
@@ -37859,6 +37856,7 @@ test("an in-flight data export never lands its error in the next account after s
     await expect(member.locator("header").getByText("Export Room 1151")).toBeVisible({ timeout: 30000 });
     console.log("round 1151: member joined");
     await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     await owner.locator("aside").getByRole("button", { name: "Export data", exact: true }).click();
     await createHeld;
     console.log("round 1151: export GET held in flight");
@@ -38104,7 +38102,7 @@ test("an in-flight run-card Stop never lands its error in the next account after
     await owner.getByRole("button", { name: "Add helper" }).click();
     await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await owner.getByPlaceholder("Name, e.g. Planner").fill("Stop1154");
-    await owner.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await owner.getByRole("button", { name: /Advanced settings/ }).click();
     await owner.locator('select[name="provider"]').selectOption("ollama");
     await owner.locator('input[name="model"]').fill("stop1154");
@@ -38797,7 +38795,7 @@ test("a display-name edit left open at sign-out never greets the next account (r
     await expect(member.locator("header").getByText("Name Room 1163")).toBeVisible({ timeout: 30000 });
     console.log("round 1163: member joined");
     await owner.getByRole("button", { name: "Back to rooms" }).click();
-    await owner.locator("aside").getByTitle("Click to change your display name").click();
+    await owner.locator("aside").getByTitle("Account settings").click();
     const draftInput = owner.locator("aside").getByLabel("Display name", { exact: true });
     await expect(draftInput).toBeVisible({ timeout: 15000 });
     await draftInput.fill("Owner Draft 1163");
@@ -38815,7 +38813,7 @@ test("a display-name edit left open at sign-out never greets the next account (r
     console.log(`round 1163: after member sign-in draftInput=${draftCount} draftText=${draftText}`);
     expect(draftCount, "previous account display-name edit form left open").toBe(0);
     expect(draftText, "previous account display-name draft visible").toBe(0);
-    await expect(owner.locator("aside").getByTitle("Click to change your display name")).toBeVisible();
+    await expect(owner.locator("aside").getByTitle("Account settings")).toBeVisible();
     console.log("round 1163: member greeted by their own name, no edit form");
   } finally {
     await ownerCtx.close();
@@ -40510,8 +40508,10 @@ test("deleting an account twice while the first delete is in flight deletes once
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click();
     await page.waitForTimeout(400);
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Delete account", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 60000 });
     await page.waitForTimeout(4000);
@@ -40558,8 +40558,10 @@ test("exporting account data twice while the first export is in flight downloads
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Export data", exact: true }).click();
     await page.waitForTimeout(400);
+    await page.locator("aside").getByTitle("Account settings").click();
     await page.locator("aside").getByRole("button", { name: "Export data", exact: true }).click({ force: true, timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(6000);
     const banner = await page.locator(".app-error").count();
@@ -40987,6 +40989,12 @@ test("tapping mark all read twice while the first post is in flight posts once (
   const page = await ctx.newPage();
   try {
     let readAllCalls = 0;
+    // Mark all read only renders with notifications present, so seed
+    // one unread item for the panel to act on.
+    await page.route("**/notifications", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ items: [{ id: "notif-1204", preview: "seeded mention 1204", kind: "mention", created_at: new Date().toISOString(), read_at: null, group_id: null, message_id: null }], unread_count: 1 }) });
+    });
     await page.route("**/notifications/read-all", async (route) => {
       if (route.request().method() !== "POST") { await route.continue(); return; }
       readAllCalls += 1;
@@ -42038,7 +42046,7 @@ test("changing display name again while the first save is in flight keeps the la
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const nameInput = page.locator("aside").getByLabel("Display name", { exact: true });
     await expect(nameInput).toBeVisible();
     await nameInput.fill("AlphaName1223");
@@ -44046,14 +44054,14 @@ test("closing and reopening the display name edit keeps the unsaved name draft (
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const box = page.locator("aside").getByLabel("Display name", { exact: true });
     await expect(box).toBeVisible({ timeout: 15000 });
     await box.fill("DraftDisplay1264");
     await page.locator("aside").getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(box).toHaveCount(0);
     await page.waitForTimeout(1000);
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     await expect(box).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1000);
     const value = (await box.count()) > 0 ? await box.inputValue() : "";
@@ -44411,7 +44419,7 @@ test("switching rooms and back keeps the translated text under a message (round 
     await page.getByRole("button", { name: "Add helper" }).first().click();
     await expect(page.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
     await page.getByPlaceholder("Name, e.g. Planner").fill("Trans1271");
-    await page.getByPlaceholder("What should this helper help with? (optional)").fill("Test assistant");
+    await page.getByPlaceholder("What should this helper help with?").fill("Test assistant");
     await page.getByRole("button", { name: /Advanced settings/ }).click();
     await page.locator('select[name="provider"]').selectOption("ollama");
     await page.locator('input[name="model"]').fill("trans1271");
@@ -45094,5 +45102,615 @@ test("signing out clears the remembered checkmark for the next account (round 12
   } finally {
     await ownerCtx.close();
     await memberCtx.close();
+  }
+});
+
+test("signing out clears the parked translation for the next account (round 1281)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #405 — translation result
+  // account ownership. Translation results park in a
+  // module map keyed by message id only, and sign-out
+  // never clears the park: on a shared browser the
+  // next account to sign in and open the same room
+  // finds the previous account's translated text
+  // already shown under the message without ever
+  // tapping Translate itself. Flow: the owner
+  // translates a message at phone width with a stub
+  // Ollama helper, signs out, the member signs in on
+  // the same page and opens the room — no translated
+  // text shows under the message.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1281-signout-member-${unique}@example.com`;
+  const stub = http.createServer((req, res) => {
+    if (req.url === "/api/chat" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      res.end('{"message":{"content":"TRANSLATED1281 hello"},"done":false}\n{"done":true}\n');
+    } else { res.writeHead(404); res.end(); }
+  });
+  await pointApiAtStub(stub);
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  try {
+    await register(member, "Translate Signout Member 1281", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Translate Signout Owner 1281");
+    await owner.getByPlaceholder("Email").fill(`r1281-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Translate Signout Room 1281");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Translate Signout Room 1281")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(owner.getByPlaceholder("Name, e.g. Planner")).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Name, e.g. Planner").fill("Trans1281");
+    await owner.getByPlaceholder("What should this helper help with?").fill("Test assistant");
+    await owner.getByRole("button", { name: /Advanced settings/ }).click();
+    await owner.locator('select[name="provider"]').selectOption("ollama");
+    await owner.locator('input[name="model"]').fill("trans1281");
+    await owner.getByRole("button", { name: "Create and add" }).click();
+    await expect(owner.getByRole("button", { name: "Trans1281" }).first()).toBeVisible({ timeout: 15000 });
+    await sendMessage(owner, "TRANSLATE SIGNOUT SOURCE 1281 hello family dinner");
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "TRANSLATE SIGNOUT SOURCE 1281" }).first();
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await article.hover();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await article.getByRole("button", { name: "Translate" }).click();
+    await expect(article.getByText(/TRANSLATED1281/)).toBeVisible({ timeout: 30000 });
+    console.log("round 1281: owner translation shown");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Translate Signout Room 1281")).toBeVisible({ timeout: 60000 });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(1000);
+    const value = (await article.getByText(/TRANSLATED1281/).count()) > 0 ? "leaked" : "cleared";
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1281: value=${JSON.stringify(value)} banner=${banner}`);
+    expect(value, "previous account's parked translation leaked to the next account after sign-out").toBe("cleared");
+    expect(banner, "error banner over translation sign-out").toBe(0);
+    console.log("round 1281: parked translation cleared on sign-out");
+  } finally {
+    await restoreApi();
+    await ownerCtx.close();
+    await memberCtx.close();
+    await new Promise<void>((resolve) => stub.close(() => resolve()));
+  }
+});
+
+test("signing out clears the expanded image preview for the next account (round 1282)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #406 — image preview account
+  // ownership. Expanded previews park their blob URL in
+  // a module map keyed by message id only, and sign-out
+  // never clears the park: on a shared browser the next
+  // account to sign in and open the same room finds the
+  // previous account's preview already expanded under
+  // the message without ever tapping Preview image
+  // itself, reusing the outgoing account's blob URL.
+  // Flow: the owner expands an image preview at phone
+  // width, signs out, the member signs in on the same
+  // page and opens the room — the message shows only
+  // the Preview image button, no expanded picture.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1282-signout-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  try {
+    await register(member, "Preview Signout Member 1282", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Preview Signout Owner 1282");
+    await owner.getByPlaceholder("Email").fill(`r1282-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Preview Signout Room 1282");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Preview Signout Room 1282")).toBeVisible({ timeout: 30000 });
+    await owner.locator('input[type="file"]').setInputFiles({ name: "photo-1282.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(owner.getByText("photo-1282.png", { exact: true })).toBeVisible({ timeout: 30000 });
+    await composer.fill("preview signout photo 1282");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "preview signout photo 1282" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: "Preview image" }).click();
+    await expect(article.locator("img")).toBeVisible({ timeout: 30000 });
+    await expect(article.getByRole("button", { name: "Hide image" })).toBeVisible({ timeout: 15000 });
+    const before = await article.locator("img").getAttribute("src");
+    const naturalBefore = await article.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth);
+    expect(before, "owner preview blob url missing").toBeTruthy();
+    expect(naturalBefore, "owner preview image did not load").toBeGreaterThan(0);
+    console.log("round 1282: owner preview expanded");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Preview Signout Room 1282")).toBeVisible({ timeout: 60000 });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(1000);
+    const imgCount = await article.locator("img").count();
+    const after = imgCount > 0 ? await article.locator("img").getAttribute("src") : "";
+    const value = imgCount > 0 ? "leaked" : "cleared";
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1282: value=${JSON.stringify(value)} banner=${banner} sameSrc=${after === before}`);
+    expect(value, "previous account's expanded image preview leaked to the next account after sign-out").toBe("cleared");
+    expect(banner, "error banner over image preview sign-out").toBe(0);
+    await expect(article.getByRole("button", { name: "Preview image" })).toBeVisible({ timeout: 15000 });
+    await article.getByRole("button", { name: "Preview image" }).click();
+    await expect(article.locator("img")).toBeVisible({ timeout: 30000 });
+    console.log("round 1282: expanded preview cleared on sign-out and member can preview");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("signing out clears the loaded voice player for the next account (round 1283)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #407 — voice player account
+  // ownership. Loaded voice players park their blob URL
+  // and speed in a module map keyed by message id only,
+  // and sign-out never clears the park: on a shared
+  // browser the next account to sign in and open the
+  // same room finds the previous account's player
+  // already expanded under the message at its speed
+  // without ever tapping Play voice note itself,
+  // reusing the outgoing account's blob URL.
+  // Flow: the owner loads a voice player and sets 1.5x
+  // at phone width, signs out, the member signs in on
+  // the same page and opens the room — the message
+  // shows only the Play voice note button, no player.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1283-signout-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberCtx = await browser.newContext();
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  const composer = owner.getByPlaceholder(/Share a thought/);
+  try {
+    await register(member, "Voice Signout Member 1283", memberEmail);
+    await owner.goto("/");
+    await owner.getByRole("button", { name: "Need an account? Register" }).click();
+    await owner.getByPlaceholder("Display name").fill("Voice Signout Owner 1283");
+    await owner.getByPlaceholder("Email").fill(`r1283-signout-owner-${unique}@example.com`);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("checkbox").check();
+    await owner.getByRole("button", { name: "Create account" }).click();
+    await expect(owner.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(owner, "Voice Signout Room 1283");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Voice Signout Room 1283")).toBeVisible({ timeout: 30000 });
+    const wav = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64");
+    await owner.locator('input[type="file"]').setInputFiles({ name: "note-1283.wav", buffer: wav, mimeType: "audio/wav" });
+    await expect(owner.getByText("note-1283.wav", { exact: true })).toBeVisible({ timeout: 30000 });
+    await composer.fill("voice signout note 1283");
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "voice signout note 1283" }).first();
+    await expect(article).toBeVisible({ timeout: 30000 });
+    await article.getByRole("button", { name: /Play voice note/ }).click();
+    await expect(article.locator("audio")).toBeVisible({ timeout: 30000 });
+    const before = await article.locator("audio").getAttribute("src");
+    expect(before, "owner voice player blob url missing").toBeTruthy();
+    const speed = article.getByLabel(/Playback speed/);
+    await expect(speed).toBeVisible({ timeout: 15000 });
+    await speed.selectOption("1.5");
+    await expect.poll(async () => article.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate), { timeout: 15000 }).toBe(1.5);
+    console.log("round 1283: owner voice player loaded at 1.5x");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    // The member's only room auto-selects into the in-room view.
+    await expect(owner.locator("header").getByText("Voice Signout Room 1283")).toBeVisible({ timeout: 60000 });
+    await expect(article).toBeVisible({ timeout: 15000 });
+    await owner.waitForTimeout(1000);
+    const audioCount = await article.locator("audio").count();
+    const after = audioCount > 0 ? await article.locator("audio").getAttribute("src") : "";
+    const speedAfter = audioCount > 0 ? await article.getByLabel(/Playback speed/).inputValue() : "";
+    const value = audioCount > 0 ? "leaked" : "cleared";
+    const banner = await owner.locator(".app-error").count();
+    console.log(`round 1283: value=${JSON.stringify(value)} banner=${banner} sameSrc=${after === before} speed=${JSON.stringify(speedAfter)}`);
+    expect(value, "previous account's loaded voice player leaked to the next account after sign-out").toBe("cleared");
+    expect(banner, "error banner over voice player sign-out").toBe(0);
+    await expect(article.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await article.getByRole("button", { name: /Play voice note/ }).click();
+    await expect(article.locator("audio")).toBeVisible({ timeout: 30000 });
+    const memberSpeed = await article.getByLabel(/Playback speed/).inputValue();
+    expect(memberSpeed, "member voice player inherited previous account's speed").toBe("1");
+    console.log("round 1283: loaded voice player cleared on sign-out and member can play");
+  } finally {
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight room image preview releases its blob after sign-out (round 1284)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #408 — in-flight resource leak.
+  // The room Message preview handler awaits the attachment
+  // fetch, then the session-generation guard drops the
+  // result when the account changed mid-flight, but the
+  // blob URL created for the outgoing account is neither
+  // shown, parked, nor revoked, so it leaks for the rest
+  // of the page session. Earlier in-flight preview work
+  // only checked that the error banner never lands in
+  // the next account, never the success path's blob.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1284-previewblob-owner-${unique}@example.com`;
+  const memberEmail = `r1284-previewblob-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  await owner.addInitScript(() => {
+    const w = window as any;
+    w.__blobCreated = [];
+    w.__blobRevoked = [];
+    const origCreate = URL.createObjectURL.bind(URL);
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (obj: any) => { const url = origCreate(obj); w.__blobCreated.push(url); return url; };
+    URL.revokeObjectURL = (url: string) => { w.__blobRevoked.push(url); origRevoke(url); };
+  });
+  let releaseGet!: () => void;
+  const getGate = new Promise<void>((r) => { releaseGet = r; });
+  let getHit!: () => void;
+  const getHeld = new Promise<void>((r) => { getHit = r; });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Preview Blob Owner 1284", ownerEmail);
+    await registerMobile(member, "Preview Blob Member 1284", memberEmail);
+    await createRoom(owner, "Preview Blob Room 1284");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Preview Blob Room 1284")).toBeVisible({ timeout: 30000 });
+    await owner.getByPlaceholder(/Share a thought/).fill("preview blob 1284");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "blob1284.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(owner.getByText("blob1284.png", { exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "preview blob 1284" }).first();
+    await expect(article.getByRole("button", { name: /Preview image/ })).toBeVisible({ timeout: 15000 });
+    await owner.route("**/attachments/*", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      getHit();
+      await getGate;
+      await route.continue();
+    });
+    await article.getByRole("button", { name: /Preview image/ }).click();
+    await getHeld;
+    console.log("round 1284: preview GET held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Preview Blob Room 1284")).toBeVisible({ timeout: 60000 });
+    releaseGet();
+    await owner.waitForTimeout(3000);
+    const blobs = await owner.evaluate(() => ({ created: (window as any).__blobCreated as string[], revoked: (window as any).__blobRevoked as string[] }));
+    const banner = await owner.locator(".app-error").count();
+    const value = blobs.created.length > 0 && blobs.created.every((u) => blobs.revoked.includes(u)) ? "released" : "leaked";
+    console.log(`round 1284: value="${value}" banner=${banner} created=${blobs.created.length} revoked=${blobs.revoked.length}`);
+    expect(blobs.created.length, "preview blob was created after release").toBeGreaterThan(0);
+    expect(value, "in-flight preview blob released after sign-out").toBe("released");
+    expect(banner, "error banner").toBe(0);
+    const memberArticle = owner.locator("article[data-message-id]").filter({ hasText: "preview blob 1284" }).first();
+    await expect(memberArticle.getByRole("button", { name: /Preview image/ })).toBeVisible({ timeout: 15000 });
+    await owner.unroute("**/attachments/*");
+    await memberArticle.getByRole("button", { name: /Preview image/ }).click();
+    await expect(memberArticle.locator("img")).toBeVisible({ timeout: 15000 });
+    console.log("round 1284: member can still preview the image");
+  } finally {
+    releaseGet();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("register and composer copy is not duplicated or truncated at phone width (round 1285)", async ({ browser }: { browser: Browser }) => {
+  // Design batch 1 group 1: the invitation field repeated its label
+  // as a placeholder, Terms/Privacy appeared in both the consent
+  // checkbox and the register footer, and the composer / helper-role
+  // placeholders truncated at 390px while repeating explanations
+  // already on screen. Data deletion only lives in the footer, so
+  // that link must survive on the register screen.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const fitsPlaceholder = async (locator: Locator) => locator.evaluate((el) => {
+    const input = el as HTMLInputElement | HTMLTextAreaElement;
+    const style = getComputedStyle(input);
+    const canvas = document.createElement("canvas").getContext("2d");
+    if (!canvas) return false;
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const textWidth = canvas.measureText(input.placeholder).width;
+    const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return textWidth <= available;
+  });
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    const invitation = page.getByLabel("Invitation code");
+    await expect(invitation).toBeVisible({ timeout: 15000 });
+    const invitePlaceholder = await invitation.getAttribute("placeholder");
+    const termsLinks = await page.getByRole("link", { name: "Terms", exact: true }).count();
+    const privacyLinks = await page.getByRole("link", { name: "Privacy", exact: true }).count();
+    const privacyPolicyLinks = await page.getByRole("link", { name: "Privacy Policy", exact: true }).count();
+    const dataDeletionLinks = await page.getByRole("link", { name: "Data deletion", exact: true }).count();
+    await page.getByPlaceholder("Display name").fill("Design Owner 1285");
+    await page.getByPlaceholder("Email").fill(`r1285-design-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Design Room 1285");
+    await expect(page.getByText("Share an idea, ask for help, or mention an AI helper with @.")).toBeVisible({ timeout: 15000 });
+    const composer = page.getByPlaceholder(/Share a thought/);
+    await expect(composer).toBeVisible({ timeout: 15000 });
+    const composerPlaceholder = await composer.getAttribute("placeholder");
+    const composerFits = await fitsPlaceholder(composer);
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    const role = page.getByPlaceholder(/What should this helper help with/);
+    await expect(role).toBeVisible({ timeout: 15000 });
+    const rolePlaceholder = await role.getAttribute("placeholder");
+    const roleFits = await fitsPlaceholder(role);
+    const roleOptionalLabel = await page.getByText("Helper role (optional)", { exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    const deduped = !invitePlaceholder && termsLinks === 1 && privacyLinks === 0 && privacyPolicyLinks === 1 && dataDeletionLinks === 1 && composerPlaceholder === "Share a thought" && composerFits && rolePlaceholder === "What should this helper help with?" && roleFits && roleOptionalLabel === 1;
+    console.log(`round 1285: value="${deduped ? "deduped" : "duplicated"}" banner=${banner} invitePlaceholder=${JSON.stringify(invitePlaceholder)} terms=${termsLinks} privacy=${privacyLinks} privacyPolicy=${privacyPolicyLinks} dataDeletion=${dataDeletionLinks} composer=${JSON.stringify(composerPlaceholder)} composerFits=${composerFits} role=${JSON.stringify(rolePlaceholder)} roleFits=${roleFits} roleOptionalLabel=${roleOptionalLabel}`);
+    expect(invitePlaceholder || "").toBe("");
+    expect(termsLinks).toBe(1);
+    expect(privacyLinks).toBe(0);
+    expect(privacyPolicyLinks).toBe(1);
+    expect(dataDeletionLinks).toBe(1);
+    expect(composerPlaceholder).toBe("Share a thought");
+    expect(composerFits).toBe(true);
+    expect(rolePlaceholder).toBe("What should this helper help with?");
+    expect(roleFits).toBe(true);
+    expect(roleOptionalLabel).toBe(1);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("room list has one primary action and account actions live in settings at phone width (round 1286)", async ({ browser }: { browser: Browser }) => {
+  // Design batch 1 group 2: the room list showed two equal outlined
+  // buttons (New room / Try a shared plan with a decorative sparkles
+  // icon), a ROOMS label over an empty list, "# name" room rows, and
+  // Export data / Delete account as permanent small print under the
+  // account bar. New room is the single solid primary, the shared
+  // plan is a plain text link that still works, the label only shows
+  // with rooms, rows carry the bare name, and export/delete live in
+  // the account settings opened from the account name.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Design Owner 1286");
+    await page.getByPlaceholder("Email").fill(`r1286-design-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    const aside = page.locator("aside");
+    const newRoom = aside.getByRole("button", { name: /New room/ });
+    await expect(newRoom).toBeVisible({ timeout: 60000 });
+    const demo = aside.getByRole("button", { name: "Try a shared plan", exact: true });
+    await expect(demo).toBeVisible({ timeout: 15000 });
+    const styleOf = async (locator: Locator) => locator.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { bg: style.backgroundColor, border: style.borderTopWidth, weight: Number(style.fontWeight) || 0 };
+    });
+    const newRoomStyle = await styleOf(newRoom);
+    const demoStyle = await styleOf(demo);
+    const demoSparkles = await demo.locator('svg[data-icon="sparkles"]').count();
+    const roomsLabelEmpty = await aside.getByText("Rooms", { exact: true }).count();
+    const exportBefore = await aside.getByRole("button", { name: "Export data", exact: true }).count();
+    const deleteBefore = await aside.getByRole("button", { name: "Delete account", exact: true }).count();
+    const accountButton = aside.getByRole("button", { name: /Design Owner 1286/ });
+    const accountTitle = await accountButton.getAttribute("title");
+    await accountButton.click();
+    const exportInSettings = aside.getByRole("button", { name: "Export data", exact: true });
+    const deleteInSettings = aside.getByRole("button", { name: "Delete account", exact: true });
+    await expect(exportInSettings).toBeVisible({ timeout: 15000 });
+    await expect(deleteInSettings).toBeVisible({ timeout: 15000 });
+    await aside.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.waitForTimeout(500);
+    const exportAfterClose = await exportInSettings.count();
+    await createRoom(page, "Design Room 1286");
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(newRoom).toBeVisible({ timeout: 15000 });
+    const roomsLabelWithRoom = await aside.getByText("Rooms", { exact: true }).count();
+    const rowText = ((await aside.locator(".room-list > button").first().textContent()) || "").trim();
+    const banner = await page.locator(".app-error").count();
+    const hierarchy = newRoomStyle.bg !== "rgba(0, 0, 0, 0)" && newRoomStyle.bg !== "transparent" && newRoomStyle.weight >= 600 && demoStyle.border === "0px" && demoSparkles === 0;
+    const settled = hierarchy && roomsLabelEmpty === 0 && roomsLabelWithRoom === 1 && exportBefore === 0 && deleteBefore === 0 && exportAfterClose === 0 && accountTitle === "Account settings" && rowText.startsWith("Design Room 1286");
+    console.log(`round 1286: value="${settled ? "settled" : "equal-weight"}" banner=${banner} newRoomBg=${newRoomStyle.bg} newRoomWeight=${newRoomStyle.weight} demoBorder=${demoStyle.border} demoSparkles=${demoSparkles} roomsLabelEmpty=${roomsLabelEmpty} roomsLabelWithRoom=${roomsLabelWithRoom} exportBefore=${exportBefore} deleteBefore=${deleteBefore} exportAfterClose=${exportAfterClose} accountTitle=${JSON.stringify(accountTitle)} rowText=${JSON.stringify(rowText)}`);
+    expect(newRoomStyle.bg).not.toBe("rgba(0, 0, 0, 0)");
+    expect(newRoomStyle.weight).toBeGreaterThanOrEqual(600);
+    expect(demoStyle.border).toBe("0px");
+    expect(demoSparkles).toBe(0);
+    expect(roomsLabelEmpty).toBe(0);
+    expect(roomsLabelWithRoom).toBe(1);
+    expect(exportBefore).toBe(0);
+    expect(deleteBefore).toBe(0);
+    expect(exportAfterClose).toBe(0);
+    expect(accountTitle).toBe("Account settings");
+    expect(rowText.startsWith("Design Room 1286")).toBe(true);
+    expect(banner).toBe(0);
+    await demo.click();
+    await expect(page.locator("header").getByText("Hearthroom Demo")).toBeVisible({ timeout: 30000 });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("empty sections stay out of the way at phone width (round 1287)", async ({ browser }: { browser: Browser }) => {
+  // Design batch 1 group 3: Highlights rendered PINNED and SAVED BY
+  // ME sections even when both were empty, the notifications panel
+  // offered Mark all read with nothing to mark, Room info kept an
+  // empty AI AGENTS section, and the room subtitle reported
+  // "1 people · 0 helpers". Empty highlight sections do not render
+  // (one quiet line when both are empty, content sections first),
+  // Mark all read only shows with notifications, the empty helper
+  // section collapses to a single Add AI helper entry row that still
+  // opens the dialog, and the subtitle drops the zero helper count
+  // and uses the singular person.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Design Owner 1287");
+    await page.getByPlaceholder("Email").fill(`r1287-design-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Design Room 1287");
+    const header = page.locator("header");
+    await expect(header.getByText("Design Room 1287")).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const subtitle = ((await header.locator("p").first().textContent()) || "").trim();
+    // Empty Highlights: no section headings, one quiet line.
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel.getByText("Room highlights")).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const pinnedHeadingEmpty = await panel.getByRole("heading", { name: "Pinned", exact: true }).count();
+    const savedHeadingEmpty = await panel.getByRole("heading", { name: "Saved by me", exact: true }).count();
+    const noHighlights = await panel.getByText("No highlights yet").count();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    // Empty notifications: no Mark all read.
+    await page.getByRole("button", { name: "Notifications", exact: true }).click();
+    await expect(panel.getByText("No notifications")).toBeVisible({ timeout: 15000 });
+    const markAllEmpty = await panel.getByRole("button", { name: "Mark all read", exact: true }).count();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    // Room info People: no AI AGENTS heading, one entry row instead.
+    await page.getByRole("button", { name: "Room info", exact: true }).click();
+    const context = page.locator(".context");
+    await expect(context.getByRole("heading", { name: "People", exact: true })).toBeVisible({ timeout: 15000 });
+    const agentsHeadingEmpty = await context.getByRole("heading", { name: "AI agents", exact: true }).count();
+    const addEntry = context.getByRole("button", { name: "Add AI helper", exact: true });
+    const addEntryCount = await addEntry.count();
+    if (addEntryCount === 1) {
+      await addEntry.click();
+      await expect(page.getByText("Add a helpful AI")).toBeVisible({ timeout: 15000 });
+      await page.keyboard.press("Escape");
+      await expect(page.getByText("Add a helpful AI")).toHaveCount(0);
+    }
+    await context.getByRole("button", { name: "Collapse side panel" }).click();
+    // A saved message brings back only its own section.
+    await sendMessage(page, "SAVE 1287 TARGET: kept for highlights");
+    const target = page.locator("article[data-message-id]").filter({ hasText: "SAVE 1287 TARGET" }).first();
+    await expect(target).toBeVisible({ timeout: 15000 });
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Save message" }).click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    await expect(panel.getByRole("heading", { name: "Saved by me", exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(panel.locator("button", { hasText: "SAVE 1287 TARGET" }).first()).toBeVisible({ timeout: 15000 });
+    const pinnedHeadingSavedOnly = await panel.getByRole("heading", { name: "Pinned", exact: true }).count();
+    const banner = await page.locator(".app-error").count();
+    const settled = subtitle === "1 person" && pinnedHeadingEmpty === 0 && savedHeadingEmpty === 0 && noHighlights === 1 && markAllEmpty === 0 && agentsHeadingEmpty === 0 && addEntryCount === 1 && pinnedHeadingSavedOnly === 0;
+    console.log(`round 1287: value="${settled ? "settled" : "empty-sections"}" banner=${banner} subtitle=${JSON.stringify(subtitle)} pinnedHeadingEmpty=${pinnedHeadingEmpty} savedHeadingEmpty=${savedHeadingEmpty} noHighlights=${noHighlights} markAllEmpty=${markAllEmpty} agentsHeadingEmpty=${agentsHeadingEmpty} addEntry=${addEntryCount} pinnedHeadingSavedOnly=${pinnedHeadingSavedOnly}`);
+    expect(subtitle).toBe("1 person");
+    expect(pinnedHeadingEmpty).toBe(0);
+    expect(savedHeadingEmpty).toBe(0);
+    expect(noHighlights).toBe(1);
+    expect(markAllEmpty).toBe(0);
+    expect(agentsHeadingEmpty).toBe(0);
+    expect(addEntryCount).toBe(1);
+    expect(pinnedHeadingSavedOnly).toBe(0);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("message and highlight times use one minute-precision format at phone width (round 1288)", async ({ browser }: { browser: Browser }) => {
+  // Design batch 1 group 4: timestamps came in at least five shapes
+  // (message times with seconds, DM times to the minute, full
+  // toLocaleString in notifications/highlights/events, a short
+  // due-date shape, bare dates for expiry, locale-less edit
+  // history). One formatter now serves every surface in three
+  // tiers: time (hour:minute), datetime (date + hour:minute) and
+  // date. No surface shows seconds.
+  test.setTimeout(180_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Design Owner 1288");
+    await page.getByPlaceholder("Email").fill(`r1288-design-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Design Room 1288");
+    await expect(page.locator("header").getByText("Design Room 1288")).toBeVisible({ timeout: 15000 });
+    await sendMessage(page, "TIME 1288 TARGET: minute precision");
+    const target = page.locator("article[data-message-id]").filter({ hasText: "TIME 1288 TARGET" }).first();
+    await expect(target).toBeVisible({ timeout: 15000 });
+    const msgTime = ((await target.locator("time").first().textContent()) || "").trim();
+    // Save it so Highlights shows the same moment in the datetime tier.
+    await target.hover();
+    await target.getByRole("button", { name: "More actions" }).click();
+    await target.getByRole("button", { name: "Save message" }).click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    const panel = page.locator(".floating-panel");
+    await expect(panel.getByRole("heading", { name: "Saved by me", exact: true })).toBeVisible({ timeout: 15000 });
+    const savedRow = panel.locator("button", { hasText: "TIME 1288 TARGET" }).first();
+    await expect(savedRow).toBeVisible({ timeout: 15000 });
+    const highlightTime = ((await savedRow.locator("small").first().textContent()) || "").trim();
+    const banner = await page.locator(".app-error").count();
+    const timeTier = /^\d{1,2}:\d{2}\s?(AM|PM)$/.test(msgTime);
+    const datetimeTier = /^\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}\s?(AM|PM)$/.test(highlightTime);
+    console.log(`round 1288: value="${timeTier && datetimeTier ? "unified" : "mixed-formats"}" banner=${banner} msgTime=${JSON.stringify(msgTime)} highlightTime=${JSON.stringify(highlightTime)}`);
+    expect(timeTier).toBe(true);
+    expect(datetimeTier).toBe(true);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
   }
 });

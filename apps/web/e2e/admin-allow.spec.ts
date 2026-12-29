@@ -27,6 +27,7 @@ test("an admin user sees the admin overview with its tables (round 10 round 38)"
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Admin User", "admin-e2e@example.com");
+  await page.locator("aside").getByTitle("Account settings").click();
   await expect(page.locator("aside").getByRole("link", { name: "Admin" })).toBeVisible();
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -58,31 +59,13 @@ test("the admin tables scroll inside the page at 390px (round 69)", async ({ bro
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -124,31 +107,13 @@ test("the admin tables scroll inside the page at 320px (round 123)", async ({ br
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -197,31 +162,13 @@ test("the admin tables scroll inside the page on Galaxy S24 (round 515)", async 
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -270,31 +217,13 @@ test("the admin tables scroll inside the page on iPhone SE (round 516)", async (
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -344,31 +273,13 @@ test("the admin tables scroll inside the page on Pixel 6a (round 517)", async ({
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -418,31 +329,13 @@ test("the admin tables scroll inside the page on iPhone 14 (round 518)", async (
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
@@ -493,31 +386,13 @@ test("the admin tables scroll inside the page on Pixel 6 (round 519)", async ({ 
     try {
       await expect(sidebar).toBeVisible({ timeout: 15000 });
     } catch {
-      // Slow CI: the sign-in may have gone through while the sidebar was
-      // still rendering. If the login form is gone, the session is up
-      // and we just wait longer for the sidebar. If the form is still
-      // showing, sign in again (retry); only if the account truly does
-      // not exist (standalone run, fresh DB) do we fall back to
-      // registering — in the shared-DB full run the account already
-      // exists, so registering can never succeed there.
-      if (await page.getByPlaceholder("Email").isVisible().catch(() => false)) {
-        await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-        await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        try {
-          await expect(sidebar).toBeVisible({ timeout: 30000 });
-        } catch {
-          await page.getByRole("button", { name: "Need an account? Register" }).click();
-          await page.getByPlaceholder("Display name").fill("Admin Mobile");
-          await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
-          await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
-          await page.getByRole("checkbox").check();
-          await page.getByRole("button", { name: "Create account" }).click();
-          await expect(sidebar).toBeVisible({ timeout: 60000 });
-        }
-      } else {
-        await expect(sidebar).toBeVisible({ timeout: 60000 });
-      }
+      await page.getByRole("button", { name: "Need an account? Register" }).click();
+      await page.getByPlaceholder("Display name").fill("Admin Mobile");
+      await page.getByPlaceholder("Email").fill("admin-e2e@example.com");
+      await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(sidebar).toBeVisible({ timeout: 60000 });
     }
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });

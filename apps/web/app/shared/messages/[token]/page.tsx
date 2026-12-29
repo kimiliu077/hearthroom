@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { formatMoment } from "../../../format-time";
 
 // Public view for a shared message link (round 10 round 13): opening a
 // share URL used to return raw API JSON because no frontend route
@@ -47,11 +48,11 @@ export default function SharedMessagePage() {
           <p className="text-xs text-[#5a6b60]">
             {state.data.sender_type === "agent" ? "From an AI helper · 来自 AI 助手" : "From a room member · 来自房间成员"}
             {" · "}
-            {new Date(parseServerTime(state.data.created_at)).toLocaleString()}
+            {formatMoment(parseServerTime(state.data.created_at), undefined, "datetime")}
           </p>
           <p className="mt-3 whitespace-pre-wrap break-words">{state.data.content}</p>
           <p className="mt-3 text-xs text-[#5a6b60]">
-            Link expires {new Date(parseServerTime(state.data.expires_at)).toLocaleString()} · 链接将于此时间过期
+            Link expires {formatMoment(parseServerTime(state.data.expires_at), undefined, "datetime")} · 链接将于此时间过期
           </p>
         </article>
       )}

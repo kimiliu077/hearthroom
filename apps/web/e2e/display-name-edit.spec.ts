@@ -32,7 +32,7 @@ test("the display name can be changed from the sidebar (round 10 round 11)", asy
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Old Display", `r11-display-${Date.now()}@example.com`);
   await createRoom(page, "Display Name Room");
-  await page.locator("aside").getByTitle("Click to change your display name").click();
+  await page.locator("aside").getByTitle("Account settings").click();
   const input = page.getByLabel("Display name");
   await expect(input).toBeVisible({ timeout: 15000 });
   await expect(input).toHaveValue("Old Display");
@@ -53,7 +53,7 @@ test("cancelling the edit leaves the name unchanged (round 10 round 11)", async 
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Keep Me", `r11-display-b-${Date.now()}@example.com`);
   await createRoom(page, "Display Cancel Room");
-  await page.locator("aside").getByTitle("Click to change your display name").click();
+  await page.locator("aside").getByTitle("Account settings").click();
   const input = page.getByLabel("Display name");
   await expect(input).toBeVisible({ timeout: 15000 });
   await input.fill("Discarded Name");
@@ -88,7 +88,7 @@ test("the display name can be changed from the sidebar at 390px (round 86)", asy
     // from the room list, via "Back to rooms" (probe e2e-r86-probe.log).
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old Narrow Display");
@@ -128,7 +128,7 @@ test("the display name can be changed from the sidebar at 320px (round 115)", as
     await expect(page.locator("header").getByText("Display Narrow Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old Narrow Display");
@@ -183,7 +183,7 @@ test("the display name can be changed from the sidebar on Galaxy S24 (round 480)
     await expect(page.locator("header").getByText("Display S24 Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old S24 Display");
@@ -229,7 +229,7 @@ test("the display name can be changed from the sidebar on iPhone SE (round 481)"
     await expect(page.locator("header").getByText("Display SE Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old SE Display");
@@ -275,7 +275,7 @@ test("the display name can be changed from the sidebar on Pixel 6a (round 482)",
     await expect(page.locator("header").getByText("Display 6a Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old 6a Display");
@@ -322,7 +322,7 @@ test("the display name can be changed from the sidebar on iPhone 14 (round 483)"
     await expect(page.locator("header").getByText("Display 14 Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old 14 Display");
@@ -369,7 +369,7 @@ test("the display name can be changed from the sidebar on Pixel 6 (round 484)", 
     await expect(page.locator("header").getByText("Display 6 Room")).toBeVisible();
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
-    await page.locator("aside").getByTitle("Click to change your display name").click();
+    await page.locator("aside").getByTitle("Account settings").click();
     const input = page.getByLabel("Display name");
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveValue("Old 6 Display");
