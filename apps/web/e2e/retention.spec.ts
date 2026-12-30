@@ -29,7 +29,7 @@ async function createRoom(page: Page, name: string) {
 
 async function openPeople(page: Page) {
   await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
-  await expect(page.locator(".context").getByText("Data retention")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".context").getByText("Message retention")).toBeVisible({ timeout: 15000 });
 }
 
 test("the retention setting survives a reload (round 10 round 29)", async ({ page }) => {

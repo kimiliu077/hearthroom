@@ -75,7 +75,7 @@ test("room header title and actions do not overlap at 390px", async ({ page }) =
     const invite = Array.from(header.querySelectorAll("button")).find((b) =>
       (b.textContent || "").includes("Invite"),
     )!;
-    const meta = header.querySelector("p")!;
+    const meta = Array.from(header.querySelectorAll("span")).find((el) => /^\d+ (person|people)/.test((el.textContent || "").trim()))!;
     const back = document.querySelector(".mobile-back")!;
     const r1 = name.getBoundingClientRect();
     const r2 = invite.getBoundingClientRect();
@@ -293,6 +293,7 @@ test("saved long unbroken string wraps inside the highlights panel", async ({ pa
   await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: /Save message/ }).click();
 
+  await page.locator("header").getByRole("button", { name: "More room actions" }).click();
   await page.locator("header").getByRole("button", { name: /Highlights|重点/ }).click();
   const panel = page.locator(".floating-panel");
   await expect(panel).toBeVisible();

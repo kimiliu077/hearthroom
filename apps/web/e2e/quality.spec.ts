@@ -38,6 +38,7 @@ test("saved and pinned messages survive reload and appear in Highlights", async 
   await pinnedArticle.getByRole("button", { name: "Pin message" }).click();
 
   await page.reload();
+  await page.getByRole("button", { name: "More room actions" }).click();
   await page.getByRole("button", { name: "Highlights", exact: true }).click();
   const highlights = page.locator(".floating-panel");
   await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -53,7 +54,7 @@ test("room actions are grouped and quiet hours persist", async ({ page }) => {
   // the Room summary entry is not offered instead of 503'ing when
   // clicked (round 9 round 7), and Reduce noise is likewise hidden
   // without a real helper (round 9 round 9); digest needs no helper.
-  await expect(page.getByRole("button", { name: "Room summary" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Summarize room" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Today digest" })).toBeVisible();
   await page.getByRole("button", { name: "More room actions" }).click();
 
@@ -145,6 +146,7 @@ test("saved and pinned messages survive reload and appear in Highlights at 390px
 
     await page.reload();
     await expect(page.locator("header").getByText("Family Narrow Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -229,7 +231,7 @@ test("room actions are grouped and quiet hours persist at 390px (round 177)", as
     await expect(page.locator("header").getByText("Quiet Narrow Room")).toBeVisible();
 
     await page.getByRole("button", { name: "More room actions" }).click();
-    await expect(page.getByRole("button", { name: "Room summary" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Summarize room" })).toHaveCount(0);
     const digestBtn = page.getByRole("button", { name: "Today digest" });
     await expect(digestBtn).toBeVisible();
     const digestBox = await digestBtn.boundingBox();
@@ -353,6 +355,7 @@ test("saved and pinned messages survive reload and appear in Highlights at 320px
 
     await page.reload();
     await expect(page.locator("header").getByText("Family 320 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -711,6 +714,7 @@ test("saved and pinned messages survive reload and appear in Highlights on iPhon
 
     await page.reload();
     await expect(page.locator("header").getByText("Family iPhone 14 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -810,6 +814,7 @@ test("saved and pinned messages survive reload and appear in Highlights on Galax
 
     await page.reload();
     await expect(page.locator("header").getByText("Family S24 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -859,6 +864,7 @@ test("saved and pinned messages survive reload and appear in Highlights on iPhon
 
     await page.reload();
     await expect(page.locator("header").getByText("Family SE Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -909,6 +915,7 @@ test("saved and pinned messages survive reload and appear in Highlights on Pixel
 
     await page.reload();
     await expect(page.locator("header").getByText("Family 6a Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();
@@ -960,6 +967,7 @@ test("saved and pinned messages survive reload and appear in Highlights on Pixel
 
     await page.reload();
     await expect(page.locator("header").getByText("Family 6 Highlights")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const highlights = page.locator(".floating-panel");
     await expect(highlights.getByText("Save grandma's recipe", { exact: true })).toBeVisible();

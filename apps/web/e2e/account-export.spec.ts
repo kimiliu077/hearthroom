@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import fs from "fs";
 
-// Account export (round 10 round 30): the sidebar "Export data"
+// Account export (round 10 round 30): the sidebar "Download my data"
 // button downloads a JSON dump of the user's own data (no
 // credentials). No spec covered this flow before.
 
@@ -37,7 +37,7 @@ test("exporting account data downloads a JSON dump of my data (round 10 round 30
   await expect(page.locator("article[data-message-id]", { hasText: "Export this message" })).toBeVisible({ timeout: 15000 });
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
   await page.locator("aside").getByTitle("Account settings").click();
-  await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+  await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
   const path = `/tmp/r30-export-${Date.now()}.json`;
@@ -53,7 +53,7 @@ test("exporting account data downloads a JSON dump of my data (round 10 round 30
 test("exporting account data downloads a JSON dump of my data at 320px (round 120)", async ({ browser }) => {
   // Round 120: the round-30 flow re-checked at 320px. The sidebar
   // collapses to 0x0 once inside a room at phone widths (round 86),
-  // so "Export data" is only reachable from the room list, via
+  // so "Download my data" is only reachable from the room list, via
   // "Back to rooms". The welcome hero is hidden at phone widths
   // (round 46), so the landing signal is the sidebar "New room" button.
   test.setTimeout(180_000);
@@ -86,7 +86,7 @@ test("exporting account data downloads a JSON dump of my data at 320px (round 12
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r120-export-${Date.now()}.json`;
@@ -134,7 +134,7 @@ test("exporting account data downloads a JSON dump of my data at 390px (round 12
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r127-export-${Date.now()}.json`;
@@ -155,7 +155,7 @@ test("exporting account data downloads a JSON dump of my data on Galaxy S24 (rou
   // on the Galaxy S24 device profile (360x780, touch + mobile
   // UA + DSF 3 — the narrowest real device). The sidebar
   // collapses to 0x0 once inside a room at phone widths (round
-  // 86), so "Export data" is only reachable from the room list,
+  // 86), so "Download my data" is only reachable from the room list,
   // via "Back to rooms". The Next.js dev overlay indicator covers
   // the button at phone widths, so the test removes the portal
   // before clicking (harness accommodation, not a product change,
@@ -185,7 +185,7 @@ test("exporting account data downloads a JSON dump of my data on Galaxy S24 (rou
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r435-export-${Date.now()}.json`;
@@ -206,7 +206,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone SE (roun
   // 435 (Galaxy S24) re-checked on the iPhone SE device profile
   // (375x667, touch + mobile UA + DSF 2). The sidebar collapses
   // to 0x0 once inside a room at phone widths (round 86), so
-  // "Export data" is only reachable from the room list, via
+  // "Download my data" is only reachable from the room list, via
   // "Back to rooms". The Next.js dev overlay indicator covers
   // the button at phone widths, so the test removes the portal
   // before clicking (harness accommodation, not a product change,
@@ -236,7 +236,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone SE (roun
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r436-export-${Date.now()}.json`;
@@ -257,7 +257,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6a (round
   // (Galaxy S24) and round 436 (iPhone SE) re-checked on the
   // Pixel 6a device profile (412x892, touch + mobile UA + DSF
   // 2.63). The sidebar collapses to 0x0 once inside a room at
-  // phone widths (round 86), so "Export data" is only reachable
+  // phone widths (round 86), so "Download my data" is only reachable
   // from the room list, via "Back to rooms". The Next.js dev
   // overlay indicator covers the button at phone widths, so the
   // test removes the portal before clicking (harness
@@ -288,7 +288,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6a (round
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r437-export-${Date.now()}.json`;
@@ -309,7 +309,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone 14 (roun
   // (Galaxy S24), round 436 (iPhone SE) and round 437 (Pixel 6a)
   // re-checked on the iPhone 14 device profile (390x844, touch +
   // mobile UA + DSF 3). The sidebar collapses to 0x0 once inside
-  // a room at phone widths (round 86), so "Export data" is only
+  // a room at phone widths (round 86), so "Download my data" is only
   // reachable from the room list, via "Back to rooms". The
   // Next.js dev overlay indicator covers the button at phone
   // widths, so the test removes the portal before clicking
@@ -340,7 +340,7 @@ test("exporting account data downloads a JSON dump of my data on iPhone 14 (roun
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r438-export-${Date.now()}.json`;
@@ -362,7 +362,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6 (round 
   // and round 438 (iPhone 14) re-checked on the Pixel 6 device
   // profile (412x915, touch + mobile UA + DSF 2.625). The sidebar
   // collapses to 0x0 once inside a room at phone widths (round
-  // 86), so "Export data" is only reachable from the room list,
+  // 86), so "Download my data" is only reachable from the room list,
   // via "Back to rooms". The Next.js dev overlay indicator covers
   // the button at phone widths, so the test removes the portal
   // before clicking (harness accommodation, not a product change,
@@ -393,7 +393,7 @@ test("exporting account data downloads a JSON dump of my data on Pixel 6 (round 
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
     await page.locator("aside").getByTitle("Account settings").click();
-    await page.locator("aside").getByRole("button", { name: "Export data" }).click();
+    await page.locator("aside").getByRole("button", { name: "Download my data" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/^hearthroom-data-\d{4}-\d{2}-\d{2}\.json$/);
     const path = `/tmp/r439-export-${Date.now()}.json`;

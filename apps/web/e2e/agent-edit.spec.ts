@@ -39,7 +39,7 @@ async function addMockHelper(page: Page, name: string, role: string) {
 
 async function openPeople(page: Page) {
   await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
-  await expect(page.locator(".context").getByText("AI agents")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".context").getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
 }
 
 test("the agent owner can edit name, role and model from the People panel (round 10 round 14)", async ({ page }) => {
@@ -140,7 +140,7 @@ test("the agent owner can edit name, role and model from the People panel at 390
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -198,7 +198,7 @@ test("the agent owner can edit name, role and model from the People panel at 320
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -259,7 +259,7 @@ test("the agent owner can edit name, role and model from the People panel on Gal
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -320,7 +320,7 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -381,7 +381,7 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -442,7 +442,7 @@ test("the agent owner can edit name, role and model from the People panel on iPh
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");
@@ -504,7 +504,7 @@ test("the agent owner can edit name, role and model from the People panel on Pix
     const panel = page.locator(".context");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await panel.locator("nav").getByRole("button", { name: "People", exact: true }).click();
-    await expect(panel.getByText("AI agents")).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText("AI helpers", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("EditMe")).toBeVisible();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByLabel("Helper name")).toHaveValue("EditMe");

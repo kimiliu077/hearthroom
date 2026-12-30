@@ -28,7 +28,7 @@ test("an admin user sees the admin overview with its tables (round 10 round 38)"
   await page.setViewportSize({ width: 1280, height: 800 });
   await register(page, "Admin User", "admin-e2e@example.com");
   await page.locator("aside").getByTitle("Account settings").click();
-  await expect(page.locator("aside").getByRole("link", { name: "Admin" })).toBeVisible();
+  await expect(page.locator("aside").getByRole("link", { name: "Admin tools" })).toBeVisible();
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Admin overview" })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
