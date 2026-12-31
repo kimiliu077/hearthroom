@@ -163,7 +163,7 @@ test("an offline DM voice take is queued and sent on reconnect at 390px (round 1
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     // The mic is disabled until the DM thread exists (page.tsx:
     // disabled={!thread}); wait for the thread before going offline,
@@ -210,7 +210,7 @@ test("an offline DM voice take is queued and sent on reconnect at 320px (round 1
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     // The mic is disabled until the DM thread exists (page.tsx:
     // disabled={!thread}); wait for the thread before going offline,
@@ -288,7 +288,7 @@ test("the DM dialog fits at 390px with an 80-char display name (round 49)", asyn
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -298,7 +298,7 @@ test("the DM dialog fits at 390px with an 80-char display name (round 49)", asyn
     expect(closeBox, "close button box").toBeTruthy();
     expect(closeBox!.x + closeBox!.width, "close button right edge").toBeLessThanOrEqual(393);
     await closeBtn.click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -345,7 +345,7 @@ test("the DM dialog fits and sends at 320px (round 53)", async ({ browser }) => 
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -360,7 +360,7 @@ test("the DM dialog fits and sends at 320px (round 53)", async ({ browser }) => 
     await sendBtn.click();
     await expect(dialog.getByText("R53DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -390,7 +390,7 @@ test("an online DM voice note records and plays at 390px (round 157)", async ({ 
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -464,7 +464,7 @@ test("the DM dialog fits at 320px with an 80-char display name (round 72)", asyn
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -484,7 +484,7 @@ test("the DM dialog fits at 320px with an 80-char display name (round 72)", asyn
     await sendBtn.click();
     await expect(dialog.getByText("narrow reply")).toBeVisible({ timeout: 15000 });
     await closeBtn.click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -514,7 +514,7 @@ test("an online DM voice note records and plays at 320px (round 180)", async ({ 
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -598,7 +598,7 @@ test("an online DM voice note records and plays on iPhone 14 (round 219)", async
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -672,7 +672,7 @@ test("an online DM voice note records and plays on Pixel 6a (round 222)", async 
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -747,7 +747,7 @@ test("an online DM voice note records and plays on Galaxy S24 (round 223)", asyn
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -822,7 +822,7 @@ test("an online DM voice note records and plays on iPhone SE (round 224)", async
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -898,7 +898,7 @@ test("an online DM voice note records and plays on Pixel 6 (round 225)", async (
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -975,7 +975,7 @@ test("an online DM voice note records and plays on iPhone 15 (round 255)", async
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const box = await card.boundingBox();
     expect(box, "dialog card box").toBeTruthy();
@@ -1048,7 +1048,7 @@ test("an offline DM voice take is queued and sent on reconnect on iPhone 15 (rou
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     // The mic is disabled until the DM thread exists (page.tsx:
     // disabled={!thread}); wait for the thread before going offline,
@@ -1114,7 +1114,7 @@ test("an offline DM voice take is queued and sent on reconnect on Pixel 6a (roun
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     // The mic is disabled until the DM thread exists (page.tsx:
     // disabled={!thread}); wait for the thread before going offline,
@@ -1182,7 +1182,7 @@ test("an offline DM voice take is queued and sent on reconnect on iPhone SE (rou
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     // The mic is disabled until the DM thread exists (page.tsx:
     // disabled={!thread}); wait for the thread before going offline,
@@ -1254,7 +1254,7 @@ test("an offline DM voice take is queued and sent on reconnect on Pixel 6 (round
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     await expect(mic).toBeEnabled({ timeout: 15000 });
     await ownerContext.setOffline(true);
@@ -1322,7 +1322,7 @@ test("an offline DM voice take is queued and sent on reconnect on iPhone 14 (rou
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     await expect(mic).toBeEnabled({ timeout: 15000 });
     await ownerContext.setOffline(true);
@@ -1391,7 +1391,7 @@ test("an offline DM voice take is queued and sent on reconnect on Galaxy S24 (ro
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = ownerDialog.locator('button[title="Record voice"]');
     await expect(mic).toBeEnabled({ timeout: 15000 });
     await ownerContext.setOffline(true);
@@ -1453,7 +1453,7 @@ test("the DM dialog fits and sends on Galaxy S24 (round 352)", async ({ browser 
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -1468,7 +1468,7 @@ test("the DM dialog fits and sends on Galaxy S24 (round 352)", async ({ browser 
     await sendBtn.click();
     await expect(dialog.getByText("R352DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -1517,7 +1517,7 @@ test("the DM dialog fits and sends on iPhone SE (round 353)", async ({ browser }
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -1532,7 +1532,7 @@ test("the DM dialog fits and sends on iPhone SE (round 353)", async ({ browser }
     await sendBtn.click();
     await expect(dialog.getByText("R353DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -1581,7 +1581,7 @@ test("the DM dialog fits and sends on Pixel 6a (round 354)", async ({ browser })
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -1596,7 +1596,7 @@ test("the DM dialog fits and sends on Pixel 6a (round 354)", async ({ browser })
     await sendBtn.click();
     await expect(dialog.getByText("R354DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -1646,7 +1646,7 @@ test("the DM dialog fits and sends on iPhone 14 (round 355)", async ({ browser }
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -1661,7 +1661,7 @@ test("the DM dialog fits and sends on iPhone 14 (round 355)", async ({ browser }
     await sendBtn.click();
     await expect(dialog.getByText("R355DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();
@@ -1711,7 +1711,7 @@ test("the DM dialog fits and sends on Pixel 6 (round 356)", async ({ browser }) 
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "dialog card box").toBeTruthy();
@@ -1726,7 +1726,7 @@ test("the DM dialog fits and sends on Pixel 6 (round 356)", async ({ browser }) 
     await sendBtn.click();
     await expect(dialog.getByText("R356DM hello")).toBeVisible({ timeout: 15000 });
     await dialog.getByRole("button", { name: "×" }).click();
-    await expect(dialog.getByText("Private chat with")).toBeHidden();
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeHidden();
   } finally {
     await ownerContext.close();
     await memberContext.close();

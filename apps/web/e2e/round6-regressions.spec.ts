@@ -485,7 +485,7 @@ test("a private chat can send an image and shows it to both sides on Galaxy S24 
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -557,7 +557,7 @@ test("a private chat can send an image and shows it to both sides on iPhone SE (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -630,7 +630,7 @@ test("a private chat can send an image and shows it to both sides on Pixel 6a (r
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -703,7 +703,7 @@ test("a private chat can send an image and shows it to both sides on iPhone 14 (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -776,7 +776,7 @@ test("a private chat can send an image and shows it to both sides on Pixel 6 (ro
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -850,7 +850,7 @@ test("a private chat can send an image and shows it to both sides on iPhone 15 (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -924,7 +924,7 @@ test("a private chat can send an image and shows it to both sides at 320px (roun
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();

@@ -257,7 +257,10 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
     const viewport = page.viewportSize()!;
     // (No overflow assertion: after the round-771 label shortening
     // the row fits at 320px. The loop below is the oracle.)
-    for (const name of ["Room info", "Invite people", "Search messages", "Highlights", "Notifications", "More room actions"]) {
+    // Highlights is not a bar button since the header-hierarchy
+    // round (1293): it lives in the … menu, checked right after
+    // the loop so its 320px reachability coverage is kept.
+    for (const name of ["Room info", "Invite people", "Search messages", "Add helper", "Notifications", "More room actions"]) {
       const btn = page.getByRole("button", { name, exact: true });
       await btn.scrollIntoViewIfNeeded();
       const b = await btn.boundingBox();
@@ -265,6 +268,15 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
       expect(b!.x, `${name} left`).toBeGreaterThanOrEqual(0);
       expect(b!.x + b!.width, `${name} right edge after scroll`).toBeLessThanOrEqual(viewport.width);
     }
+    await page.getByRole("button", { name: "More room actions" }).click();
+    const highlights = page.locator(".room-more-menu").getByRole("button", { name: "Highlights", exact: true });
+    await expect(highlights).toBeVisible({ timeout: 15000 });
+    const hb = await highlights.boundingBox();
+    expect(hb, "Highlights menu item box").toBeTruthy();
+    expect(hb!.x, "Highlights menu item left").toBeGreaterThanOrEqual(0);
+    expect(hb!.x + hb!.width, "Highlights menu item right edge").toBeLessThanOrEqual(viewport.width);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await expect(highlights).toBeHidden();
     await page.getByRole("button", { name: "Room info" }).click();
     const drawer = page.locator(".context");
     await expect(drawer).toBeVisible({ timeout: 15000 });

@@ -6,12 +6,12 @@
   --ink-900: #ffffff;
   --ink-850: #f4f6f1;
   --ink-800: #e5e9e1;
-  --sage-500: #5f8f68;
-  --sage-400: #739f79;
-  --apricot-400: #d77d59;
+  --sage-500: #4f7d58;
+  --sage-400: #40684a;
+  --apricot-400: #a84e2a;
   --cream-100: #1d2822;
   --cream-300: #4f5d53;
-  --muted-400: #768279;
+  --muted-400: #5f6f63;
 
   /* Semantic tokens */
   --bg: var(--ink-950);
@@ -21,11 +21,21 @@
   --muted: var(--muted-400);
   --accent: var(--sage-500);
   --accent-strong: var(--sage-400);
-  --accent-contrast: #102419;
+  /* Accent as text needs its own darker tier (round 1299): the fill
+     accent only reaches 4.38 on panel-raised, accent-text clears
+     4.5 on bg/panel/raised/menu. Primary text is white on the
+     deepened accent (4.77; hover accent-strong 6.37). */
+  --accent-text: #466e4e;
+  --accent-contrast: #ffffff;
   --warm: var(--apricot-400);
+  --ai: #6553c4;
   --text: var(--cream-100);
   --text-soft: var(--cream-300);
-  --focus: #8bb994;
+  /* Focus ring (round 1301, design review S2): solid accent-text
+     depth, 5.59/5.83/5.36/4.74 on bg/panel/raised/menu. The old
+     #8bb994 at 70% opacity composited to ~1.66-1.71, under the 3:1
+     essential-UI floor. */
+  --focus: #466e4e;
   --danger: #b13f3f;
   --danger-soft: #fff1f0;
   --warning: #8a6428;
@@ -47,7 +57,7 @@ body {
   overflow-y: auto;
 }
 .legal-copy strong { color: var(--text); }
-.legal-copy a { color: var(--accent); text-decoration: underline; }
+.legal-copy a { color: var(--accent-text); text-decoration: underline; }
 body {
   margin: 0;
   background: var(--bg);
@@ -64,11 +74,22 @@ select {
 button {
   cursor: pointer;
 }
+/* Small-text tiers (round 1300, design review S3): bare <small> is
+   80% in the UA/Tailwind preflight, so it compounded with its parent
+   — 9.6px inside text-xs (Room info members-can-add note), 12.8px
+   in 16px parents (Owner role). Pin it to the meta tier so every
+   <small> renders 12px regardless of nesting. */
+small {
+  font-size: 0.75rem;
+}
+/* One keyboard ring for every interactive element, links included
+   (round 1301): solid --focus, never a translucent mix. */
+a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--focus) 70%, transparent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 /* Reserve the scrollbar gutter so the message flow (and the other
@@ -110,6 +131,12 @@ select:focus-visible {
   color: var(--text);
   transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
+/* Placeholders carry the muted token at full opacity (round 1299):
+   the browser default gray measured ~4.41 on the field fill. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 .field:focus {
   border-color: var(--accent);
   background: var(--ink-900);
@@ -121,7 +148,7 @@ select:focus-visible {
   background: var(--accent);
   color: var(--accent-contrast);
   padding: 0.5rem 0.8rem;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   transition: transform 160ms ease, background 160ms ease;
 }
@@ -129,17 +156,67 @@ select:focus-visible {
   background: var(--accent-strong);
   transform: translateY(-1px);
 }
+/* Bordered secondary at the same metrics as .small-primary
+   (round 1302, design review S6): the invite dialog showed Invite
+   and Copy link as two filled primaries at once. Copy link / Copy
+   code wear this instead, so one view keeps one filled button. */
+.small-secondary {
+  margin-top: 0.5rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent-text);
+  padding: 0.5rem 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: transform 160ms ease, background 160ms ease;
+}
+.small-secondary:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  transform: translateY(-1px);
+}
+/* Link-style controls (round 1302, design review S5): footer
+   links, Revoke, Remove/Transfer/Message, Use a code instead,
+   Advanced settings, Show password and the dialog x measured
+   16-24px tall with padding 0, below the primary button's
+   0.5rem x 0.8rem floor. .link-action gives every one of them
+   that floor and a 32px minimum height without a fill, so they
+   still read as links. Inline links inside a sentence (the
+   register Terms/Privacy words) stay unpadded on purpose. */
+.link-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.65rem;
+}
+.link-action-block {
+  display: flex;
+  width: fit-content;
+}
+.icon-close {
+  min-width: 2rem;
+}
+/* Compact selects (member role, voice speed) sat at 26px with
+   padding 0 4px; same floor as the link actions (round 1302). */
+.compact-select {
+  min-height: 2rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.65rem;
+}
 /* The per-message ⋯ entry stays always visible and tappable (no
    hover/long-press discovery, design batch 2), but quiet: no filled
-   pill, muted glyph at reduced opacity, full strength only on
-   hover/focus. The 32px hit area below is untouched. */
+   pill, muted glyph. Full opacity since round 1299 — at 0.55 the
+   glyph measured ~1.94:1, effectively invisible; muted at opacity 1
+   is 5.11 on bg. The 32px hit area below is untouched. */
 .msg-action {
   border-radius: 0.4rem;
   background: transparent;
   color: var(--muted);
-  opacity: 0.55;
+  opacity: 1;
   padding: 0.2rem 0.45rem;
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
 }
 .msg-action:hover,
 .msg-action:focus-visible {
@@ -156,8 +233,10 @@ select:focus-visible {
 }
 .msg-menu-item {
   border-radius: 0.4rem;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.8rem;
+  /* Padding floor (round 1302): was 0.35rem x 0.6rem / 30px. */
+  min-height: 2rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.8125rem;
   text-align: left;
   /* Round 1055: menu items carry a flat SVG icon + label. */
   display: flex;
@@ -228,7 +307,7 @@ select:focus-visible {
   height: 2rem;
 }
 .room-primary-actions .agent-add {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   padding: 0.45rem 0.7rem;
 }
 .room-invite-primary {
@@ -334,17 +413,29 @@ article.msg-own-right[data-grouped] .message-body {
    reads as a human one. The grouped AI head is a compact static
    row (not the absolute marker row) for the same reason. */
 .msg-ai-mark {
-  color: #8b7cf6;
-  font-size: 0.85rem;
+  color: var(--ai);
+  font-size: 0.8125rem;
   line-height: 1;
 }
 .msg-head.msg-head-agent-grouped > span.relative {
   flex: none;
   margin-left: auto;
 }
-/* Drawer tab strip: a fade at the right edge signals more tabs when the
-   strip actually scrolls; it only appears while scrollable, so a fully
-   visible tab row is never faded. */
+/* Chat scroll edge (round 1303, design review S8): a jumped-to
+   message head must not sit flush against the top scroll edge,
+   where its time row read as cut in half by the header. The
+   container pads scroll alignment and each message row carries
+   the same margin, so scrollIntoView lands with clear space. */
+.message-scroll {
+  scroll-padding-top: 1rem;
+}
+.message-scroll article[data-message-id] {
+  scroll-margin-top: 1rem;
+}
+/* Drawer tab strip: since round 1303 the strip wraps to two rows
+   (three tabs per row) instead of scrolling, so Vote/Events never
+   hide past the right edge at 390px. The fade only appears while
+   the strip still scrolls at narrower widths. */
 .context .tab-strip.can-scroll {
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
   mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
@@ -418,7 +509,7 @@ article.msg-own-right[data-grouped] .message-body {
 }
 .auth-card a,
 .auth-card button[type="button"]:first-of-type {
-  color: var(--accent-strong);
+  color: var(--accent-text);
 }
 .context {
   background: var(--panel) !important;
@@ -452,7 +543,7 @@ article.msg-own-right[data-grouped] .message-body {
   background: var(--accent-strong) !important;
 }
 .sidebar > button.room-demo-link {
-  color: var(--accent-strong) !important;
+  color: var(--accent-text) !important;
 }
 .room-header {
   height: auto !important;
@@ -542,7 +633,7 @@ article.msg-own-right[data-grouped] .message-body {
 }
 .agent-label {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -551,8 +642,8 @@ article.msg-own-right[data-grouped] .message-body {
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent-strong);
-  font-size: 0.72rem;
+  color: var(--accent-text);
+  font-size: 0.8125rem;
   line-height: 1;
   padding: 0.42rem 0.62rem;
   white-space: nowrap;
@@ -689,22 +780,22 @@ article.msg-own-right[data-grouped] .message-body {
   place-items: center;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 16%, white);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .agent-run-status {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 11%, white);
   color: #466e4e;
   padding: 0.18rem 0.48rem;
-  font-size: 0.72rem;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 .agent-run-detail {
   color: var(--text-soft);
 }
 .agent-run-action {
-  color: var(--accent);
-  font-size: 0.8rem;
+  color: var(--accent-text);
+  font-size: 0.8125rem;
   font-weight: 650;
 }
 .agent-run-stop,
@@ -723,7 +814,7 @@ article.msg-own-right[data-grouped] .message-body {
   background: color-mix(in srgb, var(--accent) 14%, white);
   color: #416d4a;
   padding: 0.18rem 0.45rem;
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .notification-unread {
@@ -805,9 +896,11 @@ article.msg-own-right[data-grouped] .message-body {
   color: var(--text-soft) !important;
 }
 [class*="text-[#a99dfb]"] {
-  color: var(--accent) !important;
+  color: var(--accent-text) !important;
 }
-[class*="text-red-300"] {
+[class*="text-red-300"],
+[class*="text-red-500"],
+[class*="text-red-600"] {
   color: var(--danger) !important;
 }
 [class*="text-amber-300"] {
@@ -816,7 +909,7 @@ article.msg-own-right[data-grouped] .message-body {
 [class*="text-[#b9b2ff]"],
 [class*="text-[#b9d8cb]"],
 [class*="text-[#a9d8cb]"] {
-  color: var(--accent-strong) !important;
+  color: var(--accent-text) !important;
 }
 @media (max-width: 850px) {
   html, body {
@@ -874,10 +967,10 @@ article.msg-own-right[data-grouped] .message-body {
     display: inline-flex;
     align-items: center;
     flex: 0 0 auto;
-    font-size: 1.6rem;
+    font-size: 1.5rem;
     line-height: 1;
     padding: 0.25rem 0.5rem 0.25rem 0;
-    color: var(--accent-strong);
+    color: var(--accent-text);
   }
   .mobile-demo {
     display: block;
@@ -948,7 +1041,10 @@ article.msg-own-right[data-grouped] .message-body {
     background: var(--panel);
     color: var(--text);
     padding: 0.5rem 0.75rem;
-    outline: none;
+    /* No outline:none here (round 1301): this rule sits later in the
+       file at the same specificity as input:focus-visible, so an
+       outline:none silently beat the global ring and left the
+       mobile search box with no focus indication at all. */
   }
   .context {
     display: block;

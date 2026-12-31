@@ -28,11 +28,35 @@ async function register(page: Page, name: string, email?: string, gotoUrl?: stri
     await expect(page.getByPlaceholder("Display name")).toBeVisible();
   }
   await page.getByPlaceholder("Display name").fill(name);
-  await page.getByPlaceholder("Email").fill(email || `r9-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
+  // An invite link locks the email field readOnly once the invite
+  // validation lands, and the locked value arrives a beat later;
+  // filling in between hangs on "not editable" (rounds 1293/1299
+  // member flakes). Poll until the field holds an address: fill
+  // while editable, otherwise wait for the invited value to land.
+  const emailBox = page.getByPlaceholder("Email");
+  const wantedEmail = email || `r9-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  await expect.poll(async () => {
+    const value = await emailBox.inputValue().catch(() => "");
+    if (value) return value;
+    const readOnly = await emailBox.evaluate((el) => (el as HTMLInputElement).readOnly).catch(() => true);
+    if (!readOnly) await emailBox.fill(wantedEmail, { timeout: 3000 }).catch(() => {});
+    return emailBox.inputValue().catch(() => "");
+  }, { timeout: 30000 }).toContain("@");
   await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Make plans together")).toBeVisible({ timeout: 60000 });
+  // Invite registration auto-opens the invited room, so the welcome
+  // heading may flash past (or never render) before the room view
+  // replaces it — waiting for the heading alone hung 60s on round
+  // 1293. The signed-in shell (sidebar New room) is present in
+  // both landings and is the register-success oracle.
+  // At 390px the auto-opened room hides the sidebar entirely, so
+  // neither oracle above renders once the room lands (round 1302
+  // gate: member snapshot already in-room, assertion hung 60s).
+  // The room header's Room info button is the third landing.
+  await expect(
+    page.getByText("Make plans together").or(page.locator("aside").getByRole("button", { name: /New room/ })).or(page.getByRole("button", { name: "Room info" })).first(),
+  ).toBeVisible({ timeout: 60000 });
 }
 
 async function createRoom(page: Page, name: string) {
@@ -382,7 +406,9 @@ test("a feedback rating shows a checkmark in the menu and survives reload", asyn
   // the checkmark below would prove nothing about the local update.
   await page.route("**/groups/*/messages", async (route) => {
     if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
-    await route.continue();
+    // A held GET can outlive the unroute below; continuing it
+    // then throws "Route is already handled" (round 1302 gate).
+    await route.continue().catch(() => {});
   });
   await agentArticle.hover();
   await agentArticle.getByRole("button", { name: "More actions" }).click();
@@ -1798,7 +1824,9 @@ test("a feedback rating shows a checkmark in the menu and survives reload on iPh
     // the checkmark below would prove nothing about the local update.
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
-      await route.continue();
+      // A held GET can outlive the unroute below; continuing it
+      // then throws "Route is already handled" (round 1302 gate).
+      await route.continue().catch(() => {});
     });
     await agentArticle.getByRole("button", { name: "More actions" }).click();
     await agentArticle.getByRole("button", { name: "Helpful", exact: true }).click();
@@ -2896,7 +2924,7 @@ test("the private chat dialog fits at 320px and sends (round 788)", async ({ bro
     // EXPECTED for a `truncate` element — the text is clipped with
     // an ellipsis, not overflowing — so assert geometry + the
     // ellipsis style instead of scrollWidth.)
-    const title = card.locator("div.mb-3 > b");
+    const title = card.locator("div.mb-3 > h2");
     await expect(title).toContainText("DM 320 Owner");
     const close = card.locator("div.mb-3").getByRole("button", { name: "×", exact: true });
     await expect(close).toBeVisible();
@@ -3852,7 +3880,7 @@ test("a very long room name truncates instead of pushing the menu offscreen at 3
     await expect(page.locator("header").getByText(longName.slice(0, 12))).toBeVisible();
     // The title truncates: its content is wider than its box, and
     // the box itself stays inside the viewport.
-    const title = page.locator("header b.truncate");
+    const title = page.locator("header h1 span.truncate");
     await expect(title).toBeVisible();
     await expectInside(title, "room title");
     const truncated = await title.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, overflow: getComputedStyle(el).textOverflow }));
@@ -9721,7 +9749,7 @@ test("a DM exchange syncs both ways at 390px (round 889)", async ({ browser }: {
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const ownerInput = ownerDialog.getByPlaceholder("Write a private message");
     await ownerInput.fill("dm hello 889");
     await ownerInput.press("Enter");
@@ -9732,7 +9760,7 @@ test("a DM exchange syncs both ways at 390px (round 889)", async ({ browser }: {
     await expect(member.locator(".context")).toBeVisible({ timeout: 15000 });
     await member.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const memberDialog = member.locator(".fixed.inset-0.z-50");
-    await expect(memberDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(memberDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     await expect(memberDialog.getByText("dm hello 889")).toBeVisible({ timeout: 15000 });
 
     // Member replies; the owner sees it in the still-open dialog.
@@ -11902,7 +11930,7 @@ test("private messages sync both ways at 390px (round 915)", async ({ browser }:
     console.log("round 915: member joined");
     // Owner opens a DM with the member and sends a text.
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM 915 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM 915 Member");
     await expect(ownerCard.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
     await ownerCard.getByPlaceholder("Write a private message").fill("DM 915: hello from owner");
     await ownerCard.getByRole("button", { name: "Send" }).click();
@@ -11913,7 +11941,7 @@ test("private messages sync both ways at 390px (round 915)", async ({ browser }:
     await member.reload();
     await expect(member.locator("header").getByText("DM 915 Room")).toBeVisible({ timeout: 30000 });
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM 915 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM 915 Owner");
     await expect(memberCard.getByText("DM 915: hello from owner")).toBeVisible({ timeout: 30000 });
     console.log("round 915: member sees the DM after reload");
     // Member replies in the same DM.
@@ -16546,10 +16574,10 @@ test("private messages sync live without reload at 390px (round 957)", async ({ 
     console.log("round 957: member joined");
     // Both sides open the DM and keep the dialogs open (no reload).
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM 957 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM 957 Member");
     await expect(ownerCard.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM 957 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM 957 Owner");
     await expect(memberCard.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
     console.log("round 957: both DM dialogs open");
     // Owner sends; the member's still-open dialog shows it live.
@@ -21760,10 +21788,10 @@ test("a DM file attachment arrives live and a DM image reply previews live at 39
     console.log("round 1003: member joined");
     // Both sides open the DM and keep the dialogs open (no reload).
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM File 1003 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM File 1003 Member");
     await expect(ownerCard.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM File 1003 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM File 1003 Owner");
     await expect(memberCard.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
     console.log("round 1003: both DM dialogs open");
     // Owner sends a captioned .txt attachment in the DM.
@@ -21885,9 +21913,9 @@ test("a DM voice note arrives live and a DM voice reply plays live at 390px (rou
     console.log("round 1004: member joined");
     // Both sides open the DM and keep the dialogs open (no reload).
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice 1004 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Voice 1004 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice 1004 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Voice 1004 Owner");
     console.log("round 1004: both DM dialogs open");
     // Owner records a voice note in the DM (mic is disabled until the
     // thread loads, so recordVoiceInDM waits for it to enable).
@@ -26884,7 +26912,7 @@ test("a renamed owner's name flips live in the member's already-open private cha
     // Member opens the DM to the owner and keeps the dialog open (no
     // reload after this); the header reads the old name.
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText(oldName, { timeout: 15000 });
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText(oldName, { timeout: 15000 });
     await expect(memberCard.getByText("Start a private conversation.")).toBeVisible();
     console.log("round 1043: member DM dialog open, header reads the old name");
     // Owner renames themself from the room list (round 900 pattern)
@@ -26904,14 +26932,14 @@ test("a renamed owner's name flips live in the member's already-open private cha
     // Live leg: the open dialog header must flip to the new name, the
     // old name must be gone from the member page, the dialog stays open
     // with its empty-state text untouched.
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText(newName, { timeout: 30000 });
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText(newName, { timeout: 30000 });
     await expect(member.getByText(oldName)).toHaveCount(0);
     await expect(memberCard.getByText("Start a private conversation.")).toBeVisible();
     console.log("round 1043: open DM dialog header flipped live to the new name, old name gone");
     // After two full 2.5s DM poll cycles the header still reads the
     // new name and the old name stays gone.
     await member.waitForTimeout(6000);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText(newName, { timeout: 15000 });
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText(newName, { timeout: 15000 });
     await expect(member.getByText(oldName)).toHaveCount(0);
     console.log("round 1043: two poll cycles later the header still reads the new name");
     // The dialog still works after the rename: the member sends a DM
@@ -26920,7 +26948,7 @@ test("a renamed owner's name flips live in the member's already-open private cha
     await memberCard.getByRole("button", { name: "Send" }).click();
     await expect(memberCard.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 15000 });
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText(memberName, { timeout: 15000 });
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText(memberName, { timeout: 15000 });
     await expect(ownerCard.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
     console.log("round 1043: owner sees the DM live after the rename");
     // Persistence: both sides reload and reopen the DM — the member's
@@ -26929,13 +26957,13 @@ test("a renamed owner's name flips live in the member's already-open private cha
     await member.reload();
     await expect(member.locator("header").getByText("DM Rename 1043 Room")).toBeVisible({ timeout: 30000 });
     const memberCardAfter = await openDM(member);
-    await expect(memberCardAfter.locator("div.mb-3 > b")).toContainText(newName, { timeout: 15000 });
+    await expect(memberCardAfter.locator("div.mb-3 > h2")).toContainText(newName, { timeout: 15000 });
     await expect(memberCardAfter.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
     await expect(member.getByText(oldName)).toHaveCount(0);
     await owner.reload();
     await expect(owner.locator("header").getByText("DM Rename 1043 Room")).toBeVisible({ timeout: 30000 });
     const ownerCardAfter = await openDM(owner);
-    await expect(ownerCardAfter.locator("div.mb-3 > b")).toContainText(memberName, { timeout: 15000 });
+    await expect(ownerCardAfter.locator("div.mb-3 > h2")).toContainText(memberName, { timeout: 15000 });
     await expect(ownerCardAfter.getByText("DM RENAME 1043 HELLO", { exact: true })).toBeVisible({ timeout: 30000 });
     console.log("round 1043: after reload both reopened DM dialogs still read the new name");
     const scrollWidth = await member.evaluate(() => document.documentElement.scrollWidth);
@@ -29379,9 +29407,9 @@ test("a DM send that keeps failing with 500 shows an error, keeps the text, retr
     await expect(member.locator("header").getByText("DM Fail 1065 Room")).toBeVisible();
     console.log("round 1065: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Fail 1065 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Fail 1065 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Fail 1065 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Fail 1065 Owner");
     console.log("round 1065: both DM dialogs open");
     // Leg A: plain DM send fails online — first POST 500s, one retry
     // with the same client_request_id 500s again.
@@ -29483,9 +29511,9 @@ test("a DM attachment upload that fails with 500 shows an error, keeps the text 
     await expect(member.locator("header").getByText("DM UpFail 1066 Room")).toBeVisible();
     console.log("round 1066: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM UpFail 1066 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM UpFail 1066 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM UpFail 1066 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM UpFail 1066 Owner");
     console.log("round 1066: both DM dialogs open");
     // Leg A: the DM upload POST 500s with a distinctive detail.
     uploadAttempts = 0;
@@ -29624,9 +29652,9 @@ test("a DM voice note whose message POST fails with 500 shows an error, queues n
     await expect(member.locator("header").getByText("DM Voice Fail 1067 Room")).toBeVisible();
     console.log("round 1067: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice Fail 1067 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Voice Fail 1067 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice Fail 1067 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Voice Fail 1067 Owner");
     console.log("round 1067: both DM dialogs open");
     // Leg A: the voice take uploads fine, but its message POST 500s.
     await failVoiceMessagePost(owner);
@@ -29986,9 +30014,9 @@ test("a denied microphone permission in a DM shows an error and never starts rec
     await expect(member.locator("header").getByText("DM Mic Denied 1070 Room")).toBeVisible();
     console.log("round 1070: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Mic Denied 1070 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Mic Denied 1070 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Mic Denied 1070 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Mic Denied 1070 Owner");
     console.log("round 1070: both DM dialogs open");
     // Leg A: mic denied — banner, no recording state, nothing sent.
     // The 2s refresh poll only clears "Failed to fetch" / WS /
@@ -30223,9 +30251,9 @@ test("a DM voice note whose upload POST fails with 500 shows an error, queues no
     await expect(member.locator("header").getByText("DM Voice UpFail 1072 Room")).toBeVisible();
     console.log("round 1072: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice UpFail 1072 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Voice UpFail 1072 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice UpFail 1072 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Voice UpFail 1072 Owner");
     console.log("round 1072: both DM dialogs open");
     // Leg A: the voice take's upload POST 500s — nothing else happens.
     await failVoiceUploadPost(owner);
@@ -30485,9 +30513,9 @@ test("a DM voice note whose upload POST aborts is queued offline and flushes on 
     await expect(member.locator("header").getByText("DM Voice UpAbort 1074 Room")).toBeVisible();
     console.log("round 1074: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Voice UpAbort 1074 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Voice UpAbort 1074 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Voice UpAbort 1074 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Voice UpAbort 1074 Owner");
     console.log("round 1074: both DM dialogs open");
     // Leg A: the voice take's upload POST aborts while online — the
     // take is queued offline (TypeError branch), nothing is posted.
@@ -30744,9 +30772,9 @@ test("a DM attachment upload whose POST aborts shows an error, keeps the text an
     await expect(member.locator("header").getByText("DM UpAbort 1076 Room")).toBeVisible();
     console.log("round 1076: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM UpAbort 1076 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM UpAbort 1076 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM UpAbort 1076 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM UpAbort 1076 Owner");
     console.log("round 1076: both DM dialogs open");
     // Leg A: the DM upload POST aborts while online.
     uploadAttempts = 0;
@@ -30877,9 +30905,9 @@ test("a DM text whose message POST aborts is queued offline and flushes on recov
     await expect(member.locator("header").getByText("DM Text Abort 1077 Room")).toBeVisible();
     console.log("round 1077: member joined");
     const ownerCard = await openDM(owner);
-    await expect(ownerCard.locator("div.mb-3 > b")).toContainText("DM Text Abort 1077 Member");
+    await expect(ownerCard.locator("div.mb-3 > h2")).toContainText("DM Text Abort 1077 Member");
     const memberCard = await openDM(member);
-    await expect(memberCard.locator("div.mb-3 > b")).toContainText("DM Text Abort 1077 Owner");
+    await expect(memberCard.locator("div.mb-3 > h2")).toContainText("DM Text Abort 1077 Owner");
     console.log("round 1077: both DM dialogs open");
     // Leg A: the DM text message POST aborts while online — the text
     // is queued offline (TypeError branch), nothing lands.
@@ -32437,7 +32465,9 @@ test("voting Helpful on an agent message while the feedback POST keeps failing w
     });
     await page.route("**/groups/*/messages", async (route) => {
       if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
-      await route.continue();
+      // A held GET can outlive the unroute below; continuing it
+      // then throws "Route is already handled" (round 1302 gate).
+      await route.continue().catch(() => {});
     });
     const voteHelpful = async () => {
       await agentArticle.hover();
@@ -32585,7 +32615,9 @@ test("remembering a message while the remember POST keeps failing with 500 shows
     });
     await owner.route("**/groups/*/messages", async (route) => {
       if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 10000));
-      await route.continue();
+      // A held GET can outlive the unroute below; continuing it
+      // then throws "Route is already handled" (round 1302 gate).
+      await route.continue().catch(() => {});
     });
     // Leg A: Remember while the remember POST 500s — exactly one
     // attempt (no retry), the fail banner shows the server detail, NO
@@ -37496,7 +37528,11 @@ test("an in-flight retention change never lands its error in the next account af
     await owner.getByRole("button", { name: "Room info" }).click();
     await expect(owner.locator(".context")).toHaveCount(1);
     await owner.locator(".context").getByRole("button", { name: "People" }).click();
-    await owner.locator(".context select").first().selectOption("30");
+    // By label, not .context select first(): the member-role select
+    // renders above Room settings once the member row lands, so
+    // first() raced it and selectOption("30") hung on a select with
+    // no 30 option (round-1301 gate, three 300s timeouts).
+    await owner.locator(".context").getByLabel("Automatically delete messages older than").selectOption("30");
     await createHeld;
     console.log("round 1146: retention PATCH held in flight");
     await owner.getByRole("button", { name: "Collapse side panel" }).click();
@@ -45587,7 +45623,7 @@ test("room list has one primary action and account actions live in settings at p
     const newRoomStyle = await styleOf(newRoom);
     const demoStyle = await styleOf(demo);
     const demoSparkles = await demo.locator('svg[data-icon="sparkles"]').count();
-    const roomsLabelEmpty = await aside.getByText("Rooms", { exact: true }).count();
+    const roomsLabelEmpty = await aside.getByText("Rooms", { exact: true }).evaluateAll((els) => els.filter((el) => (el as HTMLElement).getBoundingClientRect().width > 10).length);
     const exportBefore = await aside.getByRole("button", { name: "Download my data", exact: true }).count();
     const deleteBefore = await aside.getByRole("button", { name: "Delete account", exact: true }).count();
     const accountButton = aside.getByRole("button", { name: /Design Owner 1286/ });
@@ -45603,7 +45639,7 @@ test("room list has one primary action and account actions live in settings at p
     await createRoom(page, "Design Room 1286");
     await page.getByRole("button", { name: "Back to rooms" }).click();
     await expect(newRoom).toBeVisible({ timeout: 15000 });
-    const roomsLabelWithRoom = await aside.getByText("Rooms", { exact: true }).count();
+    const roomsLabelWithRoom = await aside.getByText("Rooms", { exact: true }).evaluateAll((els) => els.filter((el) => (el as HTMLElement).getBoundingClientRect().width > 10).length);
     const rowText = ((await aside.locator(".room-list > button").first().textContent()) || "").trim();
     const banner = await page.locator(".app-error").count();
     const hierarchy = newRoomStyle.bg !== "rgba(0, 0, 0, 0)" && newRoomStyle.bg !== "transparent" && newRoomStyle.weight >= 600 && demoStyle.border === "0px" && demoSparkles === 0;
@@ -46170,7 +46206,7 @@ test("message menu entry stays visible but quiet and a queued send stays promine
     const quiet = (m: typeof snap.first) =>
       m.menus === 1 && m.visible && m.w >= 32 && m.h >= 32
       && (m.bg === "rgba(0, 0, 0, 0)" || m.bg === "transparent")
-      && m.opacity > 0 && m.opacity <= 0.7 && m.icon > 0 && m.icon <= 16;
+      && m.opacity === 1 && m.icon > 0 && m.icon <= 16;
     const settled = quiet(snap.first) && quiet(snap.second) && snap.first.tick && snap.second.tick && snap.second.grouped
       && pending.stripVisible && /not sent yet/i.test(pending.strip)
       && pending.bannerBorderLeft >= 4 && pending.bannerWeight >= 600;
@@ -46180,7 +46216,7 @@ test("message menu entry stays visible but quiet and a queued send stays promine
     expect(snap.first.w, "menu entry hit area stays at least 32px wide").toBeGreaterThanOrEqual(32);
     expect(snap.first.h, "menu entry hit area stays at least 32px tall").toBeGreaterThanOrEqual(32);
     expect(snap.first.bg, "menu entry has no filled pill background").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(snap.first.opacity, "menu entry is visually muted").toBeLessThanOrEqual(0.7);
+    expect(snap.first.opacity, "menu entry is fully opaque without hover, contrast fix").toBe(1);
     expect(snap.first.icon, "menu glyph is smaller than the old 20px").toBeLessThanOrEqual(16);
     expect(snap.second.grouped, "second message stays grouped").toBe(true);
     expect(snap.second.menus, "grouped message keeps its menu entry").toBe(1);
@@ -46346,7 +46382,7 @@ test("room header has one clear hierarchy and Invite is prominent only while alo
     const byLabel = (label: string) => buttons.find((b) => b.getAttribute("aria-label") === label) || null;
     const invite = byLabel("Invite people");
     const info = byLabel("Room info");
-    const title = header.querySelector("b");
+    const title = header.querySelector("h1 span.truncate");
     const people = [...header.querySelectorAll("p, span")].find((el) => /^\d+ (person|people)/.test((el.textContent || "").trim())) || null;
     const tr = title?.getBoundingClientRect();
     const pr = people?.getBoundingClientRect();
@@ -46650,8 +46686,8 @@ test("invite dialog leads with one private link and DM lightbox is a single laye
     await page.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
     await expect(page.locator(".context").getByRole("button", { name: "Message", exact: true })).toBeVisible({ timeout: 30000 });
     await page.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
-    await expect(page.getByText(/Private chat with/)).toBeVisible({ timeout: 15000 });
-    const dm = page.locator(".fixed.inset-0.z-50").filter({ hasText: "Private chat with" });
+    await expect(page.getByRole("dialog", { name: /Private chat with/ })).toBeVisible({ timeout: 15000 });
+    const dm = page.getByRole("dialog", { name: /Private chat with/ });
     await expect(dm.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     await dm.locator('input[type="file"]').setInputFiles({ name: "dm1295.png", buffer: tinyPng, mimeType: "image/png" });
     await expect(dm.getByText("dm1295.png")).toBeVisible({ timeout: 15000 });
@@ -46667,7 +46703,7 @@ test("invite dialog leads with one private link and DM lightbox is a single laye
     await expect(lightbox).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(300);
     const dmUnderLightbox = await page.evaluate(() => {
-      const el = [...document.querySelectorAll(".fixed.inset-0.z-50")].find((n) => (n.textContent || "").includes("Private chat with")) as HTMLElement | undefined;
+      const el = [...document.querySelectorAll(".fixed.inset-0.z-50")].find((n) => (n.getAttribute("aria-label") || "").startsWith("Private chat with")) as HTMLElement | undefined;
       if (!el) return { present: false, visible: false };
       const style = getComputedStyle(el);
       return { present: true, visible: style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0 };
@@ -46862,5 +46898,1114 @@ test("settings and copy are settled across top bar, room info, invite and accoun
     expect(banner, "error banner over copy flow").toBe(0);
   } finally {
     await ctx.close();
+  }
+});
+
+test("an in-flight room voice note releases its blob after sign-out (round 1297)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #421 — in-flight resource leak.
+  // The room Message voice handler awaits the attachment
+  // fetch, then the session-generation guard drops the
+  // result when the account changed mid-flight, but the
+  // blob URL created for the outgoing account is neither
+  // shown, parked, nor revoked, so it leaks for the rest
+  // of the page session. The image preview twin was fixed
+  // earlier; loaded-player sign-out clearing only covers
+  // players that finished loading before sign-out.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1297-voiceblob-owner-${unique}@example.com`;
+  const memberEmail = `r1297-voiceblob-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  await owner.addInitScript(() => {
+    const w = window as any;
+    w.__blobCreated = [];
+    w.__blobRevoked = [];
+    const origCreate = URL.createObjectURL.bind(URL);
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (obj: any) => { const url = origCreate(obj); w.__blobCreated.push(url); return url; };
+    URL.revokeObjectURL = (url: string) => { w.__blobRevoked.push(url); origRevoke(url); };
+  });
+  let releaseGet!: () => void;
+  const getGate = new Promise<void>((r) => { releaseGet = r; });
+  let getHit!: () => void;
+  const getHeld = new Promise<void>((r) => { getHit = r; });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "Voice Blob Owner 1297", ownerEmail);
+    await registerMobile(member, "Voice Blob Member 1297", memberEmail);
+    await createRoom(owner, "Voice Blob Room 1297");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("Voice Blob Room 1297")).toBeVisible({ timeout: 30000 });
+    const wav = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64");
+    await owner.getByPlaceholder(/Share a thought/).fill("voice blob 1297");
+    await owner.locator('input[type="file"]').first().setInputFiles({ name: "blob1297.wav", buffer: wav, mimeType: "audio/wav" });
+    await expect(owner.getByText("blob1297.wav", { exact: true })).toBeVisible({ timeout: 15000 });
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    const article = owner.locator("article[data-message-id]").filter({ hasText: "voice blob 1297" }).first();
+    await expect(article.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await owner.route("**/attachments/*", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      getHit();
+      await getGate;
+      await route.continue();
+    });
+    await article.getByRole("button", { name: /Play voice note/ }).click();
+    await getHeld;
+    console.log("round 1297: voice GET held in flight");
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("Voice Blob Room 1297")).toBeVisible({ timeout: 60000 });
+    releaseGet();
+    await owner.waitForTimeout(3000);
+    const blobs = await owner.evaluate(() => ({ created: (window as any).__blobCreated as string[], revoked: (window as any).__blobRevoked as string[] }));
+    const banner = await owner.locator(".app-error").count();
+    const value = blobs.created.length > 0 && blobs.created.every((u) => blobs.revoked.includes(u)) ? "released" : "leaked";
+    console.log(`round 1297: value="${value}" banner=${banner} created=${blobs.created.length} revoked=${blobs.revoked.length}`);
+    expect(blobs.created.length, "voice blob was created after release").toBeGreaterThan(0);
+    expect(value, "in-flight voice blob released after sign-out").toBe("released");
+    expect(banner, "error banner").toBe(0);
+    const memberArticle = owner.locator("article[data-message-id]").filter({ hasText: "voice blob 1297" }).first();
+    await expect(memberArticle.getByRole("button", { name: /Play voice note/ })).toBeVisible({ timeout: 15000 });
+    await owner.unroute("**/attachments/*");
+    await memberArticle.getByRole("button", { name: /Play voice note/ }).click();
+    await expect(memberArticle.locator("audio")).toBeVisible({ timeout: 15000 });
+    console.log("round 1297: member can still play the voice note");
+  } finally {
+    releaseGet();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("an in-flight DM image preview releases its blob after sign-out (round 1298)", async ({ browser }: { browser: Browser }) => {
+  // FUNCTIONAL-FLOW PROBE #422 — in-flight resource leak.
+  // The DM image handler awaits the attachment fetch, then
+  // the session-generation guard drops the result when the
+  // account changed mid-flight, but the blob URL created
+  // for the outgoing account is neither shown, parked, nor
+  // revoked, so it leaks for the rest of the page session.
+  // The room image and room voice twins were fixed earlier;
+  // expanded-preview sign-out clearing only covers previews
+  // that finished loading before sign-out, and the earlier
+  // DM in-flight probe only released the fetch as an error.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ownerEmail = `r1298-dmblob-owner-${unique}@example.com`;
+  const memberEmail = `r1298-dmblob-member-${unique}@example.com`;
+  const ownerCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const owner = await ownerCtx.newPage();
+  const member = await memberCtx.newPage();
+  await owner.addInitScript(() => {
+    const w = window as any;
+    w.__blobCreated = [];
+    w.__blobRevoked = [];
+    const origCreate = URL.createObjectURL.bind(URL);
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (obj: any) => { const url = origCreate(obj); w.__blobCreated.push(url); return url; };
+    URL.revokeObjectURL = (url: string) => { w.__blobRevoked.push(url); origRevoke(url); };
+  });
+  let releaseGet!: () => void;
+  const getGate = new Promise<void>((r) => { releaseGet = r; });
+  let getHit!: () => void;
+  const getHeld = new Promise<void>((r) => { getHit = r; });
+  const registerMobile = async (pg: Page, name: string, email: string) => {
+    await pg.goto("/");
+    await pg.getByRole("button", { name: "Need an account? Register" }).click();
+    await pg.getByPlaceholder("Display name").fill(name);
+    await pg.getByPlaceholder("Email").fill(email);
+    await pg.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await pg.getByRole("checkbox").check();
+    await pg.getByRole("button", { name: "Create account" }).click();
+    await expect(pg.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+  };
+  try {
+    await registerMobile(owner, "DM Blob Owner 1298", ownerEmail);
+    await registerMobile(member, "DM Blob Member 1298", memberEmail);
+    await createRoom(owner, "DM Blob Room 1298");
+    const inviteUrl = await inviteByEmail(owner, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.locator("header").getByText("DM Blob Room 1298")).toBeVisible({ timeout: 30000 });
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    const card = owner.locator("div.fixed.inset-0.z-50 > div");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Add attachment" })).toBeEnabled({ timeout: 15000 });
+    await card.getByPlaceholder("Write a private message").fill("dm preview 1298");
+    await card.locator('input[type="file"]').setInputFiles({ name: "dm1298.png", buffer: tinyPng, mimeType: "image/png" });
+    await expect(card.getByText("dm1298.png", { exact: true })).toBeVisible({ timeout: 15000 });
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(card.getByRole("button", { name: /Preview image/ })).toBeVisible({ timeout: 15000 });
+    await owner.route("**/attachments/*", async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      getHit();
+      await getGate;
+      await route.continue();
+    });
+    await card.getByRole("button", { name: /Preview image/ }).click();
+    await getHeld;
+    console.log("round 1298: DM preview GET held in flight");
+    await owner.keyboard.press("Escape");
+    await expect(owner.locator("div.fixed.inset-0.z-50 > div")).toHaveCount(0);
+    await owner.getByRole("button", { name: "Collapse side panel" }).click();
+    await owner.getByRole("button", { name: "Back to rooms" }).click();
+    await owner.getByRole("button", { name: "Sign out" }).click();
+    await expect(owner.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 15000 });
+    await owner.getByPlaceholder("Email").fill(memberEmail);
+    await owner.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await owner.getByRole("button", { name: "Sign in" }).click();
+    await expect(owner.locator("header").getByText("DM Blob Room 1298")).toBeVisible({ timeout: 60000 });
+    releaseGet();
+    await owner.waitForTimeout(3000);
+    const blobs = await owner.evaluate(() => ({ created: (window as any).__blobCreated as string[], revoked: (window as any).__blobRevoked as string[] }));
+    const banner = await owner.locator(".app-error").count();
+    const value = blobs.created.length > 0 && blobs.created.every((u) => blobs.revoked.includes(u)) ? "released" : "leaked";
+    console.log(`round 1298: value="${value}" banner=${banner} created=${blobs.created.length} revoked=${blobs.revoked.length}`);
+    expect(blobs.created.length, "DM preview blob was created after release").toBeGreaterThan(0);
+    expect(value, "in-flight DM preview blob released after sign-out").toBe("released");
+    expect(banner, "error banner").toBe(0);
+    await owner.unroute("**/attachments/*");
+    await owner.getByRole("button", { name: "Room info" }).click();
+    await expect(owner.locator(".context")).toHaveCount(1);
+    await owner.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    await expect(card).toBeVisible();
+    await expect(card.getByText("dm preview 1298")).toBeVisible({ timeout: 30000 });
+    await card.getByRole("button", { name: /Preview image/ }).click();
+    await expect(card.locator("img")).toBeVisible({ timeout: 15000 });
+    const natural = await card.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth);
+    expect(natural, "member DM image preview did not load").toBeGreaterThan(0);
+    console.log("round 1298: member can still preview the DM image");
+  } finally {
+    releaseGet();
+    await ownerCtx.close();
+    await memberCtx.close();
+  }
+});
+
+test("contrast tokens meet WCAG AA across text, primary, badge and menu surfaces at 390px (round 1299)", async ({ browser }: { browser: Browser }) => {
+  // Design review 2026-12-30 S1 / group 1: the token layer itself was
+  // below AA — muted captions 3.68-4.01, accent-as-text 2.77-3.74,
+  // primary-button text 4.36, warm kicker 3.01, AI mark 3.19, the
+  // grouped tick/menu glyphs ~1.94 at 0.55 opacity, the unread badge
+  // ~3.76 and menu Delete ~3.93. Enumerate the main foreground /
+  // background combinations from computed styles (tokens plus the
+  // real elements) and require >= 4.5 for text.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const memberCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const member = await memberCtx.newPage();
+  const measure = (p: Page) => p.evaluate(() => {
+    const parse = (s: string) => {
+      const srgb = s.match(/color\(srgb ([^)]+)\)/);
+      if (srgb) {
+        const parts = srgb[1].split(/[ /]+/).filter(Boolean).map((x) => parseFloat(x));
+        return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 ? parts[3] : 1 };
+      }
+      const m = s.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const parts = m[1].split(",").map((x) => parseFloat(x));
+      return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+    };
+    const lum = (c: { r: number; g: number; b: number }) => {
+      const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+    };
+    const ratio = (fgS: string, bgS: string, opacity = 1) => {
+      const fg = parse(fgS); const bg = parse(bgS);
+      if (!fg || !bg) return -1;
+      const a = fg.a * opacity;
+      const eff = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
+      const l1 = lum(eff); const l2 = lum(bg);
+      return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+    };
+    const root = getComputedStyle(document.documentElement);
+    const token = (name: string) => root.getPropertyValue(name).trim();
+    const probe = document.createElement("div");
+    document.body.appendChild(probe);
+    const combo = (fg: string, bg: string) => {
+      probe.style.color = fg; probe.style.background = bg;
+      const cs = getComputedStyle(probe);
+      return ratio(cs.color, cs.backgroundColor);
+    };
+    const combos: Record<string, number> = {
+      mutedBg: combo("var(--muted)", "var(--bg)"),
+      mutedPanel: combo("var(--muted)", "var(--panel)"),
+      mutedRaised: combo("var(--muted)", "var(--panel-raised)"),
+      accentTextBg: combo("var(--accent-text)", "var(--bg)"),
+      accentTextPanel: combo("var(--accent-text)", "var(--panel)"),
+      accentTextRaised: combo("var(--accent-text)", "var(--panel-raised)"),
+      accentStrongPanel: combo("var(--accent-strong)", "var(--panel)"),
+      primaryText: combo("var(--accent-contrast)", "var(--accent)"),
+      primaryHoverText: combo("var(--accent-contrast)", "var(--accent-strong)"),
+      warmPanel: combo("var(--warm)", "var(--panel)"),
+      warmBg: combo("var(--warm)", "var(--bg)"),
+      aiBg: combo("var(--ai)", "var(--bg)"),
+      aiBubble: combo("var(--ai)", "#efeafd"),
+      badgeText: combo("#ffffff", "var(--danger)"),
+      deleteMenu: combo("var(--danger)", "#e5e9e1"),
+      placeholderField: combo("var(--muted)", "var(--bg)"),
+    };
+    probe.remove();
+    const elRatio = (el: Element | null, bgEl?: Element | null) => {
+      if (!el) return -1;
+      const cs = getComputedStyle(el as HTMLElement);
+      let bg = bgEl ? getComputedStyle(bgEl as HTMLElement).backgroundColor : "rgba(0, 0, 0, 0)";
+      if (!bgEl) {
+        let node: Element | null = el;
+        while (node && (bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) {
+          bg = getComputedStyle(node as HTMLElement).backgroundColor;
+          node = node.parentElement;
+        }
+      }
+      return ratio(cs.color, bg, Number(cs.opacity));
+    };
+    const byText = (sel: string, text: string) => [...document.querySelectorAll(sel)].find((e) => (e.textContent || "").trim() === text) || null;
+    const articles = [...document.querySelectorAll("article[data-message-id]")];
+    const grouped = articles.find((a) => a.hasAttribute("data-grouped")) || null;
+    const tick = grouped ? [...grouped.querySelectorAll(".msg-head span")].find((s) => (s.textContent || "").includes("✓")) || null : null;
+    const menuBtn = grouped?.querySelector(".msg-head .msg-action") || null;
+    const composer = document.querySelector("textarea[placeholder]") as HTMLElement | null;
+    let placeholder = -1;
+    if (composer) {
+      const pcs = getComputedStyle(composer, "::placeholder");
+      placeholder = ratio(pcs.color, getComputedStyle(composer).backgroundColor === "rgba(0, 0, 0, 0)" ? "rgb(251, 250, 247)" : getComputedStyle(composer).backgroundColor, Number(pcs.opacity));
+    }
+    const badge = [...document.querySelectorAll("button span")].find((s) => /^\d+\+?$/.test((s.textContent || "").trim()) && (s.className || "").includes("rounded-full")) || null;
+    return {
+      combos,
+      tokens: { accentText: token("--accent-text"), ai: token("--ai"), muted: token("--muted"), accent: token("--accent"), accentContrast: token("--accent-contrast") },
+      forgot: elRatio(byText("a", "Forgot password?")),
+      signIn: elRatio(byText("button", "Sign in")),
+      kicker: elRatio(document.querySelector(".welcome-kicker")),
+      invite: elRatio(document.querySelector('button[aria-label="Invite people"]')),
+      newRoom: elRatio([...document.querySelectorAll("aside button")].find((b) => (b.textContent || "").includes("New room")) || null),
+      time: elRatio(document.querySelector("article[data-message-id] time")),
+      tick: elRatio(tick),
+      menuGlyph: elRatio(menuBtn),
+      menuOpacity: menuBtn ? Number(getComputedStyle(menuBtn as HTMLElement).opacity) : -1,
+      deleteItem: elRatio([...document.querySelectorAll(".msg-menu button")].find((e) => (e.textContent || "").includes("Delete")) || null, document.querySelector(".msg-menu")),
+      placeholder,
+      badge: badge ? elRatio(badge, badge) : -1,
+      badgePresent: Boolean(badge),
+      debug: { composer: composer ? composer.tagName + ":" + (composer.getAttribute("placeholder") || "") : "none", phColor: composer ? getComputedStyle(composer, "::placeholder").color : "", menuButtons: [...document.querySelectorAll(".msg-menu button")].map((e) => (e.textContent || "").trim()).join("|") },
+    };
+  });
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 30000 });
+    const auth = await measure(page);
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Contrast Owner 1299");
+    await page.getByPlaceholder("Email").fill(`r1299-owner-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    const list = await measure(page);
+    await createRoom(page, "Contrast Room 1299");
+    await sendMessage(page, "CONTRAST1299 first message");
+    await sendMessage(page, "CONTRAST1299 second message");
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("article[data-message-id]")].some((a) => a.hasAttribute("data-grouped"))), { timeout: 15000 }).toBe(true);
+    const room = await measure(page);
+    const firstArticle = page.locator("article[data-message-id]").filter({ hasText: "CONTRAST1299 first" }).first();
+    await firstArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(firstArticle.getByRole("menu").getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+    const menu = await measure(page);
+    await page.keyboard.press("Escape");
+    // Unread badge: member joins and writes while the owner is back
+    // on the room list, so the bell badge carries a count.
+    const memberEmail = `r1299-member-${unique}@example.com`;
+    const inviteUrl = await inviteByEmail(page, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.getByPlaceholder("Display name")).toBeVisible({ timeout: 30000 });
+    await member.getByPlaceholder("Display name").fill("Contrast Member 1299");
+    // Invite validation locks the email readOnly and the locked
+    // value lands a beat later; poll like register() does.
+    const memberEmailBox = member.getByPlaceholder("Email");
+    await expect.poll(async () => {
+      const value = await memberEmailBox.inputValue().catch(() => "");
+      if (value) return value;
+      const readOnly = await memberEmailBox.evaluate((el) => (el as HTMLInputElement).readOnly).catch(() => true);
+      if (!readOnly) await memberEmailBox.fill(memberEmail, { timeout: 3000 }).catch(() => {});
+      return memberEmailBox.inputValue().catch(() => "");
+    }, { timeout: 30000 }).toContain("@");
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("header").getByText("Contrast Room 1299")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await sendMessage(member, "CONTRAST1299 member hello");
+    await expect.poll(async () => (await measure(page)).badgePresent, { timeout: 30000 }).toBe(true).catch(() => {});
+    const badgeSnap = await measure(page);
+    const ratios: Record<string, number> = {
+      ...auth.combos,
+      forgot: auth.forgot, signIn: auth.signIn, kicker: auth.kicker,
+      newRoom: list.newRoom,
+      invite: room.invite, time: room.time, tick: room.tick,
+      menuGlyph: room.menuGlyph, placeholder: room.placeholder,
+      deleteItem: menu.deleteItem,
+      badge: badgeSnap.badgePresent ? badgeSnap.badge : auth.combos.badgeText,
+    };
+    const failing = Object.entries(ratios).filter(([, v]) => v >= 0 && v < 4.5).map(([k, v]) => `${k}=${v}`);
+    const tokensOk = Boolean(auth.tokens.accentText && auth.tokens.ai);
+    const settled = failing.length === 0 && tokensOk && room.menuOpacity === 1;
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1299: value="${settled ? "aa-pass" : "aa-fail"}" banner=${banner} ratios=${JSON.stringify(ratios)} failing=${JSON.stringify(failing)} tokens=${JSON.stringify(auth.tokens)} menuOpacity=${room.menuOpacity} badgePresent=${badgeSnap.badgePresent} debug=${JSON.stringify({ room: room.debug, menu: menu.debug })}`);
+    expect(tokensOk, "accent-text and ai tokens are defined").toBe(true);
+    for (const [name, value] of Object.entries(ratios)) {
+      if (value >= 0) expect(value, `${name} contrast >= 4.5`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(room.menuOpacity, "grouped menu glyph is fully opaque without hover").toBe(1);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+    await memberCtx.close();
+  }
+});
+
+test("small text collapses to the caption/meta/control tiers with nothing below 11px at 390px (round 1300)", async ({ browser }: { browser: Browser }) => {
+  // Design review 2026-12-30 S3 / group 2: the three small-text tiers
+  // in design.md (caption 11 / meta 12 / control 13) had not closed —
+  // seven text-[10px] spots (room preview time, unread badge, poll
+  // voter count, three decision pills, objected-by), the Room info
+  // members-can-add <small> nested in text-xs compounding to 9.6px
+  // (bare <small> is 80%, so it also made 12.8px in 16px parents,
+  // e.g. the Owner role), .proactive-active at 0.68rem (10.88px), and
+  // the 0.7/0.72/0.8/0.85rem scatter (11.2/11.52/12.8/13.6px). Scan
+  // the visible text of the real surfaces plus class probes for the
+  // surfaces this flow does not render (agent chip/status, proactive
+  // pill, AI mark), and source-scan for the poll/decision pills.
+  // Every visible size must be an allowed tier: 11/12/13 small,
+  // 14 dense body, 16 body, then the 18/20/24/30/36 heading scale.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const memberCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const member = await memberCtx.newPage();
+  const scan = (p: Page) => p.evaluate(() => {
+    const allowed = [11, 12, 13, 14, 16, 18, 20, 24, 30, 36];
+    const offenders: string[] = [];
+    const seen = new Set<string>();
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.namespaceURI && el.namespaceURI.includes("svg")) continue;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "script" || tag === "style" || tag === "option") continue;
+      const direct = [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent || "").trim().length > 0);
+      if (!direct) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const cs = getComputedStyle(el as HTMLElement);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+      const size = Math.round(parseFloat(cs.fontSize) * 100) / 100;
+      if (!allowed.includes(size)) {
+        const key = `${tag}.${(el as HTMLElement).className} ${size}px "${(el.textContent || "").trim().slice(0, 40)}"`;
+        if (!seen.has(key)) { seen.add(key); offenders.push(key); }
+      }
+    }
+    const sizeOf = (el: Element | null) => (el ? Math.round(parseFloat(getComputedStyle(el as HTMLElement).fontSize) * 100) / 100 : -1);
+    const badge = [...document.querySelectorAll("button span")].find((s) => /^\d+\+?$/.test((s.textContent || "").trim()) && (s.className || "").includes("bg-[var(--danger)]")) || null;
+    const membersSmall = [...document.querySelectorAll("small")].find((s) => (s.textContent || "").includes("Members manage only")) || null;
+    return {
+      offenders,
+      previewTime: sizeOf(document.querySelector(".room-preview-time")),
+      badge: sizeOf(badge),
+      badgePresent: Boolean(badge),
+      msgAction: sizeOf(document.querySelector(".msg-action")),
+      menuItem: sizeOf(document.querySelector(".msg-menu-item")),
+      headerAgentAdd: sizeOf(document.querySelector(".room-primary-actions .agent-add")),
+      memberRole: sizeOf(document.querySelector(".member-role")),
+      membersSmall: sizeOf(membersSmall),
+    };
+  });
+  const classProbes = (p: Page) => p.evaluate(() => {
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:0;bottom:0;z-index:9999;background:#fff";
+    host.innerHTML = [
+      '<button class="small-primary" data-probe="smallPrimary">Create</button>',
+      '<button class="msg-action" data-probe="msgAction">⋯</button>',
+      '<button class="msg-menu-item" data-probe="menuItem">Delete</button>',
+      '<span class="msg-ai-mark" data-probe="aiMark">✦</span>',
+      '<span class="welcome-kicker" data-probe="kicker">A shared space</span>',
+      '<span class="agent-label" data-probe="agentLabel">Helpers</span>',
+      '<button class="agent-chip" data-probe="agentChip">Planner</button>',
+      '<button class="agent-add" data-probe="agentAdd">Add helper</button>',
+      '<span class="agent-panel-heading"><button class="agent-add" data-probe="panelAgentAdd">Add helper</button></span>',
+      '<span class="room-primary-actions"><button class="agent-add" data-probe="headerAgentAdd">Add helper</button></span>',
+      '<span class="agent-run-status" data-probe="runStatus">Running</span>',
+      '<button class="agent-run-action" data-probe="runAction">Retry</button>',
+      '<span class="proactive-active" data-probe="proactive">Active</span>',
+      '<span class="text-xs"><small data-probe="nestedSmall">Members manage only their own helpers.</small></span>',
+      '<small data-probe="bareSmall">Owner</small>',
+    ].join("");
+    document.body.appendChild(host);
+    const sizes: Record<string, number> = {};
+    for (const el of host.querySelectorAll("[data-probe]")) {
+      sizes[el.getAttribute("data-probe") || ""] = Math.round(parseFloat(getComputedStyle(el as HTMLElement).fontSize) * 100) / 100;
+    }
+    host.remove();
+    return sizes;
+  });
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 30000 });
+    const auth = await scan(page);
+    const probes = await classProbes(page);
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Type Owner 1300");
+    await page.getByPlaceholder("Email").fill(`r1300-owner-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    const list = await scan(page);
+    await createRoom(page, "Type Room 1300");
+    await sendMessage(page, "TYPE1300 first message");
+    await sendMessage(page, "TYPE1300 second message");
+    const room = await scan(page);
+    const firstArticle = page.locator("article[data-message-id]").filter({ hasText: "TYPE1300 first" }).first();
+    await firstArticle.getByRole("button", { name: "More actions" }).click();
+    await expect(firstArticle.getByRole("menu").getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+    const menu = await scan(page);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.getByText("People", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const drawer = await scan(page);
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    // Unread badge + room preview time: member joins and writes while
+    // the owner is back on the room list.
+    const memberEmail = `r1300-member-${unique}@example.com`;
+    const inviteUrl = await inviteByEmail(page, memberEmail);
+    await member.goto(inviteUrl);
+    await expect(member.getByPlaceholder("Display name")).toBeVisible({ timeout: 30000 });
+    await member.getByPlaceholder("Display name").fill("Type Member 1300");
+    await member.getByPlaceholder("Email").fill(memberEmail);
+    await member.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await member.getByRole("checkbox").check();
+    await member.getByRole("button", { name: "Create account" }).click();
+    await expect(member.locator("header").getByText("Type Room 1300")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await sendMessage(member, "@Type Owner 1300 TYPE1300 member hello");
+    await expect.poll(async () => (await scan(page)).previewTime, { timeout: 30000 }).toBeGreaterThan(0).catch(() => {});
+    const back = await scan(page);
+    // Sit in a second room so the bell unread badge itself renders
+    // (re-entering the first room would clear the notification).
+    await createRoom(page, "Type Room 1300 B");
+    await expect.poll(async () => (await scan(page)).badgePresent, { timeout: 30000 }).toBe(true).catch(() => {});
+    const reenter = await scan(page);
+    // Source scan for the surfaces this flow does not render (poll
+    // voter count, decision pills, objected-by): no text-[Npx] or
+    // font-size value outside the allowed tiers anywhere in app/.
+    const allowedPx = new Set([11, 12, 13, 14, 16, 18, 20, 24, 30, 36]);
+    const allowedRem = new Set([0.6875, 0.75, 0.8125, 0.875, 1, 1.125, 1.25, 1.5, 1.875, 2.25]);
+    const sourceOffenders: string[] = [];
+    for (const rel of ["app/page.tsx", "app/globals.css", "app/account-action.css", "app/reset-password/page.tsx"]) {
+      const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+      for (const m of src.matchAll(/text-\[(\d+(?:\.\d+)?)px\]/g)) {
+        if (!allowedPx.has(parseFloat(m[1]))) sourceOffenders.push(`${rel} text-[${m[1]}px]`);
+      }
+      for (const m of src.matchAll(/font-size:\s*(\d+(?:\.\d+)?)(rem|px)/g)) {
+        const ok = m[2] === "rem" ? allowedRem.has(parseFloat(m[1])) : allowedPx.has(parseFloat(m[1]));
+        if (!ok) sourceOffenders.push(`${rel} font-size:${m[1]}${m[2]}`);
+      }
+      for (const m of src.matchAll(/fontSize:\s*"(\d+(?:\.\d+)?)rem"/g)) {
+        if (!allowedRem.has(parseFloat(m[1]))) sourceOffenders.push(`${rel} fontSize:${m[1]}rem`);
+      }
+    }
+    const offenders = [...auth.offenders, ...list.offenders, ...room.offenders, ...menu.offenders, ...drawer.offenders, ...back.offenders, ...reenter.offenders];
+    const expectedProbes: Record<string, number> = {
+      smallPrimary: 13, msgAction: 11, menuItem: 13, aiMark: 13, kicker: 12,
+      agentLabel: 12, agentChip: 13, agentAdd: 13, panelAgentAdd: 12,
+      headerAgentAdd: 13, runStatus: 11, runAction: 13, proactive: 11,
+      nestedSmall: 12, bareSmall: 12,
+    };
+    const specifics: Record<string, number> = {
+      previewTime: back.previewTime, badge: reenter.badge, msgAction: room.msgAction,
+      menuItem: menu.menuItem, headerAgentAdd: room.headerAgentAdd,
+      memberRole: drawer.memberRole, membersSmall: drawer.membersSmall,
+    };
+    const expectedSpecifics: Record<string, number> = {
+      previewTime: 11, badge: 11, msgAction: 11, menuItem: 13,
+      headerAgentAdd: 13, memberRole: 12, membersSmall: 12,
+    };
+    const settled = offenders.length === 0 && sourceOffenders.length === 0
+      && Object.entries(expectedProbes).every(([k, v]) => probes[k] === v)
+      && Object.entries(expectedSpecifics).every(([k, v]) => specifics[k] === v);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1300: value="${settled ? "tiers-pass" : "tiers-fail"}" banner=${banner} offenders=${JSON.stringify(offenders)} sourceOffenders=${JSON.stringify(sourceOffenders)} probes=${JSON.stringify(probes)} specifics=${JSON.stringify(specifics)} badgePresent=${reenter.badgePresent}`);
+    expect(offenders, "no visible text outside the allowed size tiers").toEqual([]);
+    expect(sourceOffenders, "no off-tier font-size values in source").toEqual([]);
+    for (const [name, value] of Object.entries(expectedProbes)) {
+      expect(probes[name], `${name} probe size`).toBe(value);
+    }
+    for (const [name, value] of Object.entries(expectedSpecifics)) {
+      expect(specifics[name], `${name} rendered size`).toBe(value);
+    }
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+    await memberCtx.close();
+  }
+});
+
+test("keyboard focus ring is a solid outline at 3:1 or better on links, controls and mobile search at 390px (round 1301)", async ({ browser }: { browser: Browser }) => {
+  // Design review 2026-12-30 S2 / group 3: the global focus ring was
+  // 3px color-mix(--focus #8bb994 70%, transparent), an effective
+  // ~1.66:1 on bg / ~1.71:1 on panel — far under the 3:1 essential-UI
+  // floor. The mobile search input had no focus indication at all
+  // (.mobile-search-row input { outline: none } sat later in the file
+  // at equal specificity and beat input:focus-visible), and links
+  // were outside the focus-visible selector, falling back to the
+  // browser's default 1px ring. Tab through the real auth and room
+  // surfaces and require every stop to carry a solid outline at
+  // least 2px wide whose effective color (alpha composited over the
+  // surrounding background) clears 3:1; source-scan globals.css and
+  // design.md so the selector/token cannot silently regress (the
+  // select arm is covered there — no select renders in this flow).
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  type Stop = { tag: string; label: string; style: string; width: number; ratio: number; inMobileSearch: boolean; placeholder: string };
+  const collectStops = async (p: Page, max: number): Promise<Stop[]> => {
+    // A sentinel at the top of <body> resets the sequential-focus
+    // starting point to the document start (blur alone keeps it at
+    // the last clicked control, skipping the header stops).
+    await p.evaluate(() => {
+      const sentinel = document.createElement("div");
+      sentinel.id = "r1301-sentinel";
+      sentinel.tabIndex = -1;
+      document.body.prepend(sentinel);
+      sentinel.focus();
+    });
+    const stops: Stop[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < max; i++) {
+      await p.keyboard.press("Tab");
+      if (i === 0) await p.evaluate(() => document.getElementById("r1301-sentinel")?.remove());
+      const stop = await p.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return null;
+        const parse = (s: string) => {
+          const srgb = s.match(/color\(srgb ([^)]+)\)/);
+          if (srgb) {
+            const parts = srgb[1].split(/[ /]+/).filter(Boolean).map((x) => parseFloat(x));
+            return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 ? parts[3] : 1 };
+          }
+          const m = s.match(/rgba?\(([^)]+)\)/);
+          if (!m) return null;
+          const parts = m[1].split(",").map((x) => parseFloat(x));
+          return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+        };
+        const lum = (c: { r: number; g: number; b: number }) => {
+          const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+          return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+        };
+        const cs = getComputedStyle(el);
+        // The ring sits at outline-offset outside the element, so the
+        // adjacent background is the nearest painted ancestor, not
+        // the element's own fill (a primary button's ring lies on
+        // the panel around it).
+        let bgS = "rgb(251, 250, 247)";
+        let node: Element | null = el.parentElement;
+        while (node) {
+          const b = getComputedStyle(node as HTMLElement).backgroundColor;
+          if (b && b !== "rgba(0, 0, 0, 0)" && b !== "transparent") { bgS = b; break; }
+          node = node.parentElement;
+        }
+        const fg = parse(cs.outlineColor);
+        const bg = parse(bgS);
+        let ratio = -1;
+        if (fg && bg) {
+          const eff = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a) };
+          const l1 = lum(eff); const l2 = lum(bg);
+          ratio = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+        }
+        const rect = el.getBoundingClientRect();
+        return {
+          tag: el.tagName.toLowerCase(),
+          label: (el.getAttribute("aria-label") || el.getAttribute("placeholder") || (el.textContent || "").trim()).slice(0, 40),
+          style: cs.outlineStyle,
+          width: Math.round(parseFloat(cs.outlineWidth) * 100) / 100,
+          ratio,
+          inMobileSearch: Boolean(el.closest(".mobile-search-row")),
+          placeholder: el.getAttribute("placeholder") || "",
+          key: `${el.tagName}|${el.getAttribute("aria-label") || ""}|${(el.textContent || "").trim().slice(0, 30)}|${Math.round(rect.x)},${Math.round(rect.y)}`,
+        };
+      });
+      if (!stop) break;
+      if (seen.has(stop.key)) break;
+      seen.add(stop.key);
+      stops.push({ tag: stop.tag, label: stop.label, style: stop.style, width: stop.width, ratio: stop.ratio, inMobileSearch: stop.inMobileSearch, placeholder: stop.placeholder });
+    }
+    return stops;
+  };
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 30000 });
+    const authStops = await collectStops(page, 25);
+    const tokenRatios = await page.evaluate(() => {
+      const parse = (s: string) => {
+        const m = s.match(/rgba?\(([^)]+)\)/);
+        if (!m) return null;
+        const parts = m[1].split(",").map((x) => parseFloat(x));
+        return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+      };
+      const lum = (c: { r: number; g: number; b: number }) => {
+        const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+      };
+      const probe = document.createElement("div");
+      document.body.appendChild(probe);
+      const combo = (fg: string, bg: string) => {
+        probe.style.color = fg; probe.style.background = bg;
+        const cs = getComputedStyle(probe);
+        const f = parse(cs.color); const b = parse(cs.backgroundColor);
+        if (!f || !b) return -1;
+        const eff = { r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a) };
+        const l1 = lum(eff); const l2 = lum(b);
+        return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+      };
+      const out = {
+        focus: getComputedStyle(document.documentElement).getPropertyValue("--focus").trim(),
+        bg: combo("var(--focus)", "var(--bg)"),
+        panel: combo("var(--focus)", "var(--panel)"),
+        raised: combo("var(--focus)", "var(--panel-raised)"),
+        menu: combo("var(--focus)", "#e5e9e1"),
+      };
+      probe.remove();
+      return out;
+    });
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Focus Owner 1301");
+    await page.getByPlaceholder("Email").fill(`r1301-owner-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Focus Room 1301");
+    await sendMessage(page, "FOCUS1301 hello");
+    await page.getByRole("button", { name: "Search messages" }).click();
+    await expect(page.locator(".mobile-search-row input")).toBeVisible({ timeout: 15000 });
+    const roomStops = await collectStops(page, 40);
+    // Source scan: the ring rule itself — links inside the selector,
+    // no translucent color-mix outline, no outline:none left on the
+    // mobile search input, and design.md carrying the --focus token.
+    const globals = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const design = fs.readFileSync(path.join(process.cwd(), "..", "..", "docs/design.md"), "utf8");
+    const sourceOffenders: string[] = [];
+    if (!/(^|[\s,])a:focus-visible/m.test(globals)) sourceOffenders.push("a:focus-visible missing from selector");
+    for (const sel of ["button:focus-visible", "input:focus-visible", "textarea:focus-visible", "select:focus-visible"]) {
+      if (!globals.includes(sel)) sourceOffenders.push(`${sel} missing from selector`);
+    }
+    if (/outline:[^;]*color-mix\([^;]*transparent/.test(globals)) sourceOffenders.push("translucent color-mix outline remains");
+    const mobileSearchRule = globals.match(/\.mobile-search-row input \{([^}]*)\}/);
+    if (!mobileSearchRule) sourceOffenders.push(".mobile-search-row input rule missing");
+    else if (/outline:\s*none/.test(mobileSearchRule[1])) sourceOffenders.push(".mobile-search-row input outline:none remains");
+    if (!design.includes("`--focus`")) sourceOffenders.push("design.md --focus token row missing");
+    const stops = [...authStops, ...roomStops];
+    const failing = stops
+      .filter((s) => s.style !== "solid" || s.width < 2 || s.ratio < 3)
+      .map((s) => `${s.tag}:"${s.label}" style=${s.style} width=${s.width} ratio=${s.ratio}${s.inMobileSearch ? " (mobile-search)" : ""}`);
+    const linkStop = authStops.find((s) => s.tag === "a") || null;
+    const searchStop = roomStops.find((s) => s.inMobileSearch && s.tag === "input") || null;
+    const composerStop = roomStops.find((s) => s.tag === "textarea") || null;
+    const primaryStop = authStops.find((s) => s.tag === "button" && s.label === "Sign in") || null;
+    const tokenOk = [tokenRatios.bg, tokenRatios.panel, tokenRatios.raised, tokenRatios.menu].every((v) => v >= 3);
+    const settled = failing.length === 0 && sourceOffenders.length === 0 && tokenOk
+      && Boolean(linkStop && searchStop && composerStop && primaryStop);
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1301: value="${settled ? "focus-pass" : "focus-fail"}" banner=${banner} stops=${stops.length} authStops=${authStops.length} roomStops=${roomStops.length} failing=${JSON.stringify(failing)} tokenRatios=${JSON.stringify(tokenRatios)} link=${JSON.stringify(linkStop)} search=${JSON.stringify(searchStop)} composer=${JSON.stringify(composerStop)} primary=${JSON.stringify(primaryStop)} sourceOffenders=${JSON.stringify(sourceOffenders)}`);
+    expect(linkStop, "Tab reaches a link on the auth surface").toBeTruthy();
+    expect(searchStop, "Tab reaches the mobile search input").toBeTruthy();
+    expect(composerStop, "Tab reaches the composer textarea").toBeTruthy();
+    expect(primaryStop, "Tab reaches the Sign in primary button").toBeTruthy();
+    expect(failing, "every Tab stop carries a solid >=2px outline at >=3:1").toEqual([]);
+    expect(sourceOffenders, "focus rule source is settled").toEqual([]);
+    for (const [name, value] of Object.entries(tokenRatios)) {
+      if (typeof value === "number") expect(value, `--focus on ${name} >= 3`).toBeGreaterThanOrEqual(3);
+    }
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("link-style controls meet the padding floor and invite keeps one filled primary at 390px (round 1302)", async ({ browser }: { browser: Browser }) => {
+  // Design review 2026-12-30 S5+S6 / group 4: link-style buttons
+  // sat below the primary button's 0.5rem x 0.8rem padding floor
+  // and under 32px tall (footer links 16px, Revoke 16px,
+  // Remove/Transfer/Message padding 0, Use a code instead flush
+  // against Invite, Advanced settings / Show password 24px,
+  // message menu items 30px, member role select 26px, dialog x
+  // 16x24), and the invite dialog showed two filled primaries at
+  // once (Invite + Copy link). Measure the real surfaces at
+  // 390px: every named control clears h>=32 with padding at the
+  // floor, Use a code sits on its own line with a real gap, and
+  // Copy link / Copy code are bordered secondaries so Invite is
+  // the only filled button in the dialog.
+  test.setTimeout(300_000);
+  const unique = Date.now();
+  const memberEmail = `r1302-member-${unique}@example.com`;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  type Geom = { w: number; h: number; pt: number; pb: number; pl: number; pr: number; bg: string; borderTop: number; x: number; y: number };
+  const measure = async (loc: Locator): Promise<Geom> => loc.evaluate((el) => {
+    const cs = getComputedStyle(el as HTMLElement);
+    const r = (el as HTMLElement).getBoundingClientRect();
+    const num = (v: string) => Math.round(parseFloat(v) * 10) / 10;
+    return {
+      w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
+      pt: num(cs.paddingTop), pb: num(cs.paddingBottom), pl: num(cs.paddingLeft), pr: num(cs.paddingRight),
+      bg: cs.backgroundColor, borderTop: num(cs.borderTopWidth),
+      x: Math.round(r.x * 10) / 10, y: Math.round(r.y * 10) / 10,
+    };
+  });
+  const geoms: Record<string, Geom> = {};
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 30000 });
+    geoms.footerPrivacy = await measure(page.getByRole("link", { name: "Privacy", exact: true }));
+    geoms.footerTerms = await measure(page.getByRole("link", { name: "Terms", exact: true }));
+    geoms.footerData = await measure(page.getByRole("link", { name: "Data deletion", exact: true }));
+    geoms.forgot = await measure(page.getByRole("link", { name: "Forgot password?" }));
+    geoms.showPassword = await measure(page.getByRole("button", { name: "Show password" }));
+    geoms.switchRegister = await measure(page.getByRole("button", { name: "Need an account? Register" }));
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Targets Owner 1302");
+    await page.getByPlaceholder("Email").fill(`r1302-owner-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    await createRoom(page, "Targets Room 1302");
+    await sendMessage(page, "TARGETS1302 hello");
+    const article = page.locator("article[data-message-id]").filter({ hasText: "TARGETS1302 hello" }).first();
+    await article.getByRole("button", { name: "More actions" }).click();
+    await expect(page.locator(".msg-menu-item").first()).toBeVisible({ timeout: 15000 });
+    const menuCount = await page.locator(".msg-menu-item").count();
+    geoms.menuFirst = await measure(page.locator(".msg-menu-item").first());
+    geoms.menuLast = await measure(page.locator(".msg-menu-item").last());
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    await expect(page.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    const modal = page.locator(".fixed.inset-0.z-50").filter({ hasText: "Invite someone to this room" });
+    geoms.modalClose = await measure(modal.getByRole("button", { name: "×" }));
+    geoms.invitePrimary = await measure(modal.getByRole("button", { name: "Invite", exact: true }));
+    geoms.useCode = await measure(modal.getByRole("button", { name: "Use a code instead" }));
+    const useCodeGap = Math.round((geoms.useCode.y - (geoms.invitePrimary.y + geoms.invitePrimary.h)) * 10) / 10;
+    await page.getByPlaceholder("Their email").fill(memberEmail);
+    await modal.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(modal.getByRole("button", { name: "Copy link" })).toBeVisible({ timeout: 30000 });
+    const inviteUrl = ((await page.locator("text=/\\?invite=/").first().textContent()) || "").trim();
+    expect(inviteUrl).toBeTruthy();
+    geoms.copyLink = await measure(modal.getByRole("button", { name: "Copy link" }));
+    await expect(modal.getByRole("button", { name: "Revoke", exact: true })).toBeVisible({ timeout: 30000 });
+    geoms.revoke = await measure(modal.getByRole("button", { name: "Revoke", exact: true }));
+    const filledAfterLink = await modal.evaluate((el) => [...el.querySelectorAll("button")].filter((b) => getComputedStyle(b as HTMLElement).backgroundColor === "rgb(79, 125, 88)").map((b) => (b.textContent || "").trim()));
+    await modal.getByRole("button", { name: "Use a code instead" }).click();
+    await expect(modal.getByRole("button", { name: "Copy code" })).toBeVisible({ timeout: 15000 });
+    geoms.copyCode = await measure(modal.getByRole("button", { name: "Copy code" }));
+    const filledAfterCode = await modal.evaluate((el) => [...el.querySelectorAll("button")].filter((b) => getComputedStyle(b as HTMLElement).backgroundColor === "rgb(79, 125, 88)").map((b) => (b.textContent || "").trim()));
+    await modal.getByRole("button", { name: "×" }).click();
+    await page.getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByRole("button", { name: /Advanced settings/ })).toBeVisible({ timeout: 15000 });
+    geoms.advanced = await measure(page.getByRole("button", { name: /Advanced settings/ }));
+    await page.getByRole("button", { name: "×" }).first().click();
+    await register(member, "Targets Member 1302", memberEmail, inviteUrl);
+    await expect(member.locator("header").getByText("Targets Room 1302")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await page.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await expect(page.locator(".context").getByRole("button", { name: "Message", exact: true })).toBeVisible({ timeout: 30000 });
+    geoms.memberSelect = await measure(page.locator(".context select").first());
+    geoms.memberRemove = await measure(page.locator(".context").getByRole("button", { name: "Remove", exact: true }).first());
+    geoms.memberTransfer = await measure(page.locator(".context").getByRole("button", { name: "Transfer", exact: true }));
+    geoms.memberMessage = await measure(page.locator(".context").getByRole("button", { name: "Message", exact: true }));
+    // Source scan for the same-pattern kin this flow does not
+    // render (agent/memory row actions, legal footer, share-box
+    // copy): the shared classes carry the floor and Copy link /
+    // Copy code no longer wear the filled primary class.
+    const globals = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), "app/page.tsx"), "utf8");
+    const design = fs.readFileSync(path.join(process.cwd(), "..", "..", "docs/design.md"), "utf8");
+    const sourceOffenders: string[] = [];
+    const rule = (sel: string) => {
+      const m = globals.match(new RegExp(`\\${sel} \\{([^}]*)\\}`));
+      return m ? m[1] : "";
+    };
+    if (!/padding:\s*0\.5rem 0\.8rem/.test(rule(".link-action"))) sourceOffenders.push(".link-action padding floor missing");
+    if (!/min-height:\s*2rem/.test(rule(".link-action"))) sourceOffenders.push(".link-action min-height missing");
+    if (!/border:\s*1px solid/.test(rule(".small-secondary"))) sourceOffenders.push(".small-secondary border missing");
+    if (/background:\s*var\(--accent\)/.test(rule(".small-secondary"))) sourceOffenders.push(".small-secondary is filled");
+    if (!/padding:\s*0\.5rem 0\.8rem/.test(rule(".msg-menu-item"))) sourceOffenders.push(".msg-menu-item padding floor missing");
+    if (!/padding:\s*0\.5rem 0\.8rem/.test(rule(".compact-select"))) sourceOffenders.push(".compact-select padding floor missing");
+    if (/className="small-primary"[^>]*>\{language === "zh" \? "复制链接" : "Copy link"\}/.test(pageSrc)) sourceOffenders.push("invite Copy link still small-primary");
+    if (/className="small-primary"[^>]*>\{language === "zh" \? "复制邀请码" : "Copy code"\}/.test(pageSrc)) sourceOffenders.push("invite Copy code still small-primary");
+    if (!design.includes(".link-action") || !design.includes(".small-secondary")) sourceOffenders.push("design.md link-action/small-secondary missing");
+    const below = Object.entries(geoms)
+      .filter(([, g]) => g.h < 31.5 || g.pt < 7.9 || g.pb < 7.9 || g.pl < 12.7 || g.pr < 12.7)
+      .map(([name, g]) => `${name} ${g.w}x${g.h} pad=${g.pt}/${g.pr}/${g.pb}/${g.pl}`);
+    const settled = below.length === 0 && sourceOffenders.length === 0
+      && geoms.modalClose.w >= 31.5 && useCodeGap >= 8 && menuCount >= 3
+      && filledAfterLink.length === 1 && filledAfterCode.length === 1
+      && geoms.copyLink.borderTop >= 1 && geoms.copyCode.borderTop >= 1
+      && geoms.copyLink.bg !== "rgb(79, 125, 88)" && geoms.copyCode.bg !== "rgb(79, 125, 88)";
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1302: value="${settled ? "targets-pass" : "targets-fail"}" banner=${banner} below=${JSON.stringify(below)} useCodeGap=${useCodeGap} menuCount=${menuCount} filledAfterLink=${JSON.stringify(filledAfterLink)} filledAfterCode=${JSON.stringify(filledAfterCode)} copyLink=${JSON.stringify(geoms.copyLink)} modalClose=${JSON.stringify(geoms.modalClose)} geoms=${JSON.stringify(geoms)} sourceOffenders=${JSON.stringify(sourceOffenders)}`);
+    expect(below, "every named control clears h>=32 at the padding floor").toEqual([]);
+    expect(geoms.modalClose.w, "dialog x width >= 32").toBeGreaterThanOrEqual(31.5);
+    expect(useCodeGap, "Use a code sits below Invite with a real gap").toBeGreaterThanOrEqual(8);
+    expect(filledAfterLink, "one filled primary after the link is generated").toEqual(["Invite"]);
+    expect(filledAfterCode, "one filled primary with the code expanded").toEqual(["Invite"]);
+    expect(geoms.copyLink.borderTop, "Copy link is bordered").toBeGreaterThanOrEqual(1);
+    expect(sourceOffenders, "link-action source is settled").toEqual([]);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+    await memberCtx.close();
+  }
+});
+
+test("heading outline, drawer tabs and Escape, chat scroll margin and DM title at 390px (round 1303)", async ({ browser }: { browser: Browser }) => {
+  // Design review 2026-12-30 S4+S7+S8+S9 / group 5 (structure and
+  // discoverability): headings were absent on every screen (titles
+  // were div/b, Highlights had an orphan H3, Room info H2s had no
+  // H1 above them), the Room info tab strip hid Vote/Events past
+  // its right edge and Escape did not close the drawer, the first
+  // message's time row was cut by the chat scroll edge, and the DM
+  // title repeated the name ("Private chat with X (Member)") and
+  // truncated at 390px with the only entry three levels deep.
+  // Measure the real surfaces: one visible H1 per screen, dialog
+  // titles H2, no skipped levels, all six tabs fully inside the
+  // strip, Escape closes the drawer, scroll-padding/margin keep
+  // the message head off the edge, the DM title is the name alone
+  // and a Private chats entry in the sidebar reopens it. Invite
+  // and Add helper stay visible in the room header throughout.
+  test.setTimeout(600_000);
+  const unique = Date.now();
+  const memberEmail = `r1303-member-${unique}@example.com`;
+  const memberName = "Member Mei Longname 1303";
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const memberCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const member = await memberCtx.newPage();
+  const problems: string[] = [];
+  const headingsOf = async (p: Page) => p.evaluate(() =>
+    [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+      .filter((el) => {
+        const cs = getComputedStyle(el as HTMLElement);
+        const r = (el as HTMLElement).getBoundingClientRect();
+        return cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0;
+      })
+      .map((el) => `${el.tagName.toLowerCase()}:${(el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ")}`),
+  );
+  const checkOutline = async (label: string, p: Page = page) => {
+    const hs = await headingsOf(p);
+    const levels = hs.map((h) => Number(h[1]));
+    if (levels.filter((l) => l === 1).length !== 1) problems.push(`${label} h1count=${levels.filter((l) => l === 1).length} [${hs.join(" | ")}]`);
+    if (levels.length && levels[0] !== 1) problems.push(`${label} first=${hs[0]}`);
+    for (let i = 1; i < levels.length; i++) {
+      if (levels[i] > levels[i - 1] + 1) problems.push(`${label} skip ${hs[i - 1]} -> ${hs[i]}`);
+    }
+    return hs;
+  };
+  const dialogHeading = async (label: string, text: string) => {
+    const hs = await headingsOf(page);
+    if (!hs.includes(`h2:${text}`)) problems.push(`${label} missing h2:${text} [${hs.join(" | ")}]`);
+  };
+  let tabGeom: Record<string, unknown> = {};
+  let scrollGeom: Record<string, unknown> = {};
+  let dmGeom: Record<string, unknown> = {};
+  let escapeClosed = false;
+  let dmEntry = false;
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible({ timeout: 30000 });
+    const authHeadings = await checkOutline("auth");
+    if (!authHeadings.includes("h1:Hearthroom")) problems.push(`auth brand not h1 [${authHeadings.join(" | ")}]`);
+    await page.getByRole("button", { name: "Need an account? Register" }).click();
+    await page.getByPlaceholder("Display name").fill("Structure Owner 1303");
+    await page.getByPlaceholder("Email").fill(`r1303-owner-${unique}@example.com`);
+    await page.getByPlaceholder("Password (7+ characters)").fill("safe-password-123");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 60000 });
+    const listHeadings = await checkOutline("list-empty");
+    if (!listHeadings.some((h) => h === "h1:Rooms")) problems.push(`list h1 not Rooms [${listHeadings.join(" | ")}]`);
+    await page.locator("aside").getByRole("button", { name: /New room/ }).click();
+    await expect(page.getByPlaceholder("Room name")).toBeVisible({ timeout: 15000 });
+    await dialogHeading("create-room", "Create room");
+    await page.getByPlaceholder("Room name").fill("Structure Room 1303");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator("header").getByText("Structure Room 1303")).toBeVisible({ timeout: 30000 });
+    const chatHeadings = await checkOutline("chat");
+    if (!chatHeadings.includes("h1:Structure Room 1303")) problems.push(`chat h1 not room name [${chatHeadings.join(" | ")}]`);
+    // Discoverability guard: Invite and Add helper stay in the header.
+    for (const name of ["Invite people", "Add helper"]) {
+      const btn = page.locator("header").getByRole("button", { name }).first();
+      const shown = await btn.waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+      if (!shown) problems.push(`header ${name} not visible`);
+    }
+    for (let i = 1; i <= 6; i++) {
+      await sendMessage(page, `STRUCT1303 message ${i} with enough words to wrap onto a second line at phone width for scroll depth`);
+    }
+    // S8: scroll-padding on the container + scroll-margin on the
+    // message row keep a jumped-to head off the top scroll edge.
+    scrollGeom = await page.evaluate(() => {
+      const article = document.querySelector("article[data-message-id]") as HTMLElement;
+      const scroller = article.closest(".scroll") as HTMLElement;
+      const pad = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+      const margin = parseFloat(getComputedStyle(article).scrollMarginTop) || 0;
+      article.scrollIntoView({ behavior: "auto", block: "start" });
+      const gap = Math.round((article.getBoundingClientRect().top - scroller.getBoundingClientRect().top) * 10) / 10;
+      return { pad, margin, gap, scrollable: scroller.scrollHeight > scroller.clientHeight };
+    });
+    if (Number(scrollGeom.pad) < 12) problems.push(`scrollPaddingTop=${scrollGeom.pad}`);
+    if (Number(scrollGeom.margin) < 12) problems.push(`scrollMarginTop=${scrollGeom.margin}`);
+    if (Number(scrollGeom.gap) < 8) problems.push(`jump gap=${scrollGeom.gap}`);
+    // Pin the first message, then Highlights: H2 panel title with
+    // the Pinned section one level below it, never an orphan H3.
+    const firstArticle = page.locator("article[data-message-id]").filter({ hasText: "STRUCT1303 message 1" }).first();
+    await firstArticle.scrollIntoViewIfNeeded();
+    await firstArticle.getByRole("button", { name: "More actions" }).click();
+    await firstArticle.getByRole("button", { name: "Pin message" }).click();
+    await expect(firstArticle.getByRole("button", { name: "More actions" })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
+    await expect(page.getByText("Room highlights")).toBeVisible({ timeout: 15000 });
+    await checkOutline("highlights");
+    await dialogHeading("highlights", "Room highlights");
+    const hlHeadings = await headingsOf(page);
+    if (!hlHeadings.includes("h3:Pinned")) problems.push(`highlights Pinned not h3 under h2 [${hlHeadings.join(" | ")}]`);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Notifications" }).click();
+    await expect(page.getByText("No notifications")).toBeVisible({ timeout: 15000 });
+    await dialogHeading("notifications", "Notifications");
+    await page.keyboard.press("Escape");
+    await page.locator("header").getByRole("button", { name: "Add helper" }).first().click();
+    await expect(page.getByText("Add a helpful AI")).toBeVisible({ timeout: 15000 });
+    await dialogHeading("add-helper", "Add a helpful AI");
+    await page.keyboard.press("Escape");
+    // Invite the member (long name for the DM title check).
+    await page.locator("header").getByRole("button", { name: "Invite people" }).first().click();
+    await expect(page.getByPlaceholder("Their email")).toBeVisible({ timeout: 15000 });
+    await dialogHeading("invite", "Invite someone to this room");
+    await page.getByPlaceholder("Their email").fill(memberEmail);
+    const inviteModal = page.locator(".fixed.inset-0.z-50").filter({ hasText: "Invite someone to this room" });
+    await inviteModal.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(inviteModal.getByRole("button", { name: "Copy link" })).toBeVisible({ timeout: 30000 });
+    const inviteUrl = ((await page.locator("text=/\\?invite=/").first().textContent()) || "").trim();
+    expect(inviteUrl).toBeTruthy();
+    await inviteModal.getByRole("button", { name: "×" }).click();
+    await register(member, memberName, memberEmail, inviteUrl);
+    await expect(member.locator("header").getByText("Structure Room 1303")).toBeVisible({ timeout: 30000 });
+    // S7: drawer tabs all fully visible, Events reachable, Escape closes.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await expect(page.locator(".context")).toHaveCount(1);
+    await expect(page.locator(".context").getByRole("button", { name: "Message", exact: true })).toBeVisible({ timeout: 30000 });
+    await checkOutline("drawer-people");
+    tabGeom = await page.evaluate(() => {
+      const strip = document.querySelector(".context .tab-strip") as HTMLElement;
+      const sr = strip.getBoundingClientRect();
+      const tabs = [...strip.querySelectorAll("button")].map((b) => {
+        const r = (b as HTMLElement).getBoundingClientRect();
+        return { label: (b.textContent || "").trim(), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width) };
+      });
+      return { stripLeft: Math.round(sr.left), stripRight: Math.round(sr.right), scrollW: strip.scrollWidth, clientW: strip.clientWidth, tabs };
+    });
+    const tabs = tabGeom.tabs as { label: string; left: number; right: number; w: number }[];
+    if (tabs.map((t) => t.label).join(",") !== "People,Remember,Plans,Next,Vote,Events") problems.push(`tab labels=${tabs.map((t) => t.label).join(",")}`);
+    for (const t of tabs) {
+      if (t.left < Number(tabGeom.stripLeft) - 1 || t.right > Number(tabGeom.stripRight) + 1) {
+        problems.push(`tab ${t.label} ${t.left}-${t.right} outside strip ${tabGeom.stripLeft}-${tabGeom.stripRight}`);
+      }
+    }
+    if (Number(tabGeom.scrollW) > Number(tabGeom.clientW) + 1) problems.push(`tab strip scrolls ${tabGeom.scrollW}>${tabGeom.clientW}`);
+    await page.locator(".context .tab-strip").getByRole("button", { name: "Events", exact: true }).click({ timeout: 10000 }).catch(() => problems.push("Events tab not clickable"));
+    await expect(page.locator(".context").getByText("Family events")).toBeVisible({ timeout: 15000 }).catch(() => problems.push("Events panel did not open"));
+    await checkOutline("drawer-events");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    escapeClosed = (await page.locator(".context").count()) === 0;
+    if (!escapeClosed) {
+      problems.push("Escape did not close drawer");
+      await page.locator(".context .drawer-collapse").click().catch(() => {});
+    }
+    // S9: DM from People; title is the name alone, not truncated.
+    await page.getByRole("button", { name: "Room info" }).click();
+    await page.locator(".context .tab-strip").getByRole("button", { name: "People", exact: true }).click();
+    await expect(page.locator(".context").getByRole("button", { name: "Message", exact: true })).toBeVisible({ timeout: 30000 });
+    await page.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
+    await expect(page.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 30000 });
+    dmGeom = await page.evaluate((name) => {
+      const heads = [...document.querySelectorAll("h1,h2,h3")].map((el) => `${el.tagName.toLowerCase()}:${(el.textContent || "").trim()}`);
+      const title = [...document.querySelectorAll("h2,b")].find((el) => (el.textContent || "").includes(name)) as HTMLElement | undefined;
+      const dialog = title?.closest(".fixed") as HTMLElement | null;
+      return {
+        heads,
+        titleText: title ? (title.textContent || "").trim() : "",
+        titleTag: title ? title.tagName.toLowerCase() : "",
+        truncated: title ? title.scrollWidth > title.clientWidth + 1 : true,
+        aria: dialog?.getAttribute("aria-label") || "",
+      };
+    }, memberName);
+    if (dmGeom.titleText !== memberName) problems.push(`dm title=${JSON.stringify(dmGeom.titleText)}`);
+    if (dmGeom.titleTag !== "h2") problems.push(`dm title tag=${dmGeom.titleTag}`);
+    if (dmGeom.truncated) problems.push("dm title truncated");
+    await checkOutline("dm");
+    await page.keyboard.press("Escape");
+    await expect(page.getByPlaceholder("Write a private message")).toHaveCount(0);
+    // The drawer that launched the DM is still open underneath;
+    // Escape again must close it (S7) before Back is reachable.
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    if ((await page.locator(".context").count()) > 0) {
+      await page.locator(".context .drawer-collapse").click().catch(() => {});
+    }
+    // S9 entry: back on the list, a Private chats entry reopens
+    // the DM in one tap instead of Room info -> People -> Message.
+    await page.getByRole("button", { name: "Back to rooms" }).click();
+    await expect(page.locator("aside").getByRole("button", { name: /New room/ })).toBeVisible({ timeout: 15000 });
+    const dmButton = page.locator("aside").getByRole("button", { name: new RegExp(memberName) }).first();
+    dmEntry = await dmButton.isVisible({ timeout: 10000 }).catch(() => false);
+    if (!dmEntry) problems.push("no Private chats entry in sidebar");
+    else {
+      await checkOutline("list-with-dm");
+      await dmButton.click();
+      await expect(page.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 30000 });
+      await page.keyboard.press("Escape");
+    }
+    const banner = await page.locator(".app-error").count();
+    console.log(`round 1303: value="${problems.length === 0 ? "structure-pass" : "structure-fail"}" banner=${banner} escapeClosed=${escapeClosed} dmEntry=${dmEntry} tabGeom=${JSON.stringify(tabGeom)} scrollGeom=${JSON.stringify(scrollGeom)} dmGeom=${JSON.stringify(dmGeom)} problems=${JSON.stringify(problems)}`);
+    expect(problems, "structure/discoverability settled").toEqual([]);
+    expect(banner).toBe(0);
+  } finally {
+    await ctx.close();
+    await memberCtx.close();
   }
 });

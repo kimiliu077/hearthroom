@@ -106,7 +106,7 @@ test("a DM voice note's speed select changes playbackRate at 390px (round 132)",
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -155,7 +155,7 @@ test("a DM voice note's speed select changes playbackRate at 320px (round 124)",
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -223,7 +223,7 @@ test("a DM voice note's speed select changes playbackRate on iPhone 15 (round 25
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -292,7 +292,7 @@ test("a DM voice note's speed select changes playbackRate on Pixel 6a (round 263
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -365,7 +365,7 @@ test("a DM voice note's speed select changes playbackRate on Galaxy S24 (round 2
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -437,7 +437,7 @@ test("a DM voice note's speed select changes playbackRate on iPhone SE (round 27
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -510,7 +510,7 @@ test("a DM voice note's speed select changes playbackRate on iPhone 14 (round 27
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
@@ -584,7 +584,7 @@ test("a DM voice note's speed select changes playbackRate on Pixel 6 (round 274)
     await expect(owner.locator(".context")).toBeVisible({ timeout: 15000 });
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const dialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(dialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const mic = dialog.locator('button[title="Record voice"]');
     await expect(mic).toBeVisible();
     await mic.click();
