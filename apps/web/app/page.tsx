@@ -62,7 +62,11 @@ const OWN_MESSAGES_ALIGN_RIGHT = true;
 // minutes on the same local calendar day groups; a sender change,
 // a longer gap, or a new day starts a fresh head.
 function sameMessageGroup(prev: Obj | undefined, m: Obj): boolean {
-  if (!prev || prev.sender_id !== m.sender_id || prev.sender_type !== m.sender_type) return false;
+  // A system note (the demo welcome) is stored with the reader as
+  // sender; it must not group with the reader's first real message
+  // and swallow its head (round 1304).
+  if (!prev || prev.kind === "system" || m.kind === "system") return false;
+  if (prev.sender_id !== m.sender_id || prev.sender_type !== m.sender_type) return false;
   const a = parseServerTime(prev.created_at);
   const b = parseServerTime(m.created_at);
   if (!(b >= a) || b - a > 5 * 60_000) return false;
@@ -2979,31 +2983,31 @@ export default function Home() {
             the room list. displayNameEditing is the panel-open
             state, so sign-out still closes it for the next account. */}
         {displayNameEditing && (
-          <div className="account-settings absolute inset-x-3 bottom-16 z-10 flex flex-col gap-2 rounded-xl border border-[#252c3a] bg-[var(--panel)] p-3 text-sm text-[#8d99ad] shadow-lg">
-            <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-[#657189]">{language === "zh" ? "账号设置" : "Account settings"}</h2>
+          <div className="account-settings absolute inset-x-3 bottom-20 z-10 flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--panel)] p-3 text-sm text-[var(--muted)] shadow-[var(--shadow-soft)]">
+            <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{language === "zh" ? "账号设置" : "Account settings"}</h2>
             <form
               onSubmit={(e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; displayNameSaveQueueRef.current = displayNameSaveQueueRef.current.then(async () => { try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.draft.trim() === v) displayNameDrafts.delete(me?.id ?? ""); else if (parked) displayNameDrafts.set(me?.id ?? "", { base: updated.display_name || v, draft: parked.draft }); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
               className="flex w-full min-w-0 items-center gap-1"
             >
               <Icon name="user" size={16} className="shrink-0" />
-              <input autoFocus value={displayNameDraft} onChange={(e) => { const draft = e.target.value; setDisplayNameDraft(draft); const base = me?.display_name || ""; if (draft && draft !== base) displayNameDrafts.set(me?.id ?? "", { base, draft }); else displayNameDrafts.delete(me?.id ?? ""); }} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
-              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]"><Icon name="check" size={16} /></button>
-              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1"><Icon name="x" size={16} /></button>
+              <input autoFocus value={displayNameDraft} onChange={(e) => { const draft = e.target.value; setDisplayNameDraft(draft); const base = me?.display_name || ""; if (draft && draft !== base) displayNameDrafts.set(me?.id ?? "", { base, draft }); else displayNameDrafts.delete(me?.id ?? ""); }} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded-[var(--radius-small)] border border-[var(--line)] bg-[var(--bg)] px-1 py-0.5 text-sm text-[var(--text)]" />
+              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded-[var(--radius-small)] px-1 text-[var(--accent-text)]"><Icon name="check" size={16} /></button>
+              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded-[var(--radius-small)] px-1"><Icon name="x" size={16} /></button>
             </form>
-            <button type="button" aria-label={t("account.export")} onClick={() => void exportAccount()} className="rounded-lg px-1 py-1 text-left hover:text-[var(--accent-text)]">{t("account.export")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "下载一份 JSON 格式的数据副本。" : "Get a JSON copy of your data."}</small></button>
-            {me?.is_admin && <a href="/admin" className="rounded-lg px-1 py-1 hover:text-[var(--accent-text)]">{language === "zh" ? "管理工具" : "Admin tools"}</a>}
+            <button type="button" aria-label={t("account.export")} onClick={() => void exportAccount()} className="rounded-[var(--radius-control)] px-1 py-1 text-left hover:text-[var(--accent-text)]">{t("account.export")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "下载一份 JSON 格式的数据副本。" : "Get a JSON copy of your data."}</small></button>
+            {me?.is_admin && <a href="/admin" className="rounded-[var(--radius-control)] px-1 py-1 hover:text-[var(--accent-text)]">{language === "zh" ? "管理工具" : "Admin tools"}</a>}
             <div className="account-danger-zone mt-1 border-t border-[var(--line)] pt-2">
-              <button type="button" aria-label={t("account.delete")} onClick={() => void deleteAccount()} className="rounded-lg px-1 py-1 text-left text-[var(--danger)] hover:text-[var(--danger)]">{t("account.delete")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "永久删除账号，操作前会要求输入密码。" : "Permanently deletes your account. You'll be asked for your password."}</small></button>
+              <button type="button" aria-label={t("account.delete")} onClick={() => void deleteAccount()} className="rounded-[var(--radius-control)] px-1 py-1 text-left text-[var(--danger)] hover:text-[var(--danger)]">{t("account.delete")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "永久删除账号，操作前会要求输入密码。" : "Permanently deletes your account. You'll be asked for your password."}</small></button>
             </div>
           </div>
         )}
-        <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
-          <button onClick={() => { if (displayNameEditing) return; const currentName = me?.display_name || ""; const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.base !== currentName) displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(parked && parked.base === currentName ? parked.draft : currentName); setDisplayNameEditing(true); }} title={language === "zh" ? "账号设置" : "Account settings"} aria-expanded={displayNameEditing} className="min-w-0 truncate text-left hover:text-[var(--text)]">
+        <div className="account-bar absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--line)] p-2 text-sm text-[var(--muted)]">
+          <button onClick={() => { if (displayNameEditing) return; const currentName = me?.display_name || ""; const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.base !== currentName) displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(parked && parked.base === currentName ? parked.draft : currentName); setDisplayNameEditing(true); }} title={language === "zh" ? "账号设置" : "Account settings"} aria-expanded={displayNameEditing} className="min-w-0 flex-1 truncate text-left hover:text-[var(--text)]">
             <Icon name="user" size={14} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{me?.display_name}</span>
           </button>
           <button
             onClick={signOut}
-            className="rounded-lg px-2 py-1 text-[#b9b2ff] hover:bg-[#252b3b]"
+            className="shrink-0 whitespace-nowrap rounded-[var(--radius-control)] px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--panel-raised)]"
           >
               <Icon name="logout" size={16} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{language === "zh" ? "退出登录" : "Sign out"}</span>
           </button>
@@ -3934,7 +3938,12 @@ function Message({ m, grouped, mine, name, readByOther, onVisible, onReply, onEd
   useEffect(() => () => { if (audioUrl && voicePlayerDrafts.get(String(m.id))?.url !== audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl && imagePreviewDrafts.get(String(m.id)) !== imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl, m.id]);
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = Number(audioSpeed); }, [audioUrl, audioSpeed]);
   const isAgent = m.sender_type === "agent";
-  const alignRight = !!mine && OWN_MESSAGES_ALIGN_RIGHT;
+  // System notes (the demo welcome) are stored with the reader as
+  // sender, but they are not the reader's words: no right
+  // alignment, no own bubble, no sent tick, no edit/delete
+  // (round 1304, design review S13).
+  const isSystem = m.kind === "system";
+  const alignRight = !!mine && !isSystem && OWN_MESSAGES_ALIGN_RIGHT;
   useEffect(() => {
     if (mine || !articleRef.current || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver((entries) => {
@@ -3944,28 +3953,28 @@ function Message({ m, grouped, mine, name, readByOther, onVisible, onReply, onEd
     return () => observer.disconnect();
   }, [m.id, mine]);
   return (
-    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} data-grouped={grouped || undefined} className={`group relative flex gap-3 ${grouped ? "mb-2" : "mb-5"}${alignRight ? " msg-own-right" : ""}${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined} onTouchStart={(e) => { const t = e.touches[0]; swipeRef.current = { x: t.clientX, y: t.clientY, fired: false }; }} onTouchMove={(e) => { const s = swipeRef.current; if (!s || s.fired || onBodyClick) return; const t = e.touches[0]; const dx = t.clientX - s.x; const dy = t.clientY - s.y; if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) { s.fired = true; onReply(); } }} onTouchEnd={() => { swipeRef.current = null; }} onTouchCancel={() => { swipeRef.current = null; }}>
+    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} data-message-kind={m.kind || undefined} data-grouped={grouped || undefined} className={`group relative flex gap-3 ${grouped ? "mb-2" : "mb-5"}${alignRight ? " msg-own-right" : ""}${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined} onTouchStart={(e) => { const t = e.touches[0]; swipeRef.current = { x: t.clientX, y: t.clientY, fired: false }; }} onTouchMove={(e) => { const s = swipeRef.current; if (!s || s.fired || onBodyClick) return; const t = e.touches[0]; const dx = t.clientX - s.x; const dy = t.clientY - s.y; if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) { s.fired = true; onReply(); } }} onTouchEnd={() => { swipeRef.current = null; }} onTouchCancel={() => { swipeRef.current = null; }}>
       {alignRight ? null : grouped ? (
         <div aria-hidden className="w-9 shrink-0" />
       ) : (
         <div
-          className={`msg-avatar grid h-9 w-9 shrink-0 place-items-center rounded-xl font-semibold ${isAgent ? "bg-[#8b7cf6]" : "bg-[#2a6f68] text-white"}`}
+          className={`msg-avatar grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] font-semibold ${isSystem ? "msg-avatar-system" : isAgent ? "bg-[var(--accent)] text-[var(--accent-contrast)]" : "bg-[var(--avatar)] text-white"}`}
         >
-          {isAgent ? <Icon name="sparkles" size={18} /> : name[0]}
+          {isSystem ? <Icon name="message" size={18} /> : isAgent ? <Icon name="sparkles" size={18} /> : name[0]}
         </div>
       )}
       <div className={`min-w-0 flex-1${alignRight ? " flex flex-col items-end" : ""}`}>
         <div className={`msg-head flex items-center gap-2${grouped && !isAgent ? " msg-head-grouped" : ""}${grouped && isAgent ? " msg-head-agent-grouped" : ""}${alignRight && !grouped ? " w-full justify-end" : ""}`}>
           {isAgent && <span className="msg-ai-mark" aria-hidden>✦</span>}
-          {!alignRight && (!grouped || isAgent) && <b className="min-w-0 truncate">{name}</b>}
+          {!alignRight && (!grouped || isAgent) && <b className="min-w-0 truncate">{isSystem ? "Hearthroom" : name}</b>}
           {!grouped && (
-            <time className="text-xs text-[#657189]">
+            <time className="text-xs text-[var(--muted)]">
               {formatMoment(parseServerTime(m.created_at), language, "time")}
             </time>
           )}
-          {m.is_edited && <span className="text-xs text-[#657189]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
+          {m.is_edited && <span className="text-xs text-[var(--muted)]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
           {m.is_pinned && <span className="text-xs" title={language === "zh" ? "已置顶" : "Pinned"} aria-label={language === "zh" ? "已置顶" : "Pinned"}><Icon name="pin" size={14} /></span>}
-          {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
+          {mine && !isSystem && <span className="text-xs text-[var(--muted)]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
           <span className={`relative flex gap-1${alignRight ? "" : " ml-auto"}`}>
             <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}><Icon name="ellipsis" size={16} /></button>
             {menuOpen && (
@@ -4005,7 +4014,7 @@ function Message({ m, grouped, mine, name, readByOther, onVisible, onReply, onEd
                   >
                     {translating ? t("message.translating") : t("message.translate")}
                   </button>}
-                  {mine && (
+                  {mine && !isSystem && (
                     <>
                       <button onClick={() => { setMenuOpen(false); onEdit(); }} className="msg-menu-item">
                         {t("message.edit")}
@@ -4020,7 +4029,7 @@ function Message({ m, grouped, mine, name, readByOther, onVisible, onReply, onEd
             )}
           </span>
         </div>
-        <div className={`message-body prose max-w-none break-words text-sm leading-6 ${mine ? "message-body-mine" : ""}${isAgent ? " message-body-agent" : ""}`}>
+        <div className={`message-body prose max-w-none break-words text-sm leading-6 ${isSystem ? "message-body-system" : mine ? "message-body-mine" : ""}${isAgent ? " message-body-agent" : ""}`}>
           {m.forwarded_from && <div className="mb-2 text-xs text-[#8d99ad]">↪ {language === "zh" ? "转发自" : "Forwarded from"} {m.forwarded_from.sender_name || (language === "zh" ? "原消息" : "original message")}</div>}
           {m.reply_to && <div title={m.reply_to.content} className="mb-2 line-clamp-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
           <ReactMarkdown>{displayContent}</ReactMarkdown>
@@ -4086,13 +4095,13 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     return (
       <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs" role="status" aria-live="polite">
         <span className="flex items-end gap-1" aria-hidden="true">
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "150ms" }} />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "300ms" }} />
+          <span className="typing-dot" />
+          <span className="typing-dot" style={{ animationDelay: "150ms" }} />
+          <span className="typing-dot" style={{ animationDelay: "300ms" }} />
         </span>
         <span><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {name} {labels[run.status] || run.status}</span>
-        {elapsedSec !== null && <span className="text-[#5a6b5e]">{elapsedSec}s</span>}
-        <span className="text-[#5a6b5e]">· {eta}</span>
+        {elapsedSec !== null && <span className="text-[var(--muted)]">{elapsedSec}s</span>}
+        <span className="text-[var(--muted)]">· {eta}</span>
         <button onClick={onStop} className="agent-run-action agent-run-stop">
           {language === "zh" ? "停止" : "Stop"}
         </button>
@@ -4486,7 +4495,7 @@ const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: s
           </div>
         </form>
       ) : (
-        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{formatMoment(parseServerTime(event.starts_at), language, "datetime")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${formatMoment(parseServerTime(event.ends_at), language, "datetime")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="link-action text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="link-action text-xs text-red-300" onClick={() => { if (eventDeletingRef.current.has(event.id)) return; eventDeletingRef.current.add(event.id); const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }).finally(() => { eventDeletingRef.current.delete(event.id); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{formatMoment(parseServerTime(event.starts_at), language, "datetime")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${formatMoment(parseServerTime(event.ends_at), language, "datetime")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex min-w-0 flex-wrap items-start justify-end gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="link-action text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="link-action text-xs text-red-300" onClick={() => { if (eventDeletingRef.current.has(event.id)) return; eventDeletingRef.current.add(event.id); const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }).finally(() => { eventDeletingRef.current.delete(event.id); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
       )}
     </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
@@ -4635,7 +4644,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
                 {a.provider} · {displayRoleDescription(a.role_description, language)}{ctx.members.find((m: Obj) => m.id === a.owner_id) ? ` · ${language === "zh" ? `由 ${ctx.members.find((m: Obj) => m.id === a.owner_id).display_name} 添加` : `Added by ${ctx.members.find((m: Obj) => m.id === a.owner_id).display_name}`}` : ""}
               </small>
             </span>
-            <div className="flex shrink-0 items-start gap-2">
+            <div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
             {a.owner_id === me?.id && <button
               onClick={() => setEditingAgentId(editingAgentId === a.id ? null : a.id)}
               className="link-action text-xs text-[#b9b2ff]"
@@ -6161,7 +6170,7 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-3 flex justify-between gap-2"><h2 className="m-0 min-w-0 truncate text-base font-bold">{target.display_name}</h2><button onClick={close} aria-label="×" className="link-action icon-close"><Icon name="x" size={16} /></button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[11px] text-[#8d99ad]">{formatMoment(parseServerTime(m.created_at), language, "time")}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { const hidden = imageUrls[m.id]; if (imagePreviewDrafts.get(String(m.id)) === hidden) imagePreviewDrafts.delete(String(m.id)); URL.revokeObjectURL(hidden); setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session. */ const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); setImageUrls((old) => ({ ...old, [m.id]: url })); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="message-image-preview mt-2 cursor-zoom-in rounded-xl" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select value={audioSpeeds[m.id] || "1"} aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { setAudioSpeeds((old) => ({ ...old, [m.id]: e.target.value })); voicePlayerDrafts.set(String(m.id), { url: audioUrls[m.id], speed: e.target.value }); const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="compact-select mt-1 border border-[#30394b] bg-[#0b0e14] text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeeds[m.id] || voicePlayerDrafts.get(String(m.id))?.speed || "1" }); setAudioUrls((old) => ({ ...old, [m.id]: url })); } } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[11px] text-[#8d99ad]">{formatMoment(parseServerTime(m.created_at), language, "time")}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { const hidden = imageUrls[m.id]; if (imagePreviewDrafts.get(String(m.id)) === hidden) imagePreviewDrafts.delete(String(m.id)); URL.revokeObjectURL(hidden); setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session. */ const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); setImageUrls((old) => ({ ...old, [m.id]: url })); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="message-image-preview mt-2 cursor-zoom-in rounded-xl" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select value={audioSpeeds[m.id] || "1"} aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { setAudioSpeeds((old) => ({ ...old, [m.id]: e.target.value })); voicePlayerDrafts.set(String(m.id), { url: audioUrls[m.id], speed: e.target.value }); const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="compact-select mt-1 border border-[#30394b] bg-[#0b0e14] text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session. */ const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeeds[m.id] || voicePlayerDrafts.get(String(m.id))?.speed || "1" }); setAudioUrls((old) => ({ ...old, [m.id]: url })); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="×"><Icon name="x" size={14} /></button></div>}

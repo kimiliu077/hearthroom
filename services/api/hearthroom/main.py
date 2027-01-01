@@ -1759,7 +1759,7 @@ def demo_bootstrap(u:User=Depends(current_user),db:Session=Depends(get_db)):
         provider,model=("mock","deterministic") if settings.environment.lower()=="test" else ("ollama","qwen3:1.7b")
         a=Agent(owner_id=u.id,name=name,provider=provider,model=model,role_description=role,system_instructions=f"You are {name}. {role}. Be concise."); db.add(a); db.flush(); db.add(GroupAgent(group_id=g.id,agent_id=a.id,can_read_group_memory=True))
     db.add(Memory(content="Plans should respect everyone's preferences. People make the final call.",owner_id=u.id,group_id=g.id,visibility="group"))
-    d=Decision(group_id=g.id,title="Plan a small get-together",description="Choose a day, place, and one simple next step together.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Suggest a day that works for everyone",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner help us make a simple plan, then ask @Critic what we may have missed. You can also save a message to Remember, confirm the plan under Plans, or share a message link from its ⋯ menu.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
+    d=Decision(group_id=g.id,title="Plan a small get-together",description="Choose a day, place, and one simple next step together.",creator_id=u.id,state="PROPOSED",approval_policy="all_humans"); db.add(d); db.flush(); db.add(DecisionHistory(decision_id=d.id,version=1,state=d.state,actor_id=u.id,detail={"demo":True})); db.add(ActionItem(group_id=g.id,decision_id=d.id,title="Suggest a day that works for everyone",owner_id=u.id,created_by=u.id)); db.add(Message(group_id=g.id,sender_type="human",sender_id=u.id,kind="system",content="Welcome! Try: @Planner help us make a simple plan, then ask @Critic what we may have missed.")); audit(db,u.id,"demo.created",g); db.commit(); return out(g)
 
 @app.websocket("/ws/groups/{gid}")
 async def ws(ws:WebSocket,gid:str):
@@ -1872,6 +1872,15 @@ def approve(did,x:ApprovalIn,u:User=Depends(current_user),db:Session=Depends(get
     d=db.get(Decision,did)
     if not d: raise HTTPException(404,"Decision not found")
     require_member(db,u.id,d.group_id)
+    # A replaced plan stays replaced (round 1306): the UI
+    # hides vote buttons once SUPERSEDED, but a member whose
+    # context poll lagged still has them, and a late vote
+    # must not resurrect the old plan beside its replacement.
+    # APPROVED is not terminal here: a queued change of mind
+    # landing after the approving vote still counts (round
+    # 1221). Return the decision unchanged so the stale
+    # panel simply refreshes to Replaced.
+    if d.state=="SUPERSEDED": return out(d)
     a=db.query(Approval).filter_by(decision_id=did,user_id=u.id).first()
     if a:a.approved=x.approved
     else:db.add(Approval(decision_id=did,user_id=u.id,approved=x.approved))

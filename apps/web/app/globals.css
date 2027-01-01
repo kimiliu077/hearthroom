@@ -42,6 +42,32 @@
   --shadow-soft: 0 16px 45px rgba(56, 72, 60, 0.1);
   --radius-card: 1.25rem;
   --radius-control: 0.85rem;
+  --radius-small: 0.65rem;
+  /* Message bubbles sit between control and card (round 1304). */
+  --radius-bubble: 0.95rem;
+  /* Surface tints (round 1304, design review S11): these lived as
+     bare hex in the rules below, outside design.md. Values are
+     unchanged; they are tokens now so the tint system is one
+     table, and new tints join it instead of appearing inline. */
+  --tint-neutral: #f0f2ed;
+  --tint-own: #e8f0e4;
+  --tint-own-line: #d6e5d5;
+  --tint-ai: #efeafd;
+  --tint-ai-line: #ddd3f7;
+  --tint-summary: #f2f7ef;
+  --tint-summary-line: #d5e3d5;
+  --tint-warm: #fff8ee;
+  --tint-warm-line: #eadbc8;
+  --tint-digest: #eef8f5;
+  --tint-digest-line: #cee4dd;
+  --tint-run: #f1f7ef;
+  --tint-run-line: #cddfcd;
+  --tint-quiet: #fafbf8;
+  --tint-unread: #edf5ea;
+  --tint-hover: #dde5d6;
+  --tint-selected: #edf3e9;
+  --danger-line: #efc7c3;
+  --avatar: #2a6f68;
 }
 * {
   box-sizing: border-box;
@@ -62,7 +88,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
 button,
@@ -73,6 +99,29 @@ select {
 }
 button {
   cursor: pointer;
+}
+/* Native checkboxes/radios wear the accent instead of the browser
+   blue (round 1304, design review S10: Add helper's checked box
+   was the one blue element in a sage system). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+/* Thinking dots (round 1304, design review S12): an opacity pulse,
+   never bounce. The dot is genuinely-live state (a helper is
+   generating), which the motion rule allows; the bounce easing
+   was the violation. Delays stay inline per dot. */
+.typing-dot {
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: typing-pulse 1.2s ease-in-out infinite;
+}
+@keyframes typing-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
 }
 /* Small-text tiers (round 1300, design review S3): bare <small> is
    80% in the UA/Tailwind preflight, so it compounded with its parent
@@ -144,7 +193,7 @@ select:focus-visible {
 }
 .small-primary {
   margin-top: 0.5rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-small);
   background: var(--accent);
   color: var(--accent-contrast);
   padding: 0.5rem 0.8rem;
@@ -162,7 +211,7 @@ select:focus-visible {
    code wear this instead, so one view keeps one filled button. */
 .small-secondary {
   margin-top: 0.5rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-small);
   border: 1px solid var(--accent);
   background: transparent;
   color: var(--accent-text);
@@ -189,7 +238,7 @@ select:focus-visible {
   justify-content: center;
   min-height: 2rem;
   padding: 0.5rem 0.8rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-small);
 }
 .link-action-block {
   display: flex;
@@ -203,7 +252,7 @@ select:focus-visible {
 .compact-select {
   min-height: 2rem;
   padding: 0.5rem 0.8rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-small);
 }
 /* The per-message ⋯ entry stays always visible and tappable (no
    hover/long-press discovery, design batch 2), but quiet: no filled
@@ -211,7 +260,7 @@ select:focus-visible {
    glyph measured ~1.94:1, effectively invisible; muted at opacity 1
    is 5.11 on bg. The 32px hit area below is untouched. */
 .msg-action {
-  border-radius: 0.4rem;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--muted);
   opacity: 1;
@@ -224,7 +273,7 @@ select:focus-visible {
   opacity: 1;
 }
 .msg-menu {
-  border-radius: 0.6rem;
+  border-radius: var(--radius-small);
   background: var(--ink-800);
   border: 1px solid var(--line);
   padding: 0.3rem;
@@ -232,7 +281,7 @@ select:focus-visible {
   min-width: 10rem;
 }
 .msg-menu-item {
-  border-radius: 0.4rem;
+  border-radius: var(--radius-small);
   /* Padding floor (round 1302): was 0.35rem x 0.6rem / 30px. */
   min-height: 2rem;
   padding: 0.5rem 0.8rem;
@@ -256,7 +305,7 @@ select:focus-visible {
   flex-shrink: 0;
 }
 .msg-menu-item:hover {
-  background: #dde5d6;
+  background: var(--tint-hover);
 }
 /* Room header: the title flexes and the action buttons wrap instead of
    squeezing the title to zero width on narrow desktop windows. */
@@ -298,7 +347,7 @@ select:focus-visible {
 .room-title-btn {
   min-height: 2.25rem;
   padding: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-small);
 }
 .room-primary-actions > button {
   min-height: 2rem;
@@ -447,7 +496,7 @@ article.msg-own-right[data-grouped] .message-body {
 .tray-panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 0.85rem;
+  border-radius: var(--radius-control);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
 .tray-panel button {
@@ -492,7 +541,7 @@ article.msg-own-right[data-grouped] .message-body {
   width: 2.25rem;
   height: 2.25rem;
   place-items: center;
-  border-radius: 0.8rem;
+  border-radius: var(--radius-control);
 }
 .auth-card > button[type="submit"],
 .welcome-card button:first-of-type,
@@ -528,7 +577,7 @@ article.msg-own-right[data-grouped] .message-body {
   background: transparent !important;
 }
 .sidebar > button.bg-\[\#252b3b\] {
-  background: #edf3e9 !important;
+  background: var(--tint-selected) !important;
   border-left: 3px solid var(--accent);
 }
 /* Room list hierarchy: New room is the single solid primary; the
@@ -566,20 +615,33 @@ article.msg-own-right[data-grouped] .message-body {
   max-width: min(42rem, 85%);
   margin-top: 0.35rem;
   border: 1px solid var(--line);
-  border-radius: 0.95rem;
-  background: #f0f2ed;
+  border-radius: var(--radius-bubble);
+  background: var(--tint-neutral);
   color: var(--text);
   padding: 0.65rem 0.85rem;
 }
 .message-body-mine {
-  border-color: #d6e5d5;
-  background: #e8f0e4;
+  border-color: var(--tint-own-line);
+  background: var(--tint-own);
 }
 /* AI bubbles carry a violet tint, clearly apart from the neutral
    human bubble and the green own bubble (design batch 2). */
 .message-body-agent {
-  border-color: #ddd3f7;
-  background: #efeafd;
+  border-color: var(--tint-ai-line);
+  background: var(--tint-ai);
+}
+/* System notes (round 1304, design review S13): the demo welcome
+   is seeded with the reader as sender, so it wore the reader's
+   own right-aligned green bubble. System kind renders as a quiet
+   inset note on the left instead, whoever the stored sender is. */
+.message-body-system {
+  border-color: var(--line);
+  background: var(--panel-raised);
+  color: var(--text-soft);
+}
+.msg-avatar-system {
+  background: var(--panel-raised);
+  color: var(--accent-text);
 }
 .message-body p {
   margin: 0;
@@ -598,11 +660,11 @@ article.msg-own-right[data-grouped] .message-body {
   /* UX batch item 2 (round 1052): one row by default — the auto-grow
      effect in page.tsx sizes the box from one row up to ~5 rows. */
   min-height: 2.5rem;
-  border-radius: 1rem !important;
+  border-radius: var(--radius-control) !important;
 }
 .welcome-card {
   border: 1px solid var(--line);
-  border-radius: 1.75rem;
+  border-radius: var(--radius-card);
   background: var(--panel);
   box-shadow: var(--shadow-soft);
 }
@@ -731,21 +793,20 @@ article.msg-own-right[data-grouped] .message-body {
   color: var(--text);
 }
 .insight-card-summary {
-  border-color: #d5e3d5;
-  background: #f2f7ef;
+  border-color: var(--tint-summary-line);
+  background: var(--tint-summary);
 }
 .insight-card-warm {
-  border-color: #eadbc8;
-  background: #fff8ee;
+  border-color: var(--tint-warm-line);
+  background: var(--tint-warm);
 }
 .insight-card-digest {
-  border-color: #cee4dd;
-  background: #eef8f5;
+  border-color: var(--tint-digest-line);
+  background: var(--tint-digest);
 }
 .agent-run-card {
-  border-color: #cddfcd;
-  background: #f1f7ef;
-  box-shadow: 0 8px 24px rgba(56, 72, 60, 0.07);
+  border-color: var(--tint-run-line);
+  background: var(--tint-run);
 }
 /* The compact thinking pill follows the same light card palette as the
    rest of the UI (light sage background, dark text), not a dark chip:
@@ -755,22 +816,21 @@ article.msg-own-right[data-grouped] .message-body {
    the pill's bg utility (the pill rendered white in CI despite
    carrying bg-[#191f2c]). */
 .agent-run-card.agent-run-generating {
-  border-color: #cddfcd;
-  background: #f1f7ef;
-  color: #1d2822;
-  box-shadow: 0 8px 24px rgba(56, 72, 60, 0.07);
+  border-color: var(--tint-run-line);
+  background: var(--tint-run);
+  color: var(--text);
 }
 /* Stop inside the pill is a quiet action, not a danger action: sage
    like the rest of the UI instead of the red .agent-run-stop color. */
 .agent-run-card.agent-run-generating .agent-run-stop {
-  color: #466e4e;
+  color: var(--accent-text);
 }
 .agent-run-quiet {
   border-style: dashed;
-  background: #fafbf8;
+  background: var(--tint-quiet);
 }
 .agent-run-failed {
-  border-color: #efc7c3;
+  border-color: var(--danger-line);
   background: var(--danger-soft);
 }
 .agent-run-icon {
@@ -785,7 +845,7 @@ article.msg-own-right[data-grouped] .message-body {
 .agent-run-status {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 11%, white);
-  color: #466e4e;
+  color: var(--accent-text);
   padding: 0.18rem 0.48rem;
   font-size: 0.6875rem;
   font-weight: 650;
@@ -812,19 +872,19 @@ article.msg-own-right[data-grouped] .message-body {
 .proactive-active {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 14%, white);
-  color: #416d4a;
+  color: var(--accent-text);
   padding: 0.18rem 0.45rem;
   font-size: 0.6875rem;
   font-weight: 700;
 }
 .notification-unread {
-  border: 1px solid #d6e5d5;
-  background: #edf5ea;
+  border: 1px solid var(--tint-own-line);
+  background: var(--tint-unread);
   color: var(--text);
   font-weight: 600;
 }
 .app-error {
-  border: 1px solid #efc7c3;
+  border: 1px solid var(--danger-line);
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -837,7 +897,7 @@ article.msg-own-right[data-grouped] .message-body {
   font-weight: 600;
 }
 .pending-send-strip {
-  border: 1px solid #efc7c3;
+  border: 1px solid var(--danger-line);
   border-left: 4px solid var(--danger);
   background: var(--danger-soft);
   color: var(--danger);
@@ -1037,7 +1097,7 @@ article.msg-own-right[data-grouped] .message-body {
     flex: 1 1 auto;
     min-width: 0;
     border: 1px solid var(--line);
-    border-radius: 0.65rem;
+    border-radius: var(--radius-small);
     background: var(--panel);
     color: var(--text);
     padding: 0.5rem 0.75rem;
@@ -1054,7 +1114,7 @@ article.msg-own-right[data-grouped] .message-body {
     width: min(92vw, 380px);
   }
   .welcome-card {
-    border-radius: 1.35rem;
+    border-radius: var(--radius-card);
   }
 }
 /* Narrow desktop (851–1207px): three columns (250 + 360 + 340) no longer

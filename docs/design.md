@@ -27,7 +27,32 @@ Light only, quiet shared-room feeling. Semantic tokens live in
 | `--warm` | `#a84e2a` | sparing warm highlight, welcome kicker |
 | `--ai` | `#6553c4` | AI ✦ identity mark |
 | `--danger` / `--danger-soft` | `#b13f3f` / `#fff1f0` | destructive text, unread badge fill / its backdrop |
+| `--danger-line` | `#efc7c3` | border on danger-soft surfaces |
 | `--warning` | `#8a6428` | caution text |
+| `--avatar` | `#2a6f68` | human avatar fill (white initial, 5.88) |
+
+Surface tints (round 1304, design review S11 — these lived as bare
+hex in `globals.css`, outside this page; values unchanged, now
+tokens): `--tint-neutral` `#f0f2ed` (other people's bubble),
+`--tint-own` `#e8f0e4` / `--tint-own-line` `#d6e5d5` (own bubble,
+unread border), `--tint-ai` `#efeafd` / `--tint-ai-line` `#ddd3f7`
+(AI bubble), `--tint-summary` `#f2f7ef` / `-line` `#d5e3d5`,
+`--tint-warm` `#fff8ee` / `-line` `#eadbc8`, `--tint-digest`
+`#eef8f5` / `-line` `#cee4dd` (insight cards), `--tint-run`
+`#f1f7ef` / `-line` `#cddfcd` (agent run card and thinking pill),
+`--tint-quiet` `#fafbf8` (quiet run), `--tint-unread` `#edf5ea`,
+`--tint-hover` `#dde5d6` (menu item hover), `--tint-selected`
+`#edf3e9` (selected room). A new tint joins this table first;
+no bare tint hex in a rule.
+
+Native controls wear the system too (round 1304, S10):
+checkboxes and radios take `accent-color: var(--accent)` in
+`globals.css` — Add helper's checked box was browser blue, the
+one blue element in a sage system. The font stack is the system
+stack (`ui-sans-serif, system-ui, sans-serif`); an Inter
+declaration nothing loaded was removed rather than left as a
+fiction — loading a webfont is a separate decision, recorded
+here first if it ever happens.
 
 Contrast (round 1299, design review S1): every text token above
 clears WCAG AA 4.5:1 on the backgrounds it sits on — muted
@@ -50,16 +75,43 @@ Legacy dark hex classes (`bg-[#171d29]`, `text-[#8d99ad]`,
 `bg-[#8b7cf6]`, …) are remapped to these tokens by override rules
 at the bottom of `globals.css`. Do not add new ones; write the
 token (or a Tailwind arbitrary value referencing it) directly.
+The stock migrates on touch — when you edit a surface, its hex
+becomes tokens in the same change — and the out-of-system count
+only goes down: the round 1304 probe pins ceilings for legacy
+hex in `page.tsx`, non-token hex in `globals.css` (zero),
+radius/shadow scatter and bounce, and fails if any count rises
+above its ceiling. Lower the ceiling when a round migrates
+more; never raise one to make a change fit.
 
 ## Shape and shadow
 
 - Cards and dialogs: `--radius-card` (1.25rem). Controls and
   fields: `--radius-control` (0.85rem). Small buttons and menu
-  items: 0.65rem. Pills and avatars-in-circles: fully round.
+  items: `--radius-small` (0.65rem). Message bubbles:
+  `--radius-bubble` (0.95rem). Pills and avatars-in-circles:
+  fully round. (Round 1304 closed the globals.css scatter —
+  welcome 1.75/1.35, composer 1, auth brand 0.8, menu 0.6,
+  action/item 0.4, room title 0.5 — into these tiers; Tailwind
+  `rounded-lg/xl/…` stock in `page.tsx` migrates on touch under
+  the same only-down ceiling.)
 - One soft shadow for raised surfaces:
   `--shadow-soft: 0 16px 45px rgba(56, 72, 60, 0.1)`. Menus use
   the smaller `0 8px 24px rgba(0, 0, 0, 0.25)`. Flat surfaces get
-  a `--line` border instead of a shadow. No glows or gradients.
+  a `--line` border instead of a shadow — the agent-run card's
+  third shadow (`0 8px 24px rgba(56,72,60,.07)`) was removed in
+  round 1304, not tokenized. No glows or gradients.
+
+System notes (round 1304, design review S13): a message with
+`kind="system"` (the demo welcome) renders as a quiet inset
+note — left-aligned, `--panel-raised` bubble, Hearthroom name,
+no sent tick, no edit/delete — whoever the stored sender is.
+It used to wear the reader's own right-aligned bubble, and its
+copy packed four features into one message; the welcome now
+asks for one thing (try @Planner, then @Critic) and the other
+features introduce themselves where they live. The wide-screen
+account panel clears its account bar by a real gap with Sign
+out on one line (`shrink-0`, name truncates) — at 1280px it
+overlapped the bar and wrapped Sign out to two lines (S14).
 
 ## Small text: three tiers
 
@@ -214,11 +266,17 @@ Run through these when touching a surface:
     transitioning layout properties (`width`, `height`, `top`,
     `left`, margins, padding — animate `transform`/`opacity`
     instead), and a pulsing dot means genuinely live data only,
-    never decoration.
+    never decoration. The thinking dots are the worked example
+    (round 1304): `.typing-dot` pulses opacity while a helper
+    generates — genuinely live — after `animate-bounce` was
+    removed; no exception was carved out for bounce.
 11. No values from outside this system: colors, fonts, font
     sizes, and radii come from this page and the tokens in
-    `globals.css`. If a surface truly needs a new value, add it
-    to this page first, then use it.
+    `globals.css` — tints, bubble radius and the avatar fill
+    included since round 1304, native checkboxes via
+    `accent-color`. If a surface truly needs a new value, add it
+    to this page first, then use it. Legacy stock migrates on
+    touch and the probe's out-of-system ceilings only go down.
 12. The cream-palette rule does not apply to Hearthroom: the
     warm off-white `--bg` (`#fbfaf7`) is a deliberate choice
     that fits the shared-room feeling and was confirmed in

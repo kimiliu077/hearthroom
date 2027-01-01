@@ -56,7 +56,7 @@ async function openShareLinksDialog(page: Page) {
   // Scope to the room menu: the sidebar room button's accessible name
   // ("# Share Links Room") also contains "Share links" as a substring.
   await page.locator(".room-more-menu").getByRole("button", { name: "Share links" }).click();
-  await expect(page.getByRole("heading", { name: "Share links" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeVisible({ timeout: 15000 });
 }
 
 test("a share link opens as a web page, lists in the dialog, and revokes per link (round 10 round 13)", async ({ page }) => {
@@ -161,7 +161,7 @@ test("the share-links dialog stays usable with 8 links at 390px (round 48)", asy
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -195,7 +195,7 @@ test("the share-links dialog stays usable with 8 links at 320px (round 78)", asy
     const revokeBox = await lastRevoke.boundingBox();
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -222,7 +222,7 @@ test("a share link can be created from a message at 390px (round 99)", async ({ 
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME narrow hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -246,7 +246,7 @@ test("a share link can be created from a message at 320px (round 112)", async ({
     await expect(page.locator("p.break-all", { hasText: "/shared/messages/" }).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("listitem").getByText("SHAREME narrow hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -490,7 +490,7 @@ test("a share link can be created from a message on iPhone SE (round 295)", asyn
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME SE hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -518,7 +518,7 @@ test("a share link can be created from a message on Pixel 6a (round 308)", async
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME 6a hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -547,7 +547,7 @@ test("a share link can be created from a message on Galaxy S24 (round 309)", asy
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME S24 hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -576,7 +576,7 @@ test("a share link can be created from a message on iPhone 14 (round 310)", asyn
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME 14 hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -605,7 +605,7 @@ test("a share link can be created from a message on Pixel 6 (round 311)", async 
     // the dialog holds the same text.
     await expect(page.getByRole("listitem").getByText("SHAREME 6 hello")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toHaveCount(0);
   } finally {
     await ctx.close();
   }
@@ -804,7 +804,7 @@ test("the share-links dialog stays usable with 8 links on iPhone SE (round 319)"
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -842,7 +842,7 @@ test("the share-links dialog stays usable with 8 links on Pixel 6a (round 320)",
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -881,7 +881,7 @@ test("the share-links dialog stays usable with 8 links on Galaxy S24 (round 321)
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -919,7 +919,7 @@ test("the share-links dialog stays usable with 8 links on iPhone 14 (round 322)"
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }
@@ -958,7 +958,7 @@ test("the share-links dialog stays usable with 8 links on Pixel 6 (round 323)", 
     expect(revokeBox!.y + revokeBox!.height, "last revoke button bottom").toBeLessThanOrEqual(viewport.height);
     // Close still works (Playwright scrolls the button into view).
     await card.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("heading", { name: "Share links" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Share links", exact: true })).toBeHidden();
   } finally {
     await ctx.close();
   }

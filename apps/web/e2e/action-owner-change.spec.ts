@@ -72,9 +72,9 @@ test("the owner of an action can be changed from its card (round 10 round 12)", 
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
     // Before the fix there was no owner control on the card at all.
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     await ownerSelect.selectOption({ label: "Action Member" });
     await expect.poll(() => contextOwner(owner, gid).then((c) => c.ownerId), { timeout: 15000 }).toBe(memberId);
@@ -135,7 +135,7 @@ test("the owner of an action can be changed from its card at 390px (round 85)", 
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const viewport = owner.viewportSize()!;
     const selectBox = await ownerSelect.boundingBox();
@@ -196,7 +196,7 @@ test("the owner of an action can be changed from its card at 320px (round 106)",
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const viewport = owner.viewportSize()!;
     const selectBox = await ownerSelect.boundingBox();
@@ -260,9 +260,9 @@ test("the owner of an action can be changed from its card on Galaxy S24 (round 4
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const selectBox = await ownerSelect.boundingBox();
     expect(selectBox, "owner select box").toBeTruthy();
@@ -329,9 +329,9 @@ test("the owner of an action can be changed from its card on iPhone SE (round 44
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const selectBox = await ownerSelect.boundingBox();
     expect(selectBox, "owner select box").toBeTruthy();
@@ -398,9 +398,9 @@ test("the owner of an action can be changed from its card on Pixel 6a (round 442
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const selectBox = await ownerSelect.boundingBox();
     expect(selectBox, "owner select box").toBeTruthy();
@@ -467,9 +467,9 @@ test("the owner of an action can be changed from its card on iPhone 14 (round 44
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const selectBox = await ownerSelect.boundingBox();
     expect(selectBox, "owner select box").toBeTruthy();
@@ -537,9 +537,9 @@ test("the owner of an action can be changed from its card on Pixel 6 (round 444)
     await owner.getByPlaceholder("What needs to happen next?").fill("Book the hotel");
     await owner.getByRole("button", { name: "Add next step" }).click();
     await expect(owner.getByText("Book the hotel")).toBeVisible({ timeout: 15000 });
-    // getByLabel("Owner") matches two selects: index 0 is the create
+    // getByLabel("Owner", { exact: true }) matches two selects: index 0 is the create
     // form's label-wrapped owner select, index 1 is the card's.
-    const ownerSelect = owner.getByLabel("Owner").nth(1);
+    const ownerSelect = owner.getByLabel("Owner", { exact: true });
     await expect(ownerSelect).toBeVisible({ timeout: 15000 });
     const selectBox = await ownerSelect.boundingBox();
     expect(selectBox, "owner select box").toBeTruthy();

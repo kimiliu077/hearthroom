@@ -41,7 +41,7 @@ async function addHelper(page: Page, name: string) {
 async function measureHeader(page: Page) {
   return await page.evaluate(() => {
     const header = document.querySelector("header.room-header") as HTMLElement;
-    const title = header?.querySelector("b");
+    const title = header?.querySelector("h1");
     const invite = [...header.querySelectorAll("button")].find((b) => b.textContent?.includes("Invite people"));
     const strip = header?.querySelector(".agent-strip") as HTMLElement;
     const actions = header?.querySelector(".room-primary-actions") as HTMLElement;
