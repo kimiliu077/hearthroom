@@ -1,6 +1,6 @@
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 
-// Room "Notify me" (round 10 round 35): the ••• menu entry asks the
+// Room "Turn on notifications" (round 10 round 35): the ••• menu entry asks the
 // browser for notification permission. Denied (or unanswered) shows
 // an error banner; granted shows nothing. The notifications inbox
 // itself was covered in round 22; this is the permission entry point.
@@ -29,7 +29,7 @@ async function createRoom(page: Page, name: string) {
 
 async function clickNotifyMe(page: Page) {
   await page.getByRole("button", { name: "More room actions" }).click();
-  await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+  await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
 }
 
 test("a denied notification permission shows the blocked banner (round 10 round 35)", async ({ page }) => {
@@ -87,7 +87,7 @@ test("a denied notification permission shows the blocked banner at 390px (round 
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify Narrow Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;
@@ -119,7 +119,7 @@ test("a denied notification permission shows the blocked banner at 320px (round 
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify Narrow Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;
@@ -156,7 +156,7 @@ test("a granted notification permission shows no error at 390px (round 164)", as
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify Narrow Granted Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     await page.waitForTimeout(2000);
     await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
   } finally {
@@ -187,7 +187,7 @@ test("a granted notification permission shows no error at 320px (round 186)", as
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify 320 Granted Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     await page.waitForTimeout(2000);
     await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
   } finally {
@@ -219,7 +219,7 @@ test("a granted notification permission shows no error on Pixel 6a (round 237)",
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify P6a Granted Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     await page.waitForTimeout(2000);
     await expect(page.getByText("Notifications are blocked. Enable them in browser settings.")).toHaveCount(0);
   } finally {
@@ -251,7 +251,7 @@ test("a denied notification permission shows the blocked banner on Galaxy S24 (r
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify S24 Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;
@@ -287,7 +287,7 @@ test("a denied notification permission shows the blocked banner on iPhone SE (ro
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify SE Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;
@@ -324,7 +324,7 @@ test("a denied notification permission shows the blocked banner on iPhone 14 (ro
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify 14 Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;
@@ -362,7 +362,7 @@ test("a denied notification permission shows the blocked banner on Pixel 6 (roun
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Notify 6 Room")).toBeVisible();
     await page.getByRole("button", { name: "More room actions" }).click();
-    await page.locator(".room-more-menu").getByRole("button", { name: "Notify me" }).click();
+    await page.locator(".room-more-menu").getByRole("button", { name: "Turn on notifications" }).click();
     const banner = page.getByText("Notifications are blocked. Enable them in browser settings.");
     await expect(banner).toBeVisible({ timeout: 15000 });
     const viewport = page.viewportSize()!;

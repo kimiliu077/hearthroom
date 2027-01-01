@@ -71,11 +71,11 @@ test("room header title and actions do not overlap at 390px", async ({ page }) =
   await expect(page.getByRole("button", { name: "Invite people" })).toBeVisible();
   const boxes = await page.evaluate(() => {
     const header = document.querySelector("header.room-header")!;
-    const name = header.querySelector("b")!;
+    const name = header.querySelector("h1")!;
     const invite = Array.from(header.querySelectorAll("button")).find((b) =>
       (b.textContent || "").includes("Invite"),
     )!;
-    const meta = header.querySelector("p")!;
+    const meta = Array.from(header.querySelectorAll("span")).find((el) => /^\d+ (person|people)/.test((el.textContent || "").trim()))!;
     const back = document.querySelector(".mobile-back")!;
     const r1 = name.getBoundingClientRect();
     const r2 = invite.getBoundingClientRect();
@@ -293,6 +293,7 @@ test("saved long unbroken string wraps inside the highlights panel", async ({ pa
   await article.getByRole("button", { name: "More actions" }).click();
   await article.getByRole("button", { name: /Save message/ }).click();
 
+  await page.locator("header").getByRole("button", { name: "More room actions" }).click();
   await page.locator("header").getByRole("button", { name: /Highlights|重点/ }).click();
   const panel = page.locator(".floating-panel");
   await expect(panel).toBeVisible();
@@ -349,9 +350,18 @@ test("drawer tab strip signals overflow at 320px", async ({ page }) => {
   await page.getByRole("button", { name: "Room info" }).click();
   const strip = page.locator(".context .tab-strip");
   await expect(strip).toBeVisible();
-  const mask = await strip.evaluate((el) => getComputedStyle(el).maskImage);
-  expect(mask).not.toBe("none");
-  // The last tab is reachable by scrolling the strip, and the collapse
+  // Round 1303: the strip wraps to two rows instead of hiding
+  // tabs behind a scroll mask, so every tab is inside the
+  // strip bounds at 320px with no scrolling.
+  const tabsFit = await strip.evaluate((el) => {
+    const sr = el.getBoundingClientRect();
+    return Array.from(el.querySelectorAll("button")).every((b) => {
+      const r = b.getBoundingClientRect();
+      return r.left >= sr.left - 1 && r.right <= sr.right + 1 && r.width > 0;
+    });
+  });
+  expect(tabsFit).toBe(true);
+  // The last tab is directly reachable, and the collapse
   // button stays visible throughout.
   await page.locator(".context").getByRole("button", { name: "Events" }).click();
   await expect(page.getByPlaceholder("Event name")).toBeVisible();

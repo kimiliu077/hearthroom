@@ -29,7 +29,7 @@ test("room title stays readable at 1024px with sidebar and drawer open", async (
   const boxes = await page.evaluate(() => {
     const header = document.querySelector("header.room-header")!;
     const titleDiv = header.querySelector("div.min-w-0")!;
-    const name = header.querySelector("b")!;
+    const name = header.querySelector("h1")!;
     const search = header.querySelector("input.room-search")!;
     const tr = titleDiv.getBoundingClientRect();
     const nr = name.getBoundingClientRect();

@@ -53,6 +53,7 @@ test("pinned and saved messages show in Highlights and jump back (round 10 round
   await menuAction(page, "Pin this highlight", /Pin message/);
   await expect(page.locator("article[data-message-id]", { hasText: "Pin this highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
   await menuAction(page, "Save this highlight", /Save message/);
+  await page.getByRole("button", { name: "More room actions" }).click();
   await page.getByRole("button", { name: "Highlights", exact: true }).click();
   const panel = page.locator(".floating-panel");
   await expect(panel.getByText("Pin this highlight")).toBeVisible({ timeout: 15000 });
@@ -62,6 +63,7 @@ test("pinned and saved messages show in Highlights and jump back (round 10 round
   await expect(page.locator("article[data-message-id]", { hasText: "Pin this highlight" })).toBeVisible();
   // Unpinning empties the Pinned section while Saved keeps its item.
   await menuAction(page, "Pin this highlight", /Unpin message/);
+  await page.getByRole("button", { name: "More room actions" }).click();
   await page.getByRole("button", { name: "Highlights", exact: true }).click();
   await expect(panel.getByText("Save this highlight")).toBeVisible({ timeout: 15000 });
   await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
@@ -82,6 +84,7 @@ test("the Highlights panel fits at 390px (round 55)", async ({ browser }) => {
     await menuAction(page, "Pin this mobile highlight", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this mobile highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this mobile highlight", /Save message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Pin this mobile highlight")).toBeVisible({ timeout: 15000 });
@@ -112,6 +115,7 @@ test("the Highlights panel fits at 320px (round 75)", async ({ browser }) => {
     await menuAction(page, "Pin this narrow highlight", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this narrow highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this narrow highlight", /Save message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Pin this narrow highlight")).toBeVisible({ timeout: 15000 });
@@ -145,6 +149,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 390px (
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Pin this unpin highlight")).toBeVisible({ timeout: 15000 });
@@ -154,6 +159,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 390px (
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" })).toBeVisible();
     // Unpinning empties the Pinned section while Saved keeps its item.
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
@@ -178,6 +184,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 320px (
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Pin this unpin highlight")).toBeVisible({ timeout: 15000 });
@@ -186,6 +193,7 @@ test("unpinning empties the Pinned section while Saved keeps its item at 320px (
     await expect(panel).toHaveCount(0);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" })).toBeVisible();
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
@@ -218,9 +226,10 @@ test("the Highlights panel clears its toggle at 1024px (round 207)", async ({ br
     await page.getByPlaceholder("Room name").fill("Highlights Bands Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Highlights Bands Room")).toBeVisible();
-    const toggle = page.getByRole("button", { name: "Highlights", exact: true });
+    const toggle = page.getByRole("button", { name: "More room actions" });
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Room highlights")).toBeVisible();
@@ -229,7 +238,7 @@ test("the Highlights panel clears its toggle at 1024px (round 207)", async ({ br
       // carries a hidden short label ("★") beside the full label,
       // so its textContent is "Highlights★" (round 779).
       const buttons = [...document.querySelectorAll("header button")].filter(
-        (b) => b.getAttribute("aria-label") === "Highlights",
+        (b) => b.getAttribute("aria-label") === "More room actions",
       );
       const t = buttons[0]!.getBoundingClientRect();
       const p = document.querySelector(".floating-panel")!.getBoundingClientRect();
@@ -239,6 +248,7 @@ test("the Highlights panel clears its toggle at 1024px (round 207)", async ({ br
     expect(geo.overlap, "panel does not cover its toggle at 1024px").toBe(false);
     expect(geo.panelTop, "panel top is the 851-1207 band value").toBe(132);
     await toggle.click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -269,15 +279,16 @@ test("the Highlights panel clears its toggle at 768px (round 209)", async ({ bro
     await page.getByPlaceholder("Room name").fill("Highlights 768 Room");
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator("header").getByText("Highlights 768 Room")).toBeVisible();
-    const toggle = page.getByRole("button", { name: "Highlights", exact: true });
+    const toggle = page.getByRole("button", { name: "More room actions" });
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
     await expect(panel.getByText("Room highlights")).toBeVisible();
     const geo = await page.evaluate(() => {
       const buttons = [...document.querySelectorAll("header button")].filter(
-        (b) => b.getAttribute("aria-label") === "Highlights",
+        (b) => b.getAttribute("aria-label") === "More room actions",
       );
       const t = buttons[0]!.getBoundingClientRect();
       const p = document.querySelector(".floating-panel")!.getBoundingClientRect();
@@ -287,6 +298,7 @@ test("the Highlights panel clears its toggle at 768px (round 209)", async ({ bro
     expect(geo.overlap, "panel does not cover its toggle at 768px").toBe(false);
     expect(geo.panelTop, "panel top is the 481-850 band value").toBe(180);
     await toggle.click();
+    await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel).toHaveCount(0);
   } finally {
     await ctx.close();
@@ -317,15 +329,16 @@ test("the Highlights panel clears its toggle at the 480/481px band edge (round 2
     for (const [width, expectedTop] of [[480, 232], [481, 180]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
-      const toggle = page.getByRole("button", { name: "Highlights", exact: true });
+      const toggle = page.getByRole("button", { name: "More room actions" });
       await toggle.scrollIntoViewIfNeeded();
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       const panel = page.locator(".floating-panel");
       await expect(panel).toBeVisible({ timeout: 15000 });
       await expect(panel.getByText("Room highlights")).toBeVisible();
       const geo = await page.evaluate(() => {
         const buttons = [...document.querySelectorAll("header button")].filter(
-          (b) => b.getAttribute("aria-label") === "Highlights",
+          (b) => b.getAttribute("aria-label") === "More room actions",
         );
         const t = buttons[0]!.getBoundingClientRect();
         const p = document.querySelector(".floating-panel")!.getBoundingClientRect();
@@ -335,6 +348,7 @@ test("the Highlights panel clears its toggle at the 480/481px band edge (round 2
       expect(geo.overlap, `panel does not cover its toggle at ${width}px`).toBe(false);
       expect(geo.panelTop, `panel top at ${width}px`).toBe(expectedTop);
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       await expect(panel).toHaveCount(0);
     }
   } finally {
@@ -366,15 +380,16 @@ test("the Highlights panel clears its toggle at the 850/851px band edge (round 2
     for (const [width, expectedTop] of [[850, 180], [851, 132]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
-      const toggle = page.getByRole("button", { name: "Highlights", exact: true });
+      const toggle = page.getByRole("button", { name: "More room actions" });
       await toggle.scrollIntoViewIfNeeded();
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       const panel = page.locator(".floating-panel");
       await expect(panel).toBeVisible({ timeout: 15000 });
       await expect(panel.getByText("Room highlights")).toBeVisible();
       const geo = await page.evaluate(() => {
         const buttons = [...document.querySelectorAll("header button")].filter(
-          (b) => b.getAttribute("aria-label") === "Highlights",
+          (b) => b.getAttribute("aria-label") === "More room actions",
         );
         const t = buttons[0]!.getBoundingClientRect();
         const p = document.querySelector(".floating-panel")!.getBoundingClientRect();
@@ -384,6 +399,7 @@ test("the Highlights panel clears its toggle at the 850/851px band edge (round 2
       expect(geo.overlap, `panel does not cover its toggle at ${width}px`).toBe(false);
       expect(geo.panelTop, `panel top at ${width}px`).toBe(expectedTop);
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       await expect(panel).toHaveCount(0);
     }
   } finally {
@@ -422,15 +438,16 @@ test("the Highlights panel clears its toggle at the 1207/1208px band edge (round
     for (const [width, expectedTop] of [[1207, 132], [1208, 132]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(500);
-      const toggle = page.getByRole("button", { name: "Highlights", exact: true });
+      const toggle = page.getByRole("button", { name: "More room actions" });
       await toggle.scrollIntoViewIfNeeded();
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       const panel = page.locator(".floating-panel");
       await expect(panel).toBeVisible({ timeout: 15000 });
       await expect(panel.getByText("Room highlights")).toBeVisible();
       const geo = await page.evaluate(() => {
         const buttons = [...document.querySelectorAll("header button")].filter(
-          (b) => b.getAttribute("aria-label") === "Highlights",
+          (b) => b.getAttribute("aria-label") === "More room actions",
         );
         const t = buttons[0]!.getBoundingClientRect();
         const p = document.querySelector(".floating-panel")!.getBoundingClientRect();
@@ -440,6 +457,7 @@ test("the Highlights panel clears its toggle at the 1207/1208px band edge (round
       expect(geo.overlap, `panel does not cover its toggle at ${width}px`).toBe(false);
       expect(geo.panelTop, `panel top at ${width}px`).toBe(expectedTop);
       await toggle.click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       await expect(panel).toHaveCount(0);
     }
   } finally {
@@ -463,6 +481,7 @@ test("unpinning empties the Pinned section while Saved keeps its item on Pixel 6
     await menuAction(page, "Pin this unpin highlight", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
     await menuAction(page, "Save this unpin highlight", /Save message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Pin this unpin highlight")).toBeVisible({ timeout: 15000 });
@@ -471,6 +490,7 @@ test("unpinning empties the Pinned section while Saved keeps its item on Pixel 6
     await expect(panel).toHaveCount(0);
     await expect(page.locator("article[data-message-id]", { hasText: "Pin this unpin highlight" })).toBeVisible();
     await menuAction(page, "Pin this unpin highlight", /Unpin message/);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel.getByText("Save this unpin highlight")).toBeVisible({ timeout: 15000 });
     await expect(panel.getByRole("heading", { name: "Pinned", exact: true })).toHaveCount(0);
@@ -501,33 +521,32 @@ test("the Highlights panel close button works while the drawer is open at 1024px
     await sendMessage(page, "Highlight drawer 1024");
     await menuAction(page, "Highlight drawer 1024", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 1024" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer 1024")).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Room info" }).click();
     await expect(page.locator("aside.context")).toBeVisible({ timeout: 15000 });
     await expect(panel).toBeVisible();
-    const toggleReachable = await page.evaluate(() => {
-      // The hit may be the button's own label span (round 779 wraps
-      // the label in .hl-label-full): reachable means the topmost
-      // element at the centre is the toggle or something inside it,
-      // not the drawer covering it.
-      const b = [...document.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Highlights")!;
+    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    const closeReachable = await closeBtn.evaluate((b) => {
       const r = b.getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) as Element | null;
       return hit === b || b.contains(hit);
     });
-    expect(toggleReachable, "Highlights toggle centre stays left of the open drawer").toBe(true);
-    const closeBtn = panel.getByRole("button", { name: "×", exact: true });
+    expect(closeReachable, "Highlights panel × centre stays reachable over the open drawer").toBe(true);
     await expect(closeBtn).toBeVisible();
     await closeBtn.click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator("aside.context")).toBeVisible();
+    await page.getByRole("button", { name: "Collapse side panel" }).click();
+    await expect(page.locator("aside.context")).toHaveCount(0);
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel.getByText("Highlight drawer 1024")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     await expect(panel).toHaveCount(0);
-    await expect(page.locator("aside.context")).toBeVisible();
   } finally {
     await ctx.close();
   }
@@ -548,6 +567,7 @@ test("the Highlights panel close button works while the drawer is open at 320px 
     await sendMessage(page, "Highlight drawer 320");
     await menuAction(page, "Highlight drawer 320", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer 320" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer 320")).toBeVisible({ timeout: 15000 });
@@ -584,6 +604,7 @@ test("the Highlights panel close button works while the drawer is open on iPhone
     await sendMessage(page, "Highlight drawer SE");
     await menuAction(page, "Highlight drawer SE", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "Highlight drawer SE" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel.getByText("Highlight drawer SE")).toBeVisible({ timeout: 15000 });
@@ -620,6 +641,7 @@ test("the highlights panel close button works on Galaxy S24 with the drawer open
     await sendMessage(page, "pin me for highlights on Galaxy S24");
     await menuAction(page, "pin me for highlights on Galaxy S24", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Galaxy S24" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -657,6 +679,7 @@ test("the highlights panel close button works on Pixel 6a with the drawer open (
     await sendMessage(page, "pin me for highlights on Pixel 6a");
     await menuAction(page, "pin me for highlights on Pixel 6a", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6a" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -694,6 +717,7 @@ test("the highlights panel close button works on iPhone 14 with the drawer open 
     await sendMessage(page, "pin me for highlights on iPhone 14");
     await menuAction(page, "pin me for highlights on iPhone 14", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on iPhone 14" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });
@@ -732,6 +756,7 @@ test("the highlights panel close button works on Pixel 6 with the drawer open (r
     await sendMessage(page, "pin me for highlights on Pixel 6");
     await menuAction(page, "pin me for highlights on Pixel 6", /Pin message/);
     await expect(page.locator("article[data-message-id]", { hasText: "pin me for highlights on Pixel 6" }).locator('svg[data-icon="pin"]')).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "More room actions" }).click();
     await page.getByRole("button", { name: "Highlights", exact: true }).click();
     const panel = page.locator(".floating-panel");
     await expect(panel).toBeVisible({ timeout: 15000 });

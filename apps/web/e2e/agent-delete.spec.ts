@@ -38,7 +38,7 @@ async function addHelper(page: Page, name: string) {
 
 async function openPeople(page: Page, helperName: string) {
   await page.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
-  // The panel's agent section is headed "AI agents" ("AI helpers" only
+  // The panel's agent section is headed "AI helpers" ("AI helpers" only
   // appears in the room header strip, not in this panel).
   await expect(page.locator(".context").getByText(helperName)).toBeVisible({ timeout: 15000 });
 }

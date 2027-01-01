@@ -18,10 +18,10 @@ const LanguageContext = createContext<{ language: Language; setLanguage: (langua
 const copy: Record<string, string> = {
   "app.name": "Hearthroom", "app.tagline": "A shared space for friends, family, and helpful AI.", "app.tagline.zh": "朋友、家人和 AI 助手共享的温暖空间。",
   "auth.name": "Display name", "auth.name.zh": "昵称", "auth.email": "Email", "auth.email.zh": "邮箱", "auth.password": "Password (7+ characters)", "auth.password.zh": "密码（至少 7 个字符）", "auth.password.help": "Use a unique password. Hearthroom will never ask for your Google password.", "auth.password.help.zh": "请使用独立密码。Hearthroom 永远不会索要你的 Google 密码。", "auth.invite": "Invitation code", "auth.invite.zh": "邀请码", "auth.invite.help": "Paste the private code you received, or open its invitation link.", "auth.invite.help.zh": "粘贴收到的专属邀请码，或直接打开邀请链接自动填写。", "auth.invite.loaded": "Invitation loaded", "auth.invite.loaded.zh": "已载入邀请码", "auth.create": "Create account", "auth.create.zh": "创建账号", "auth.signin": "Sign in", "auth.signin.zh": "登录", "auth.switch.signin": "Already registered? Sign in", "auth.switch.signin.zh": "已有账号？登录", "auth.switch.create": "Need an account? Register", "auth.switch.create.zh": "还没有账号？注册",
-  "room.new": "New room", "room.new.zh": "新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Notify me", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
+  "room.new": "New room", "room.new.zh": "新建房间", "room.title": "Rooms", "room.title.zh": "房间", "room.invite": "Invite people", "room.invite.zh": "邀请家人朋友", "room.info": "Room info", "room.info.zh": "房间信息", "room.notify": "Turn on notifications", "room.notify.zh": "开启通知", "room.people": "people", "room.people.zh": "人", "room.helpers": "helpers", "room.helpers.zh": "助手",
   "room.start": "Start the conversation", "room.start.zh": "开始聊天", "room.empty": "Share an idea, ask for help, or mention an AI helper with @.", "room.empty.zh": "分享想法、寻求帮助，或使用 @ 邀请 AI 助手。", "message.search": "Search messages", "message.search.zh": "搜索消息", "message.placeholder": "Share a thought", "message.placeholder.zh": "分享一个想法", "message.send": "Send", "message.send.zh": "发送", "message.save": "Save", "message.save.zh": "保存", "message.reply": "Reply", "message.reply.zh": "回复", "message.edit": "Edit", "message.edit.zh": "编辑", "message.delete": "Delete", "message.delete.zh": "删除", "message.attach": "Attach a photo or file", "message.attach.zh": "添加照片或文件",
   "panel.people": "People", "panel.people.zh": "成员", "panel.memory": "Remember", "panel.memory.zh": "记忆", "panel.plans": "Plans", "panel.plans.zh": "计划", "panel.next": "Next", "panel.next.zh": "下一步", "panel.vote": "Vote", "panel.vote.zh": "投票", "panel.events": "Events", "panel.events.zh": "活动", "private.title": "Private chat with", "private.title.zh": "与以下成员私聊：", "private.placeholder": "Write a private message", "private.placeholder.zh": "写一条私聊消息", "private.start": "Start a private conversation.", "private.start.zh": "开始一段私聊。",
-  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "message.voice": "Play voice note", "message.voice.zh": "播放语音", "message.voiceSpeed": "Playback speed", "message.voiceSpeed.zh": "播放速度", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Export data", "account.export.zh": "导出数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
+  "language.en": "English", "language.zh": "中文", "language.switch": "中文", "language.switch.zh": "English", "welcome.title": "Make plans together", "welcome.title.zh": "一起做计划", "welcome.body": "Create a room for people you care about, or try a ready-made room with helpful AI, shared memories, a plan, and a next step.", "welcome.body.zh": "为在乎的人创建房间，或体验一个包含 AI、共享记忆、计划和下一步的示例房间。", "welcome.demo": "Try a shared plan", "welcome.demo.zh": "试试共享计划", "welcome.create": "Create empty room", "welcome.create.zh": "创建空房间", "message.translate": "Translate", "message.translate.zh": "翻译", "message.translating": "Translating…", "message.translating.zh": "翻译中…", "message.voice": "Play voice note", "message.voice.zh": "播放语音", "message.voiceSpeed": "Playback speed", "message.voiceSpeed.zh": "播放速度", "notify.blocked": "Notifications are blocked. Enable them in browser settings.", "notify.blocked.zh": "通知已被浏览器阻止，请在浏览器设置中开启。", "account.export": "Download my data", "account.export.zh": "下载我的数据", "account.delete": "Delete account", "account.delete.zh": "删除账号"
 };
 const suggestionTitlesZh: Record<string, string> = {
   "Summarize this room": "总结这个房间",
@@ -49,6 +49,30 @@ function useI18n() { return useContext(LanguageContext); }
 // future). A missing offset is a UTC instant; one already present is kept.
 function parseServerTime(s: string): number {
   return new Date(/([+-]\d{2}:?\d{2}|Z)$/.test(s) ? s : `${s}Z`).getTime();
+}
+// Own-message alignment (design batch 2): own messages sit on the
+// right with no avatar or name; other humans and AI helpers stay on
+// the left. This one switch is the revert point — set it to false
+// and own messages return to the left-aligned grouped layout (the
+// AI name/✦/tint distinction below stays either way).
+const OWN_MESSAGES_ALIGN_RIGHT = true;
+// Message grouping (design batch 2): a burst from one sender reads
+// as one group, so only the first message carries the avatar, name
+// and time head. Same sender (human or agent alike) within five
+// minutes on the same local calendar day groups; a sender change,
+// a longer gap, or a new day starts a fresh head.
+function sameMessageGroup(prev: Obj | undefined, m: Obj): boolean {
+  // A system note (the demo welcome) is stored with the reader as
+  // sender; it must not group with the reader's first real message
+  // and swallow its head (round 1304).
+  if (!prev || prev.kind === "system" || m.kind === "system") return false;
+  if (prev.sender_id !== m.sender_id || prev.sender_type !== m.sender_type) return false;
+  const a = parseServerTime(prev.created_at);
+  const b = parseServerTime(m.created_at);
+  if (!(b >= a) || b - a > 5 * 60_000) return false;
+  const da = new Date(a);
+  const db = new Date(b);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
 }
 // Relative "x minutes ago" label for the room-list preview (round
 // 1053, UX batch item 3). Computed from Date.now() at render; the
@@ -207,6 +231,12 @@ export default function Home() {
   const trayTimer = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
+  // Sends waiting in the offline queue for the open room. The queue
+  // itself lives in localStorage (written by the send paths, drained
+  // by flushOffline), so this mirrors its length for display only —
+  // the strip above the composer keeps the not-sent state prominent
+  // until the flush lands, even after the banner is dismissed.
+  const [pendingSendCount, setPendingSendCount] = useState(0);
   const [authNotice, setAuthNotice] = useState("");
   // Busy is per room: a send still in flight in one room must not
   // disable the Send button of the room the user switched to.
@@ -462,7 +492,41 @@ export default function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showTray]);
+  // Room info drawer Escape (round 1303, design review S7): at
+  // overlay widths the drawer covered the thread with no keyboard
+  // exit. It is the bottom overlay layer, so this is a bubble
+  // listener: dialogs/panels above it capture + stopPropagation,
+  // and it stands down while the tray or a reply/edit is open so
+  // one Escape still dismisses only the topmost thing. At desktop
+  // widths the drawer is a persistent in-grid panel, not an
+  // overlay, and Escape leaves it alone.
+  useEffect(() => {
+    if (!showContext) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || window.innerWidth > 1207) return;
+      if (showTray || reply || editing) return;
+      setShowContext(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showContext, showTray, reply, editing]);
   const [directTarget, setDirectTarget] = useState<Obj | null>(null);
+  // Private chats list for the sidebar (round 1303, design review
+  // S9): the only DM entry used to be Room info -> People ->
+  // Message, three levels deep with no way back to an existing
+  // thread. The list reloads when the DM dialog closes, on room
+  // switches and on sign-in; a failed load just leaves the
+  // section unrendered instead of bannering over the room list.
+  const [directThreads, setDirectThreads] = useState<Obj[]>([]);
+  const meId = me?.id;
+  useEffect(() => {
+    if (!token || !meId || directTarget) return;
+    let live = true;
+    call("/direct-threads", token, { method: "GET" })
+      .then((rows) => { if (live && Array.isArray(rows)) setDirectThreads(rows); })
+      .catch(() => { /* supplementary list: stay silent */ });
+    return () => { live = false; };
+  }, [token, meId, directTarget, gid]);
   const [attachment, setAttachment] = useState<Obj | null>(null);
   // True while an attachment upload is in flight in this room:
   // sending in that window would silently drop the attachment (it
@@ -992,6 +1056,19 @@ export default function Home() {
     const flush = () => { void flushOffline().then((sent) => { if (sent) void refresh(); }); };
     window.addEventListener("online",flush); void flush(); return () => window.removeEventListener("online",flush);
   }, [token, gid, me?.id]);
+  useEffect(() => {
+    const sync = () => {
+      let count = 0;
+      try {
+        const parsed = JSON.parse(localStorage.getItem("cr_offline_messages") || "[]");
+        if (Array.isArray(parsed)) count = parsed.filter((item: Obj) => item && item.owner_id === me?.id && item.gid === gid).length;
+      } catch { count = 0; }
+      setPendingSendCount((cur) => (cur === count ? cur : count));
+    };
+    sync();
+    const timer = window.setInterval(sync, 1000);
+    return () => window.clearInterval(timer);
+  }, [gid, me?.id]);
   useEffect(() => {
     // Migrate old browser sessions away from script-readable credentials.
     // The API's HttpOnly cookie is the only browser session credential.
@@ -2818,7 +2895,7 @@ export default function Home() {
             !gid gate keeps exactly one banner in the DOM (the room view
             has its own), so bare error-text assertions still match once. */}
         {error && !gid && (
-          <div className="app-error mb-3 rounded-lg p-2 text-left text-sm" role="alert">
+          <div className={`app-error mb-3 rounded-lg p-2 text-left text-sm${error === OFFLINE_SAVED_EN || error === OFFLINE_SAVED_ZH ? " app-error-pending" : ""}`} role="alert">
             {error}
             <button onClick={() => setError("")} className="float-right" aria-label="×">
               <Icon name="x" size={16} />
@@ -2842,10 +2919,16 @@ export default function Home() {
         >
           {t("welcome.demo")}
         </button>
-        {groups.length > 0 && (
-          <p className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">
-            {t("room.title")}
-          </p>
+        {/* Screen heading (round 1303, design review S4): the
+            room list is the h1 screen; inside a room the room
+            name takes h1 and this drops to h2. While the list is
+            empty the heading stays for heading navigation but
+            renders sr-only, so no ROOMS label sits over an
+            empty list (round 1286). */}
+        {gid ? (
+          <h2 className={groups.length === 0 ? "sr-only" : "nav-label px-2 text-xs uppercase tracking-wider text-[#657189]"}>{t("room.title")}</h2>
+        ) : (
+          <h1 className={groups.length === 0 ? "sr-only" : "nav-label px-2 text-xs uppercase tracking-wider text-[#657189]"}>{t("room.title")}</h1>
         )}
         <div className="room-list">
         {groups.map((g) => (
@@ -2858,7 +2941,7 @@ export default function Home() {
               <span className="flex items-baseline justify-between gap-2">
                 <span className="nav-label min-w-0 truncate">{g.name}</span>
                 {g.last_message && (
-                  <span className="room-preview-time shrink-0 text-[10px] font-normal text-[#657189]">{relativeTime(g.last_message.created_at, language)}</span>
+                  <span className="room-preview-time shrink-0 text-[11px] font-normal text-[#657189]">{relativeTime(g.last_message.created_at, language)}</span>
                 )}
               </span>
               {g.last_message && (
@@ -2875,35 +2958,56 @@ export default function Home() {
           </button>
         ))}
         </div>
+        {directThreads.length > 0 && (
+          <div className="dm-list max-h-44 shrink-0 overflow-y-auto pb-20">
+            <h2 className="nav-label px-2 text-xs uppercase tracking-wider text-[#657189]">{language === "zh" ? "私聊" : "Private chats"}</h2>
+            {directThreads.map((thread) => (
+              <button
+                key={thread.id}
+                onClick={() => setDirectTarget({ id: thread.other_user.id, display_name: thread.other_user.display_name })}
+                className="my-1 flex w-full items-center gap-2 rounded-xl p-3 text-left hover:bg-[#171d29]"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="nav-label block truncate">{thread.other_user.display_name}</span>
+                  {thread.last_message && (
+                    <span className="room-preview mt-0.5 block truncate text-xs font-normal text-[#8d99ad]">{thread.last_message.content}</span>
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {/* Account settings: tapping the account name opens this
             panel (display-name edit, export, delete, admin) instead
             of Export/Delete sitting as permanent small print under
             the room list. displayNameEditing is the panel-open
             state, so sign-out still closes it for the next account. */}
         {displayNameEditing && (
-          <div className="account-settings absolute inset-x-3 bottom-16 z-10 flex flex-col gap-2 rounded-xl border border-[#252c3a] bg-[var(--panel)] p-3 text-sm text-[#8d99ad] shadow-lg">
-            <p className="m-0 text-xs font-semibold uppercase tracking-wider text-[#657189]">{language === "zh" ? "账号设置" : "Account settings"}</p>
+          <div className="account-settings absolute inset-x-3 bottom-20 z-10 flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--panel)] p-3 text-sm text-[var(--muted)] shadow-[var(--shadow-soft)]">
+            <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{language === "zh" ? "账号设置" : "Account settings"}</h2>
             <form
               onSubmit={(e) => { e.preventDefault(); const v = displayNameDraft.trim(); if (!v) { displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(me?.display_name || ""); setDisplayNameEditing(false); return; } const gen = sessionGenRef.current; displayNameSaveQueueRef.current = displayNameSaveQueueRef.current.then(async () => { try { const updated = await call("/auth/me", token, { method: "PATCH", body: JSON.stringify({ display_name: v }) }); if (gen !== sessionGenRef.current) return; setMe(updated); setDisplayNameEditing(false); const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.draft.trim() === v) displayNameDrafts.delete(me?.id ?? ""); else if (parked) displayNameDrafts.set(me?.id ?? "", { base: updated.display_name || v, draft: parked.draft }); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
               className="flex w-full min-w-0 items-center gap-1"
             >
               <Icon name="user" size={16} className="shrink-0" />
-              <input autoFocus value={displayNameDraft} onChange={(e) => { const draft = e.target.value; setDisplayNameDraft(draft); const base = me?.display_name || ""; if (draft && draft !== base) displayNameDrafts.set(me?.id ?? "", { base, draft }); else displayNameDrafts.delete(me?.id ?? ""); }} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded border border-[#30394b] bg-[#0b0e14] px-1 py-0.5 text-sm text-[var(--text)]" />
-              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded px-1 text-[#b9b2ff]"><Icon name="check" size={16} /></button>
-              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded px-1"><Icon name="x" size={16} /></button>
+              <input autoFocus value={displayNameDraft} onChange={(e) => { const draft = e.target.value; setDisplayNameDraft(draft); const base = me?.display_name || ""; if (draft && draft !== base) displayNameDrafts.set(me?.id ?? "", { base, draft }); else displayNameDrafts.delete(me?.id ?? ""); }} maxLength={80} aria-label={language === "zh" ? "显示名" : "Display name"} className="min-w-0 flex-1 rounded-[var(--radius-small)] border border-[var(--line)] bg-[var(--bg)] px-1 py-0.5 text-sm text-[var(--text)]" />
+              <button type="submit" aria-label={language === "zh" ? "保存" : "Save"} className="shrink-0 rounded-[var(--radius-small)] px-1 text-[var(--accent-text)]"><Icon name="check" size={16} /></button>
+              <button type="button" aria-label={language === "zh" ? "取消" : "Cancel"} onClick={() => setDisplayNameEditing(false)} className="shrink-0 rounded-[var(--radius-small)] px-1"><Icon name="x" size={16} /></button>
             </form>
-            <button type="button" onClick={() => void exportAccount()} className="rounded-lg px-1 py-1 text-left hover:text-[var(--accent)]">{t("account.export")}</button>
-            <button type="button" onClick={() => void deleteAccount()} className="rounded-lg px-1 py-1 text-left hover:text-red-300">{t("account.delete")}</button>
-            {me?.is_admin && <a href="/admin" className="rounded-lg px-1 py-1 hover:text-[var(--accent)]">Admin</a>}
+            <button type="button" aria-label={t("account.export")} onClick={() => void exportAccount()} className="rounded-[var(--radius-control)] px-1 py-1 text-left hover:text-[var(--accent-text)]">{t("account.export")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "下载一份 JSON 格式的数据副本。" : "Get a JSON copy of your data."}</small></button>
+            {me?.is_admin && <a href="/admin" className="rounded-[var(--radius-control)] px-1 py-1 hover:text-[var(--accent-text)]">{language === "zh" ? "管理工具" : "Admin tools"}</a>}
+            <div className="account-danger-zone mt-1 border-t border-[var(--line)] pt-2">
+              <button type="button" aria-label={t("account.delete")} onClick={() => void deleteAccount()} className="rounded-[var(--radius-control)] px-1 py-1 text-left text-[var(--danger)] hover:text-[var(--danger)]">{t("account.delete")}<small className="block text-xs text-[var(--muted)]">{language === "zh" ? "永久删除账号，操作前会要求输入密码。" : "Permanently deletes your account. You'll be asked for your password."}</small></button>
+            </div>
           </div>
         )}
-        <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-[#252c3a] p-2 text-sm text-[#8d99ad]">
-          <button onClick={() => { if (displayNameEditing) return; const currentName = me?.display_name || ""; const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.base !== currentName) displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(parked && parked.base === currentName ? parked.draft : currentName); setDisplayNameEditing(true); }} title={language === "zh" ? "账号设置" : "Account settings"} aria-expanded={displayNameEditing} className="min-w-0 truncate text-left hover:text-[var(--text)]">
+        <div className="account-bar absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--line)] p-2 text-sm text-[var(--muted)]">
+          <button onClick={() => { if (displayNameEditing) return; const currentName = me?.display_name || ""; const parked = displayNameDrafts.get(me?.id ?? ""); if (parked && parked.base !== currentName) displayNameDrafts.delete(me?.id ?? ""); setDisplayNameDraft(parked && parked.base === currentName ? parked.draft : currentName); setDisplayNameEditing(true); }} title={language === "zh" ? "账号设置" : "Account settings"} aria-expanded={displayNameEditing} className="min-w-0 flex-1 truncate text-left hover:text-[var(--text)]">
             <Icon name="user" size={14} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{me?.display_name}</span>
           </button>
           <button
             onClick={signOut}
-            className="rounded-lg px-2 py-1 text-[#b9b2ff] hover:bg-[#252b3b]"
+            className="shrink-0 whitespace-nowrap rounded-[var(--radius-control)] px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--panel-raised)]"
           >
               <Icon name="logout" size={16} style={{ verticalAlign: "-2px" }} /> <span className="nav-label">{language === "zh" ? "退出登录" : "Sign out"}</span>
           </button>
@@ -2918,12 +3022,17 @@ export default function Home() {
             <header className="room-header relative flex h-16 items-center justify-between border-b border-[#252c3a] px-5">
               <button type="button" onClick={() => goBackToRooms()} className="mobile-back" aria-label={language === "zh" ? "返回房间列表" : "Back to rooms"} title={language === "zh" ? "返回房间列表" : "Back to rooms"}><Icon name="chevron-left" size={20} /></button>
               <div className="min-w-0">
-                <b className="block truncate">{groups.find((g) => g.id === gid)?.name}</b>
-                <p className="m-0 text-xs text-[#8d99ad]">
-                  {ctx.members?.length || 0} {language === "zh" ? t("room.people") : (ctx.members?.length === 1 ? "person" : "people")}{(ctx.agents?.length || 0) > 0 && <> · {ctx.agents?.length} {language === "zh" ? t("room.helpers") : (ctx.agents?.length === 1 ? "helper" : "helpers")}</>}
-                </p>
-                <div className="agent-strip mt-2 flex flex-wrap items-center gap-2">
-                  <span className="agent-label"><Icon name="sparkles" size={12} style={{ verticalAlign: "middle" }} /> {language === "zh" ? "AI 助手" : "AI helpers"}</span>
+                {/* One title line (design batch 3): room name and
+                    headcount together, and tapping them opens Room
+                    info — no separate equal-weight Info button. */}
+                <h1 aria-label={groups.find((g) => g.id === gid)?.name} className="m-0 min-w-0 text-base font-bold">
+                <button type="button" onClick={() => setShowContext(!showContext)} aria-label={t("room.info")} title={t("room.info")} className="room-title-btn flex min-w-0 max-w-full items-baseline gap-2 text-left">
+                  <span className="truncate">{groups.find((g) => g.id === gid)?.name}</span>
+                  <span className="shrink-0 text-xs text-[#8d99ad]">{ctx.members?.length || 0} {language === "zh" ? t("room.people") : (ctx.members?.length === 1 ? "person" : "people")}{(ctx.agents?.length || 0) > 0 && <> · {ctx.agents?.length} {language === "zh" ? t("room.helpers") : (ctx.agents?.length === 1 ? "helper" : "helpers")}</>}</span>
+                  <Icon name="chevron-right" size={14} className="shrink-0 self-center text-[#8d99ad]" />
+                </button>
+                </h1>
+                {(ctx.agents?.length || 0) > 0 && <div className="agent-strip mt-2 flex flex-wrap items-center gap-2">
                   {ctx.agents?.map((a: Obj) => (
                     <button
                       key={a.id}
@@ -2938,49 +3047,40 @@ export default function Home() {
                       <Icon name="sparkles" size={12} style={{ verticalAlign: "middle" }} /> {a.name}
                     </button>
                   ))}
-                  {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add" onClick={() => { setDialog("agent"); setShowNotifications(false); }}>
-                    <Icon name="plus" size={12} style={{ verticalAlign: "middle" }} /> {language === "zh" ? "添加助手" : "Add helper"}
-                  </button>}
-                </div>
+                </div>}
               </div>
               <div className="room-primary-actions flex items-center gap-2">
-                <button type="button" onClick={() => { if (showMobileSearch) setSearch(""); setShowMobileSearch((v) => !v); }} className="mobile-search-btn shrink-0 rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}><Icon name="search" size={18} style={{ verticalAlign: "-3px" }} /></button>
+                <button type="button" onClick={() => { if (showMobileSearch) setSearch(""); setShowMobileSearch((v) => !v); }} className="mobile-search-btn shrink-0 rounded-lg px-3 py-1 text-sm" aria-label={language === "zh" ? "搜索消息" : "Search messages"} title={language === "zh" ? "搜索消息" : "Search messages"}><Icon name="search" size={18} style={{ verticalAlign: "-3px" }} /></button>
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("message.search")}
                   className="room-search w-40 rounded-lg border border-[#30394b] bg-[#0b0e14] px-3 py-1 text-sm"
                 />
+                {(ctx.my_role === "owner" || ctx.members_can_add_agents) && <button type="button" className="agent-add shrink-0" aria-label={language === "zh" ? "添加助手" : "Add helper"} title={language === "zh" ? "添加助手" : "Add helper"} onClick={() => { setDialog("agent"); setShowNotifications(false); }}>
+                  <Icon name="plus" size={12} style={{ verticalAlign: "middle" }} /> <span className="action-label-full">{language === "zh" ? "添加助手" : "Add helper"}</span><span className="action-label-short">{language === "zh" ? "助手" : "Helper"}</span>
+                </button>}
                 {ctx.my_role === "owner" && <button
                   onClick={() => { setDialog("invite"); setShowNotifications(false); }}
                   aria-label={t("room.invite")}
-                  className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
+                  className={(ctx.members?.length || 0) <= 1 ? "room-invite-primary shrink-0 rounded-lg px-3 py-1 text-sm" : "shrink-0 rounded-lg px-3 py-1 text-sm text-[#8d99ad]"}
                 >
                   <span className="action-label-full">{t("room.invite")}</span><span className="action-label-short">{language === "zh" ? "邀请" : "Invite"}</span>
                 </button>}
-                <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(failIfCurrent(sessionGenRef.current)); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm">
-                  <span className="hl-label-full">{language === "zh" ? "重点" : "Highlights"}</span><span className="hl-label-short"><Icon name="star" size={14} filled /></span>
-                </button>
-                <button
-                  onClick={() => setShowContext(!showContext)}
-                  aria-label={t("room.info")}
-                  className="rounded-lg border border-[#30394b] px-3 py-1 text-sm"
-                >
-                  <span className="action-label-full">{t("room.info")}</span><span className="action-label-short">{language === "zh" ? "信息" : "Info"}</span>
-                </button>
-                <button onClick={() => { setShowNotifications(!showNotifications); setShowHighlights(false); setShowRoomMenu(false); }} className="relative rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
-                  <Icon name="bell" size={18} style={{ verticalAlign: "-3px" }} />{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
+                <button onClick={() => { setShowNotifications(!showNotifications); setShowHighlights(false); setShowRoomMenu(false); }} className="relative shrink-0 rounded-lg px-3 py-1 text-sm" aria-label={language === "zh" ? "通知" : "Notifications"}>
+                  <Icon name="bell" size={18} style={{ verticalAlign: "-3px" }} />{notifications.unread_count > 0 && <span className="ml-1 rounded-full bg-[var(--danger)] px-1.5 text-[11px] text-white">{notifications.unread_count > 99 ? "99+" : notifications.unread_count}</span>}
                 </button>
                 <div className="relative">
-                  <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); setShowHighlights(false); }} className="rounded-lg border border-[#30394b] px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}><Icon name="ellipsis" size={20} /></button>
-                  {showRoomMenu && <div ref={roomMenuRef} className="room-more-menu fixed right-4 top-20 z-50 w-48 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                  <button ref={roomMenuToggleRef} onClick={() => { setShowRoomMenu(!showRoomMenu); setShowNotifications(false); }} className="shrink-0 rounded-lg px-3 py-1 text-sm" aria-label={language === "zh" ? "更多房间操作" : "More room actions"}><Icon name="ellipsis" size={20} /></button>
+                  {showRoomMenu && <div ref={roomMenuRef} className="room-more-menu fixed right-4 top-20 z-[60] w-52 rounded-xl border border-[#30394b] bg-[#171d29] p-2 shadow-2xl">
+                    <button onClick={() => { const next=!showHighlights; setShowHighlights(next); setShowNotifications(false); setShowRoomMenu(false); if (next) void loadHighlights().catch(failIfCurrent(sessionGenRef.current)); }} aria-label={language === "zh" ? "重点" : "Highlights"} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="star" size={16} /> {language === "zh" ? "重点" : "Highlights"}</button>
                     {/* Room summary and Reduce noise need a real
                         (non-mock) helper: the endpoints 503 otherwise,
                         and offering them in the demo room (mock helpers
                         only) just errors out — or, for noise reduction,
                         returns the mock's prompt echo truncated mid-word
                         instead of a summary (round 9 round 7, round 9). */}
-                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="sparkles" size={16} /> {language === "zh" ? "房间摘要" : "Room summary"}</button>}
+                    {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="sparkles" size={16} /> {language === "zh" ? "生成房间摘要" : "Summarize room"}</button>}
                     {(ctx.agents || []).some((x: Obj) => x.provider !== "mock") && <button onClick={() => { setShowRoomMenu(false); void requestQuietSummary(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="filter" size={16} /> {language === "zh" ? "聊天降噪" : "Reduce noise"}</button>}
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("day"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="sun" size={16} /> {language === "zh" ? "今日日报" : "Today digest"}</button>
                     <button onClick={() => { setShowRoomMenu(false); void requestDigest("week"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#252b3b]"><Icon name="calendar" size={16} /> {language === "zh" ? "本周周报" : "Week digest"}</button>
@@ -3005,17 +3105,17 @@ export default function Home() {
                   placeholder={t("message.search")}
                   aria-label={t("message.search")}
                 />
-                <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"}><Icon name="x" size={16} /></button>
+                <button type="button" onClick={() => { setSearch(""); setShowMobileSearch(false); }} aria-label={language === "zh" ? "关闭搜索" : "Close search"} className="link-action icon-close"><Icon name="x" size={16} /></button>
               </div>
             )}
-            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><b>{language === "zh" ? "通知" : "Notifications"}</b><div className="flex items-center gap-2">{notifications.items.length > 0 && <button onClick={() => { if (markAllReadSubmittingRef.current) return; markAllReadSubmittingRef.current = true; const gen = sessionGenRef.current; void call("/notifications/read-all", token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)).finally(() => { markAllReadSubmittingRef.current = false; }); }} className="text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button>}<button onClick={() => setShowNotifications(false)} aria-label="×"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { const gen = sessionGenRef.current; void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[11px] text-[#657189]">{formatMoment(parseServerTime(item.created_at), language, "datetime")}</span></button>)}</div>}
+            {showNotifications && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><h2 className="m-0 text-base font-bold">{language === "zh" ? "通知" : "Notifications"}</h2><div className="flex items-center gap-2">{notifications.items.length > 0 && <button onClick={() => { if (markAllReadSubmittingRef.current) return; markAllReadSubmittingRef.current = true; const gen = sessionGenRef.current; void call("/notifications/read-all", token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)).finally(() => { markAllReadSubmittingRef.current = false; }); }} className="link-action text-xs text-[#b9b2ff]">{language === "zh" ? "全部已读" : "Mark all read"}</button>}<button onClick={() => setShowNotifications(false)} aria-label="×" className="link-action icon-close"><Icon name="x" size={16} /></button></div></div>{notifications.items.length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "暂无通知" : "No notifications"}</p>}{notifications.items.map((item: Obj) => <button key={item.id} onClick={() => { const gen = sessionGenRef.current; void call(`/notifications/${item.id}/read`, token, { method: "POST" }).then(() => { if (gen === sessionGenRef.current) void loadNotifications(); }).catch(failIfCurrent(gen)); if (item.message_id) setNotifScrollTarget({ gid: item.group_id, messageId: item.message_id, at: Date.now() }); if (item.group_id !== gid) setGid(item.group_id); setShowNotifications(false); }} className={`mb-1 block w-full break-words rounded-lg p-2 text-left text-xs ${item.read_at ? "text-[#8d99ad]" : "notification-unread"}`}>{localizeNotificationPreview(item.preview, item.kind, language)}<span className="mt-1 block text-[11px] text-[#657189]">{formatMoment(parseServerTime(item.created_at), language, "datetime")}</span></button>)}</div>}
             {showHighlights && <div className="floating-panel fixed right-4 top-20 z-50 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[#30394b] bg-[#171d29] p-3 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between"><b>{language === "zh" ? "房间重点" : "Room highlights"}</b><button onClick={() => setShowHighlights(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
+              <div className="mb-3 flex items-center justify-between"><h2 className="m-0 text-base font-bold">{language === "zh" ? "房间重点" : "Room highlights"}</h2><button onClick={() => setShowHighlights(false)} aria-label="×" className="link-action icon-close"><Icon name="x" size={16} /></button></div>
               {(highlights.pinned || []).length > 0 && <HighlightList title={language === "zh" ? "置顶" : "Pinned"} items={highlights.pinned || []} empty={language === "zh" ? "还没有置顶消息" : "No pinned messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />}
               {(highlights.saved || []).length > 0 && <HighlightList title={language === "zh" ? "我保存的" : "Saved by me"} items={highlights.saved || []} empty={language === "zh" ? "还没有保存消息" : "No saved messages yet"} onChoose={(item: Obj) => jumpToMessage(item.id)} />}
               {(highlights.pinned || []).length === 0 && (highlights.saved || []).length === 0 && <p className="text-xs text-[#8d99ad]">{language === "zh" ? "还没有重点" : "No highlights yet"}</p>}
             </div>}
-            <div ref={messageScroll} onScroll={handleScroll} className="scroll min-h-0 flex-1 overflow-y-auto p-5">
+            <div ref={messageScroll} onScroll={handleScroll} className="scroll message-scroll min-h-0 flex-1 overflow-y-auto p-5">
               {summary && <div className="insight-card insight-card-summary mb-4 p-3 text-sm"><b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{summary}</p></div>}
               {summaryLoading && <div className="insight-card insight-card-summary mb-4 p-3 text-sm" role="status"><b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "房间摘要" : "Room summary"}</b><p className="mb-0 mt-2 text-[#8d99ad]">{language === "zh" ? "正在生成摘要…" : "Generating summary…"}</p></div>}
               {quietSummary && <div className="insight-card insight-card-warm mb-4 p-3 text-sm"><div className="flex justify-between"><b><Icon name="filter" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "聊天降噪" : "Noise reduction"}</b><button onClick={() => setQuietSummary("")} aria-label="×"><Icon name="x" size={16} /></button></div><p className="mb-0 mt-2 whitespace-pre-wrap break-words">{quietSummary}</p></div>}
@@ -3037,7 +3137,7 @@ export default function Home() {
               {search && messages.length === 500 && (
                 <p className="mb-3 text-center text-xs text-[#8d99ad]">{language === "zh" ? "仅显示前 500 条匹配结果，试试更具体的关键词。" : "Showing the first 500 matches. Try a more specific search."}</p>
               )}
-              {messages.map((m) => (
+              {messages.map((m, index) => (
                 <Fragment key={m.id}>
                 {unread && m.id === unread.firstId && (
                   <div data-unread-divider className="my-3 flex items-center gap-3 text-xs text-[#b9b2ff]">
@@ -3048,6 +3148,7 @@ export default function Home() {
                 )}
                 <Message
                   m={m}
+                  grouped={!search && !(unread && m.id === unread.firstId) && sameMessageGroup(messages[index - 1], m) && !Object.values(runs).some((r) => r.messageId === messages[index - 1]?.id && r.gid === gid)}
                   mine={m.sender_id === me?.id}
                   readByOther={!!readReceipts[m.id]}
                   onVisible={() => markMessageVisible(m)}
@@ -3126,11 +3227,18 @@ export default function Home() {
               )}
             </div>
             {error && (
-              <div className="app-error mx-4 rounded-lg p-2 text-sm" role="alert">
+              <div className={`app-error mx-4 rounded-lg p-2 text-sm${error === OFFLINE_SAVED_EN || error === OFFLINE_SAVED_ZH ? " app-error-pending" : ""}`} role="alert">
                 {error}
                 <button onClick={() => setError("")} className="float-right" aria-label="×">
                   <Icon name="x" size={16} />
                 </button>
+              </div>
+            )}
+            {pendingSendCount > 0 && (
+              <div className="pending-send-strip mx-4 mt-2 rounded-lg p-2 text-sm" role="status">
+                {language === "zh"
+                  ? `⚠ ${pendingSendCount} 条消息尚未发送，网络恢复后将自动发送。`
+                  : `⚠ ${pendingSendCount} ${pendingSendCount === 1 ? "message" : "messages"} not sent yet — will send automatically when you are back online.`}
               </div>
             )}
             {(reply || editing) && (
@@ -3156,7 +3264,7 @@ export default function Home() {
             {attachment && (
               <div className="mx-4 mt-2 flex items-center justify-between rounded-xl border border-[#30394b] bg-[#191f2c] px-3 py-2 text-xs">
                 <span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span>
-                <button onClick={() => setAttachment(null)} className="text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
+                <button onClick={() => setAttachment(null)} className="link-action text-red-300">{language === "zh" ? "移除" : "Remove"}</button>
               </div>
             )}
             <div
@@ -3376,7 +3484,7 @@ export default function Home() {
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
             onSubmit={async (e) => { e.preventDefault(); const v = createRoomName.trim(); if (!v) { setCreateRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } if (await createGroup(v)) { setCreateRoomOpen(false); setCreateRoomName((current) => (current.trim() === v ? "" : current)); setCreateRoomError(""); } }}
           >
-            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "新建房间" : "Create room"}</b><button type="button" onClick={() => setCreateRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
+            <div className="mb-3 flex justify-between"><h2 className="m-0 text-base font-bold">{language === "zh" ? "新建房间" : "Create room"}</h2><button type="button" onClick={() => setCreateRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={createRoomName} onChange={(e) => { setCreateRoomName(e.target.value); setCreateRoomError(""); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
             {createRoomError && <p className="mt-2 text-xs text-red-300">{createRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
@@ -3392,7 +3500,7 @@ export default function Home() {
             className="w-full max-w-md rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl"
             onSubmit={(e) => { e.preventDefault(); const v = renameRoomName.trim(); if (!v) { setRenameRoomError(language === "zh" ? "房间名称不能为空。" : "Room name is required."); return; } const gen = sessionGenRef.current; const targetGid = gid; renameSaveQueueRef.current = renameSaveQueueRef.current.then(async () => { try { await call(`/groups/${targetGid}/name`, token, { method: "PATCH", body: JSON.stringify({ name: v }) }); if (gen !== sessionGenRef.current) return; setRenameRoomOpen(false); const key = `${me?.id ?? ""}:${targetGid}`; if (renameRoomDrafts.get(key)?.draft.trim() === v) renameRoomDrafts.delete(key); setRenameRoomName((current) => (current.trim() === v ? "" : current)); setRenameRoomError(""); await refresh(); } catch (err) { if (gen === sessionGenRef.current) fail(err); } }); }}
           >
-            <div className="mb-3 flex justify-between"><b>{language === "zh" ? "重命名房间" : "Rename room"}</b><button type="button" onClick={() => setRenameRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
+            <div className="mb-3 flex justify-between"><h2 className="m-0 text-base font-bold">{language === "zh" ? "重命名房间" : "Rename room"}</h2><button type="button" onClick={() => setRenameRoomOpen(false)} aria-label="×"><Icon name="x" size={16} /></button></div>
             <input autoFocus value={renameRoomName} onChange={(e) => { const draft = e.target.value; setRenameRoomName(draft); setRenameRoomError(""); const base = groups.find((g) => g.id === gid)?.name || ""; const key = `${me?.id ?? ""}:${gid}`; if (draft && draft !== base) renameRoomDrafts.set(key, { base, draft }); else renameRoomDrafts.delete(key); }} placeholder={language === "zh" ? "房间名称" : "Room name"} className="field" required />
             {renameRoomError && <p className="mt-2 text-xs text-red-300">{renameRoomError}</p>}
             <div className="mt-3 flex justify-end gap-2">
@@ -3404,8 +3512,8 @@ export default function Home() {
       )}
       {lightbox && (
         <div role="dialog" aria-label={language === "zh" ? "图片预览" : "Image preview"} className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLightbox(null)}>
-          <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] px-3 py-1 text-lg"><Icon name="x" size={18} /></button>
-          <img src={lightbox.src} alt="" className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain" />
+          <button type="button" aria-label={language === "zh" ? "关闭" : "Close"} onClick={() => setLightbox(null)} className="link-action icon-close absolute right-4 top-4 rounded-full border border-[#30394b] bg-[#171d29] text-lg"><Icon name="x" size={18} /></button>
+          <img src={lightbox.src} alt="" className="lightbox-image rounded-xl" />
         </div>
       )}
     </main>
@@ -3432,7 +3540,7 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
         onSubmit={onSubmit}
         className="auth-card w-[min(420px,92vw)] rounded-3xl border border-white/10 bg-[#121722]/95 p-8 shadow-2xl"
       >
-        <div className="auth-brand flex items-center gap-3 text-3xl font-bold"><b><img src="/logo.svg" alt="" className="h-9 w-9" /></b> Hearthroom</div>
+        <h1 className="auth-brand m-0 flex items-center gap-3 text-3xl font-bold"><b><img src="/logo.svg" alt="" className="h-9 w-9" /></b> Hearthroom</h1>
         <p className="text-[#8d99ad]">{t("app.tagline")}</p>
         {registering && (
           <input
@@ -3468,14 +3576,14 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
             aria-describedby={registering ? "password-safety-note" : undefined}
             minLength={7}
             className="field"
-            style={{ paddingRight: "4rem" }}
+            style={{ paddingRight: "4.5rem" }}
             required
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
             aria-label={showPassword ? (language === "zh" ? "隐藏密码" : "Hide password") : (language === "zh" ? "显示密码" : "Show password")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-sm text-[#8d99ad]"
+            className="link-action absolute right-1 top-1/2 -translate-y-1/2 text-sm text-[#8d99ad]"
           >
             {showPassword ? (language === "zh" ? "隐藏" : "Hide") : (language === "zh" ? "显示" : "Show")}
           </button>
@@ -3511,26 +3619,26 @@ function Auth({ registering, setRegistering, inviteToken, setInviteToken, invite
             {t("auth.password.help")}
           </p>
         )}
-        {registering && <label className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[var(--text-soft)]"><input name="accept_terms" type="checkbox" required checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5"/><span>{language === "zh" ? "我同意" : "I agree to the"} <a href="/terms" className="text-[var(--accent-strong)]">{language === "zh" ? "服务条款" : "Terms"}</a> {language === "zh" ? "和" : "and"} <a href="/privacy" className="text-[var(--accent-strong)]">{language === "zh" ? "隐私政策" : "Privacy Policy"}</a>.</span></label>}
+        {registering && <label className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-[var(--text-soft)]"><input name="accept_terms" type="checkbox" required checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5"/><span>{language === "zh" ? "我同意" : "I agree to the"} <a href="/terms" className="text-[var(--accent-text)]">{language === "zh" ? "服务条款" : "Terms"}</a> {language === "zh" ? "和" : "and"} <a href="/privacy" className="text-[var(--accent-text)]">{language === "zh" ? "隐私政策" : "Privacy Policy"}</a>.</span></label>}
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
+        {notice && <p role="status" className="text-sm text-[var(--accent-text)]">{notice}</p>}
         <button className="mt-5 w-full rounded-xl bg-[#8b7cf6] p-3 font-semibold">
           {registering ? t("auth.create") : t("auth.signin")}
         </button>
         <button
           type="button"
           onClick={() => setRegistering(!registering)}
-          className="mt-3 w-full text-sm text-[#a99dfb]"
+          className="link-action mt-1 w-full text-sm text-[#a99dfb]"
         >
           {registering
             ? t("auth.switch.signin")
             : t("auth.switch.create")}
         </button>
-        {!registering && <a href="/forgot-password" className="mt-3 block text-center text-sm text-[var(--accent-strong)]">{language === "zh" ? "忘记密码？" : "Forgot password?"}</a>}
-        <button type="button" onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="mt-3 w-full text-sm text-[#8d99ad]">
+        {!registering && <a href="/forgot-password" className="link-action mt-1 w-full text-sm text-[var(--accent-text)]">{language === "zh" ? "忘记密码？" : "Forgot password?"}</a>}
+        <button type="button" onClick={() => setLanguage(language === "en" ? "zh" : "en")} className="link-action mt-1 w-full text-sm text-[#8d99ad]">
           {t("language.switch")}
         </button>
-        <nav aria-label="Legal" className="mt-5 flex flex-wrap justify-center gap-3 border-t border-[var(--line)] pt-4 text-xs text-[var(--muted)]">{!registering && <><a href="/privacy">Privacy</a><a href="/terms">Terms</a></>}<a href="/data-deletion">Data deletion</a></nav>
+        <nav aria-label="Legal" className="mt-3 flex flex-wrap justify-center gap-1 border-t border-[var(--line)] pt-2 text-xs text-[var(--muted)]">{!registering && <><a href="/privacy" className="link-action">Privacy</a><a href="/terms" className="link-action">Terms</a></>}<a href="/data-deletion" className="link-action">Data deletion</a></nav>
       </form>
     </main>
   );
@@ -3544,12 +3652,11 @@ function Welcome({ onDemo, onCreate }: any) {
         <button
           type="button"
           onClick={() => setLanguage(language === "en" ? "zh" : "en")}
-          className="mt-3 text-sm text-[var(--accent-strong)]"
+          className="link-action mt-2 text-sm text-[var(--accent-text)]"
         >
           {t("language.switch")}
         </button>
-        <div className="mt-4 text-5xl"><Icon name="sparkles" size={48} /></div>
-        <h1 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h1>
+        <h2 className="mt-4 text-3xl font-bold">{t("welcome.title")}</h2>
         <p className="text-[#8d99ad]">{t("welcome.body")}</p>
         <div className="mt-6 flex flex-col items-center gap-2">
           <button
@@ -3560,7 +3667,7 @@ function Welcome({ onDemo, onCreate }: any) {
           </button>
           <button
             onClick={onDemo}
-            className="px-2 py-1 text-sm text-[var(--accent-strong)] underline-offset-2 hover:underline"
+            className="px-2 py-1 text-sm text-[var(--accent-text)] underline-offset-2 hover:underline"
           >
             {t("welcome.demo")}
           </button>
@@ -3727,7 +3834,7 @@ const imagePreviewDrafts = new Map<string, string>();
 // and closing the dialog used to collapse its loaded
 // player and reset its speed the same way.
 const voicePlayerDrafts = new Map<string, { url: string; speed: string }>();
-function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canShare, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare, sessionGenRef }: any) {
+function Message({ m, grouped, mine, name, readByOther, onVisible, onReply, onEdit, onDelete, onDownload, onOpenAttachment, onZoom, onBodyClick, onPin, onSave, onForward, onHistory, canPin, canShare, canTranslate, onTranslate, onTranslateError, onReact, onRemember, onFeedback, onShare, sessionGenRef }: any) {
   const { language, t } = useI18n();
   // Replies store the quote baked into the content ("> Replying to …"),
   // while the ↪ block renders the same original again. Display the body
@@ -3830,6 +3937,13 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
   useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
   useEffect(() => () => { if (audioUrl && voicePlayerDrafts.get(String(m.id))?.url !== audioUrl) URL.revokeObjectURL(audioUrl); if (imageUrl && imagePreviewDrafts.get(String(m.id)) !== imageUrl) URL.revokeObjectURL(imageUrl); }, [audioUrl, imageUrl, m.id]);
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = Number(audioSpeed); }, [audioUrl, audioSpeed]);
+  const isAgent = m.sender_type === "agent";
+  // System notes (the demo welcome) are stored with the reader as
+  // sender, but they are not the reader's words: no right
+  // alignment, no own bubble, no sent tick, no edit/delete
+  // (round 1304, design review S13).
+  const isSystem = m.kind === "system";
+  const alignRight = !!mine && !isSystem && OWN_MESSAGES_ALIGN_RIGHT;
   useEffect(() => {
     if (mine || !articleRef.current || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver((entries) => {
@@ -3839,23 +3953,30 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
     return () => observer.disconnect();
   }, [m.id, mine]);
   return (
-    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} className={`group mb-5 flex gap-3${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined} onTouchStart={(e) => { const t = e.touches[0]; swipeRef.current = { x: t.clientX, y: t.clientY, fired: false }; }} onTouchMove={(e) => { const s = swipeRef.current; if (!s || s.fired || onBodyClick) return; const t = e.touches[0]; const dx = t.clientX - s.x; const dy = t.clientY - s.y; if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) { s.fired = true; onReply(); } }} onTouchEnd={() => { swipeRef.current = null; }} onTouchCancel={() => { swipeRef.current = null; }}>
-      <div
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl font-semibold ${m.sender_type === "agent" ? "bg-[#8b7cf6]" : "bg-[#2a6f68] text-white"}`}
-      >
-        {m.sender_type === "agent" ? <Icon name="sparkles" size={18} /> : name[0]}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="msg-head flex items-center gap-2">
-          <b className="min-w-0 truncate">{name}</b>
-          <time className="text-xs text-[#657189]">
-            {formatMoment(parseServerTime(m.created_at), language, "time")}
-          </time>
-          {m.is_edited && <span className="text-xs text-[#657189]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
+    <article ref={articleRef} data-message-id={m.id} data-sender-type={m.sender_type} data-message-kind={m.kind || undefined} data-grouped={grouped || undefined} className={`group relative flex gap-3 ${grouped ? "mb-2" : "mb-5"}${alignRight ? " msg-own-right" : ""}${onBodyClick ? " cursor-pointer" : ""}`} title={onBodyClick ? (language === "zh" ? "点击跳转到这条消息" : "Click to jump to this message") : undefined} onClick={onBodyClick ? (e) => { if ((e.target as HTMLElement).closest("button, a, input, select, textarea, img")) return; onBodyClick(); } : undefined} onTouchStart={(e) => { const t = e.touches[0]; swipeRef.current = { x: t.clientX, y: t.clientY, fired: false }; }} onTouchMove={(e) => { const s = swipeRef.current; if (!s || s.fired || onBodyClick) return; const t = e.touches[0]; const dx = t.clientX - s.x; const dy = t.clientY - s.y; if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) { s.fired = true; onReply(); } }} onTouchEnd={() => { swipeRef.current = null; }} onTouchCancel={() => { swipeRef.current = null; }}>
+      {alignRight ? null : grouped ? (
+        <div aria-hidden className="w-9 shrink-0" />
+      ) : (
+        <div
+          className={`msg-avatar grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] font-semibold ${isSystem ? "msg-avatar-system" : isAgent ? "bg-[var(--accent)] text-[var(--accent-contrast)]" : "bg-[var(--avatar)] text-white"}`}
+        >
+          {isSystem ? <Icon name="message" size={18} /> : isAgent ? <Icon name="sparkles" size={18} /> : name[0]}
+        </div>
+      )}
+      <div className={`min-w-0 flex-1${alignRight ? " flex flex-col items-end" : ""}`}>
+        <div className={`msg-head flex items-center gap-2${grouped && !isAgent ? " msg-head-grouped" : ""}${grouped && isAgent ? " msg-head-agent-grouped" : ""}${alignRight && !grouped ? " w-full justify-end" : ""}`}>
+          {isAgent && <span className="msg-ai-mark" aria-hidden>✦</span>}
+          {!alignRight && (!grouped || isAgent) && <b className="min-w-0 truncate">{isSystem ? "Hearthroom" : name}</b>}
+          {!grouped && (
+            <time className="text-xs text-[var(--muted)]">
+              {formatMoment(parseServerTime(m.created_at), language, "time")}
+            </time>
+          )}
+          {m.is_edited && <span className="text-xs text-[var(--muted)]" title={language === "zh" ? "已编辑" : "Edited"}>({language === "zh" ? "已编辑" : "edited"})</span>}
           {m.is_pinned && <span className="text-xs" title={language === "zh" ? "已置顶" : "Pinned"} aria-label={language === "zh" ? "已置顶" : "Pinned"}><Icon name="pin" size={14} /></span>}
-          {mine && <span className="text-xs text-[#657189]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
-          <span className="relative ml-auto flex gap-1">
-            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}><Icon name="ellipsis" size={20} /></button>
+          {mine && !isSystem && <span className="text-xs text-[var(--muted)]" title={readByOther ? (language === "zh" ? "已读" : "Seen") : (language === "zh" ? "已发送" : "Sent")}>{readByOther ? "✓✓" : "✓"}</span>}
+          <span className={`relative flex gap-1${alignRight ? "" : " ml-auto"}`}>
+            <button onClick={() => setMenuOpen((v) => !v)} className="msg-action" aria-label={language === "zh" ? "更多操作" : "More actions"} aria-expanded={menuOpen}><Icon name="ellipsis" size={16} /></button>
             {menuOpen && (
               <>
                 <button aria-hidden tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 cursor-default" />
@@ -3893,12 +4014,12 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
                   >
                     {translating ? t("message.translating") : t("message.translate")}
                   </button>}
-                  {mine && (
+                  {mine && !isSystem && (
                     <>
                       <button onClick={() => { setMenuOpen(false); onEdit(); }} className="msg-menu-item">
                         {t("message.edit")}
                       </button>
-                      <button onClick={() => { setMenuOpen(false); if (deleteSubmittingRef.current) return; deleteSubmittingRef.current = true; void Promise.resolve(onDelete()).finally(() => { deleteSubmittingRef.current = false; }); }} className="msg-menu-item text-red-600">
+                      <button onClick={() => { setMenuOpen(false); if (deleteSubmittingRef.current) return; deleteSubmittingRef.current = true; void Promise.resolve(onDelete()).finally(() => { deleteSubmittingRef.current = false; }); }} className="msg-menu-item text-[var(--danger)]">
                         {t("message.delete")}
                       </button>
                     </>
@@ -3908,7 +4029,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
             )}
           </span>
         </div>
-        <div className={`message-body prose max-w-none break-words text-sm leading-6 ${mine ? "message-body-mine" : ""}`}>
+        <div className={`message-body prose max-w-none break-words text-sm leading-6 ${isSystem ? "message-body-system" : mine ? "message-body-mine" : ""}${isAgent ? " message-body-agent" : ""}`}>
           {m.forwarded_from && <div className="mb-2 text-xs text-[#8d99ad]">↪ {language === "zh" ? "转发自" : "Forwarded from"} {m.forwarded_from.sender_name || (language === "zh" ? "原消息" : "original message")}</div>}
           {m.reply_to && <div title={m.reply_to.content} className="mb-2 line-clamp-2 rounded-lg border-l-2 border-[#8b7cf6] bg-[#171d29] p-2 text-xs text-[#8d99ad]">↪ {m.reply_to.content}</div>}
           <ReactMarkdown>{displayContent}</ReactMarkdown>
@@ -3921,7 +4042,7 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
               <>
                 <p className="break-all text-[#b9b2ff]">{shareInfo.url}</p>
                 <p className="mt-1 text-[#8d99ad]">{language === "zh" ? "链接 72 小时后过期" : "This link expires in 72 hours"}</p>
-                <button onClick={async () => { try { await navigator.clipboard?.writeText(shareInfo.url); setShareInfo({ url: shareInfo.url, copied: true }); } catch { setShareInfo({ url: shareInfo.url, copied: false }); } }} className="mt-1 text-[#b9b2ff]">{shareInfo.copied ? (language === "zh" ? "已复制" : "Copied") : (language === "zh" ? "复制链接" : "Copy link")}</button>
+                <button onClick={async () => { try { await navigator.clipboard?.writeText(shareInfo.url); setShareInfo({ url: shareInfo.url, copied: true }); } catch { setShareInfo({ url: shareInfo.url, copied: false }); } }} className="link-action mt-1 text-[#b9b2ff]">{shareInfo.copied ? (language === "zh" ? "已复制" : "Copied") : (language === "zh" ? "复制链接" : "Copy link")}</button>
               </>
             )}
           </div>
@@ -3929,11 +4050,11 @@ function Message({ m, mine, name, readByOther, onVisible, onReply, onEdit, onDel
         {m.attachment && (
           m.attachment.content_type?.startsWith("audio/") ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-xs text-[#b9b2ff]">
-              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { if (voiceSubmittingRef.current) return; voiceSubmittingRef.current = true; const gen = sessionGenRef?.current; try { const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeed }); setAudioUrl(url); } } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { voiceSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
-              {audioUrl && <select value={audioSpeed} aria-label={t("message.voiceSpeed")} onChange={(e) => { setAudioSpeed(e.target.value); voicePlayerDrafts.set(String(m.id), { url: audioUrl, speed: e.target.value }); if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
+              {audioUrl ? <audio ref={audioRef} controls src={audioUrl} className="max-w-full" /> : <button onClick={async () => { if (voiceSubmittingRef.current) return; voiceSubmittingRef.current = true; const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session (round 1297). */ const url = await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeed }); setAudioUrl(url); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { voiceSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] px-3 py-2"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {t("message.voice")}</button>}
+              {audioUrl && <select value={audioSpeed} aria-label={t("message.voiceSpeed")} onChange={(e) => { setAudioSpeed(e.target.value); voicePlayerDrafts.set(String(m.id), { url: audioUrl, speed: e.target.value }); if (audioRef.current) audioRef.current.playbackRate = Number(e.target.value); }} className="compact-select border border-[#30394b] bg-[#0b0e14]"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>}
               <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="rounded-lg border border-[#30394b] px-2 py-1" aria-label={language === "zh" ? "下载" : "Download"}><Icon name="download" size={14} /></button>
             </div>
-          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (!imageUrl) { if (previewSubmittingRef.current) return; previewSubmittingRef.current = true; } const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session (round 1284). */ const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); else if (imagePreviewDrafts.get(String(m.id)) === imageUrl) imagePreviewDrafts.delete(String(m.id)); setImageUrl(url); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { previewSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
+          ) : m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (!imageUrl) { if (previewSubmittingRef.current) return; previewSubmittingRef.current = true; } const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session (round 1284). */ const url = imageUrl ? "" : await onOpenAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); else if (imagePreviewDrafts.get(String(m.id)) === imageUrl) imagePreviewDrafts.delete(String(m.id)); setImageUrl(url); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) onTranslateError(e); } finally { previewSubmittingRef.current = false; } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrl ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrl && <img src={imageUrl} alt={m.attachment.name} onClick={() => onZoom(imageUrl)} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="message-image-preview mt-2 cursor-zoom-in rounded-xl" />}</div> : <button onClick={() => onDownload(m.attachment.id, m.attachment.name)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>
         )}
         {translation && <div className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] p-2 text-sm text-[#b9b2ff]">{translation}</div>}
         {!!m.reactions?.length && <div className="mt-2 flex gap-1">{m.reactions.map((r: Obj) => <span key={r.emoji} className="rounded-full border border-[#30394b] bg-[#171d29] px-2 py-0.5 text-xs">{r.emoji} {r.count}</span>)}</div>}
@@ -3974,13 +4095,13 @@ function RunCard({ name, provider, run, onStop, onRetry }: any) {
     return (
       <div className="agent-run-card agent-run-generating mb-2 ml-12 flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs" role="status" aria-live="polite">
         <span className="flex items-end gap-1" aria-hidden="true">
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "150ms" }} />
-          <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-[#7ba889]" style={{ animationDelay: "300ms" }} />
+          <span className="typing-dot" />
+          <span className="typing-dot" style={{ animationDelay: "150ms" }} />
+          <span className="typing-dot" style={{ animationDelay: "300ms" }} />
         </span>
         <span><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {name} {labels[run.status] || run.status}</span>
-        {elapsedSec !== null && <span className="text-[#5a6b5e]">{elapsedSec}s</span>}
-        <span className="text-[#5a6b5e]">· {eta}</span>
+        {elapsedSec !== null && <span className="text-[var(--muted)]">{elapsedSec}s</span>}
+        <span className="text-[var(--muted)]">· {eta}</span>
         <button onClick={onStop} className="agent-run-action agent-run-stop">
           {language === "zh" ? "停止" : "Stop"}
         </button>
@@ -4080,28 +4201,46 @@ function ContextPanel({
   }, [draftKey, memoryCreateDraft, editingMemoryId, memoryEditDrafts, memorySearch, editingEventId, eventEditDrafts, editingAgentId, agentEditDrafts, eventCreateDraft, planCreateDraft, actionCreateDraft, pollCreateDraft, pollChoices]);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [stripScrollable, setStripScrollable] = useState(false);
+  const [stripAtEnd, setStripAtEnd] = useState(true);
   useEffect(() => {
     const el = stripRef.current;
     if (!el) return;
-    const check = () => setStripScrollable(el.scrollWidth > el.clientWidth + 1);
+    const check = () => {
+      setStripScrollable(el.scrollWidth > el.clientWidth + 1);
+      setStripAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    };
     check();
+    el.addEventListener("scroll", check, { passive: true });
     window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
+    return () => { el.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
   }, [language]);
+  // Keep the active tab in view when the panel switches (round
+  // 1294). Since round 1303 the strip wraps to two rows instead
+  // of scrolling, so no tab hides past the right edge (design
+  // review S7: Vote faded, Events fully hidden at 390px); the
+  // scrollable fade/hint below now only guard narrower widths
+  // where a label itself overflows its third.
+  useEffect(() => {
+    const el = stripRef.current;
+    const tab = el?.querySelector<HTMLElement>("[data-active-tab='true']");
+    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
   return (
     <aside className="context scroll min-h-0 overflow-y-auto border-l border-[#252c3a] bg-[#10151f]">
-      <nav className="sticky top-0 z-10 flex border-b border-[#252c3a] bg-[#10151f] p-2">
-        <div ref={stripRef} className={`tab-strip flex min-w-0 flex-1 items-center overflow-x-auto ${stripScrollable ? "can-scroll" : ""}`}>
+      <nav className="sticky top-0 z-10 flex items-start border-b border-[#252c3a] bg-[#10151f] p-2">
+        <div ref={stripRef} className={`tab-strip flex min-w-0 flex-1 flex-wrap items-center ${stripScrollable ? "can-scroll" : ""}`}>
         {(["people", "memory", "decisions", "actions", "polls", "events"] as Panel[]).map((x) => (
           <button
             key={x}
+            data-active-tab={active === x ? "true" : undefined}
             onClick={() => setActive(x)}
-            className={`flex-1 shrink-0 whitespace-nowrap rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
+            className={`flex-1 basis-1/3 shrink-0 whitespace-nowrap rounded-lg px-1 py-2 text-xs capitalize ${active === x ? "bg-[#29243f] text-[#b9b2ff]" : "text-[#8d99ad]"}`}
           >
             {{ people: t("panel.people"), memory: t("panel.memory"), decisions: t("panel.plans"), actions: t("panel.next"), polls: t("panel.vote"), events: t("panel.events") }[x]}
           </button>
         ))}
         </div>
+        {stripScrollable && !stripAtEnd && <button type="button" className="tab-scroll-hint shrink-0 rounded-lg px-1 py-2 text-[#8d99ad]" aria-label={language === "zh" ? "显示更多标签" : "Show more tabs"} title={language === "zh" ? "显示更多标签" : "Show more tabs"} onClick={() => stripRef.current?.scrollBy({ left: 140, behavior: "smooth" })}><Icon name="chevron-right" size={14} /></button>}
         <button onClick={onCollapse} className="drawer-collapse shrink-0 rounded-lg bg-[#191f2c] px-2 py-2 text-sm text-[#a99dfb] hover:bg-[#252b3b]" aria-label={language === "zh" ? "收起侧边栏" : "Collapse side panel"} title={language === "zh" ? "收起侧边栏" : "Collapse side panel"}><Icon name="chevron-right" size={18} /></button>
       </nav>
       <div className="p-4">
@@ -4356,7 +4495,7 @@ const parkEventDraft = (event: Obj, patch: Partial<{ title: string; starts_at: s
           </div>
         </form>
       ) : (
-        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{formatMoment(parseServerTime(event.starts_at), language, "datetime")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${formatMoment(parseServerTime(event.ends_at), language, "datetime")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex shrink-0 items-start gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="text-xs text-red-300" onClick={() => { if (eventDeletingRef.current.has(event.id)) return; eventDeletingRef.current.add(event.id); const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }).finally(() => { eventDeletingRef.current.delete(event.id); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
+        <div className="flex justify-between gap-2"><div className="min-w-0 break-words"><b>{event.title}</b>{parseServerTime(event.starts_at) < now && <small className="ml-2 text-[#8d99ad]">{language === "zh" ? "已过期" : "Past"}</small>}<small className="block text-[#8d99ad]">{formatMoment(parseServerTime(event.starts_at), language, "datetime")}{event.ends_at ? ` · ${language === "zh" ? "至" : "to"} ${formatMoment(parseServerTime(event.ends_at), language, "datetime")}` : ""} {event.location ? `· ${event.location}` : ""}</small>{event.reminder_minutes != null && <small className="block text-[#8d99ad]"><Icon name="bell" size={12} style={{ verticalAlign: "-2px" }} /> {fmtReminder(Number(event.reminder_minutes))}</small>}</div><div className="flex min-w-0 flex-wrap items-start justify-end gap-2">{(me?.id === event.created_by || ctx.my_role === "owner") && <button className="link-action text-xs text-[#b9b2ff]" aria-label={language === "zh" ? "编辑活动" : "Edit event"} onClick={() => setEditingEventId(event.id)}><Icon name="pencil" size={14} /></button>}<button className="link-action text-xs text-red-300" onClick={() => { if (eventDeletingRef.current.has(event.id)) return; eventDeletingRef.current.add(event.id); const gen = sessionGenRef?.current; call(`/groups/${gid}/events/${event.id}`,token,{method:"DELETE"}).then(() => { if (!sessionGenRef || gen === sessionGenRef.current) refresh(); }).catch((err) => { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }).finally(() => { eventDeletingRef.current.delete(event.id); }); }} aria-label="×"><Icon name="x" size={14} /></button></div></div>
       )}
     </Card>)}</div>
     <PanelTitle title={language === "zh" ? "通知" : "Notifications"} />
@@ -4485,79 +4624,30 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
   };
   return (
     <>
-      {isOwner && <>
-        <PanelTitle title={language === "zh" ? "数据保留" : "Data retention"} />
-        <label className="mb-4 block text-xs text-[var(--muted)]">
-          {language === "zh" ? "自动删除早于所选期限的消息" : "Automatically delete messages older than"}
-          <select
-            className="field mt-2"
-            value={ctx.retention_days ?? ""}
-            onChange={(e) => {
-              const retention_days=e.target.value ? Number(e.target.value) : null;
-              const gen = sessionGenRef?.current;
-              retentionSaveQueueRef.current = retentionSaveQueueRef.current.then(() =>
-                call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
-                  .then(() => { if (!stale(gen)) updateCtx((current:Obj) => ({...current,retention_days})); })
-                  .catch((err) => { if (!stale(gen)) fail(err); }));
-            }}
-          >
-            <option value="">{language === "zh" ? "永久保留" : "Keep forever"}</option>
-            <option value="30">30 {language === "zh" ? "天" : "days"}</option>
-            <option value="90">90 {language === "zh" ? "天" : "days"}</option>
-            <option value="365">1 {language === "zh" ? "年" : "year"}</option>
-          </select>
-        </label>
-        <PanelTitle title={language === "zh" ? "AI 助手权限" : "AI helper permissions"} />
-        <label className="mb-4 flex items-start gap-2 text-xs">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={!!ctx.members_can_add_agents}
-            onChange={(e) => {
-              const members_can_add_agents=e.target.checked;
-              const previous=!!ctx.members_can_add_agents;
-              updateCtx((current:Obj) => ({...current,members_can_add_agents}));
-              const gen = sessionGenRef?.current;
-              const version = ++permissionSaveVersionRef.current;
-              permissionSaveQueueRef.current = permissionSaveQueueRef.current.then(() =>
-                call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
-                  .catch((error) => {
-                    if (stale(gen) || version !== permissionSaveVersionRef.current) return;
-                    updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
-                    fail(error);
-                  }));
-            }}
-          />
-          <span><b>{language === "zh" ? "允许成员添加自己的助手" : "Let members add their own helpers"}</b><small className="mt-1 block text-[var(--muted)]">{language === "zh" ? "成员只能添加和移除自己拥有的助手；模型凭据不会与其他成员共享。" : "Members can only add and remove helpers they own. Model credentials are never shared with other members."}</small></span>
-        </label>
-      </>}
       <PanelTitle title={language === "zh" ? "成员" : "People"} />
       {ctx.members.map((x: Obj) => (
         <div key={x.id} className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 break-words"><Chip label={`● ${x.display_name}`} /><small className="ml-2 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
-          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const role=e.target.value; const gen = sessionGenRef?.current; const queued = (roleSaveQueueRef.current.get(x.id) || Promise.resolve()).then(() => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); })); roleSaveQueueRef.current.set(x.id, queued); }} className="rounded border border-[#30394b] bg-[#0b0e14] px-1 text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (memberRemovingRef.current.has(x.id)) return; if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); memberRemovingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { memberRemovingRef.current.delete(x.id); } }} className="text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (transferSubmittingRef.current.has(x.id)) return; if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); transferSubmittingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { transferSubmittingRef.current.delete(x.id); } }} className="text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
+          <div className="flex min-w-0 items-center gap-2"><span className="member-name-pill min-w-0 break-words rounded-xl bg-[#191f2c] px-2 py-1 text-sm">{`● ${x.display_name}`}</span><small className="member-role ml-2 shrink-0 text-[#8d99ad]">{x.role === "owner" ? (language === "zh" ? "房主" : "Owner") : x.role === "caregiver" ? (language === "zh" ? "照护者" : "Caregiver") : (language === "zh" ? "成员" : "Member")}</small></div>
+          <div className="flex flex-wrap items-center gap-2">{isOwner && x.id !== me?.id && <select value={x.role || "member"} onChange={(e) => { const role=e.target.value; const gen = sessionGenRef?.current; const queued = (roleSaveQueueRef.current.get(x.id) || Promise.resolve()).then(() => call(`/groups/${gid}/members/${x.id}/role`,token,{method:"PATCH",body:JSON.stringify({role})}).then(() => { if (!stale(gen)) refresh(); }).catch((err) => { if (!stale(gen)) alert(err.message); })); roleSaveQueueRef.current.set(x.id, queued); }} className="compact-select border border-[#30394b] bg-[#0b0e14] text-xs"><option value="member">{language === "zh" ? "成员" : "Member"}</option><option value="caregiver">{language === "zh" ? "照护者" : "Caregiver"}</option></select>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (memberRemovingRef.current.has(x.id)) return; if (confirmRemoveMemberId !== x.id) { setConfirmRemoveMemberId(x.id); return; } setConfirmRemoveMemberId(null); memberRemovingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/members/${x.id}`, token, { method: "DELETE" }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { memberRemovingRef.current.delete(x.id); } }} className="link-action text-xs text-red-300">{confirmRemoveMemberId === x.id ? (language === "zh" ? "确认移除？" : "Confirm remove?") : (language === "zh" ? "移除" : "Remove")}</button>}{isOwner && x.id !== me?.id && <button onClick={async () => { if (transferSubmittingRef.current.has(x.id)) return; if (confirmTransferUserId !== x.id) { setConfirmTransferUserId(x.id); return; } setConfirmTransferUserId(null); transferSubmittingRef.current.add(x.id); const gen = sessionGenRef?.current; try { await call(`/groups/${gid}/transfer`, token, { method: "POST", body: JSON.stringify({ user_id: x.id }) }); if (!stale(gen)) refresh(); } catch (err) { if (!stale(gen)) fail(err); } finally { transferSubmittingRef.current.delete(x.id); } }} className="link-action text-xs text-[#b9b2ff]">{confirmTransferUserId === x.id ? (language === "zh" ? "确认转让？" : "Confirm transfer?") : (language === "zh" ? "转让房主" : "Transfer")}</button>}{x.id !== me?.id && <button onClick={() => onMessage(x)} className="link-action text-xs text-[#b9b2ff]">{language === "zh" ? "私聊" : "Message"}</button>}</div>
         </div>
       ))}
-      {ctx.agents.length > 0 ? (
-        <PanelTitle title={language === "zh" ? "AI 助手" : "AI agents"} />
-      ) : (isOwner || ctx.members_can_add_agents) && onAddHelper ? (
-        <button type="button" onClick={onAddHelper} className="mb-2 mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-2 text-left text-sm text-[#b9b2ff] hover:bg-[#252b3b]">
-          <Icon name="plus" size={14} /> {language === "zh" ? "添加 AI 助手" : "Add AI helper"}
-        </button>
-      ) : null}
+      {ctx.agents.length > 0 && <>
+        <PanelTitle title={language === "zh" ? "AI 助手" : "AI helpers"} />
+        <p className="ai-presence-note mb-2 text-xs text-[#8d99ad]">✦ {language === "zh" ? "AI 助手能看到这个房间的消息。" : "AI helpers here can see this room's messages."}</p>
+      </>}
       {ctx.agents.map((a: Obj) => (
         <Card key={a.id}>
           <div className="flex justify-between">
             <span className="min-w-0 break-words">
               <b><Icon name="sparkles" size={14} style={{ verticalAlign: "-2px" }} /> {a.name}</b>
               <small className="block text-[#8d99ad]">
-                {a.provider} · {displayRoleDescription(a.role_description, language)}
+                {a.provider} · {displayRoleDescription(a.role_description, language)}{ctx.members.find((m: Obj) => m.id === a.owner_id) ? ` · ${language === "zh" ? `由 ${ctx.members.find((m: Obj) => m.id === a.owner_id).display_name} 添加` : `Added by ${ctx.members.find((m: Obj) => m.id === a.owner_id).display_name}`}` : ""}
               </small>
             </span>
-            <div className="flex shrink-0 items-start gap-2">
+            <div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
             {a.owner_id === me?.id && <button
               onClick={() => setEditingAgentId(editingAgentId === a.id ? null : a.id)}
-              className="text-xs text-[#b9b2ff]"
+              className="link-action text-xs text-[#b9b2ff]"
             >
               {language === "zh" ? "编辑" : "Edit"}
             </button>}
@@ -4575,7 +4665,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
                   if (!stale(gen)) refresh();
                 } catch (err) { if (!stale(gen)) fail(err); } finally { agentRemovingRef.current.delete(a.id); }
               }}
-              className="text-xs text-red-300"
+              className="link-action text-xs text-red-300"
             >
               {confirmRemoveAgentId === a.id
                 ? (language === "zh" ? "确认移除？" : "Confirm remove?")
@@ -4595,7 +4685,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
                   if (!stale(gen)) refresh();
                 } catch (err) { if (!stale(gen)) fail(err); } finally { agentDeletingRef.current.delete(a.id); }
               }}
-              className="text-xs text-red-300"
+              className="link-action text-xs text-red-300"
             >
               {confirmDeleteAgentId === a.id
                 ? (language === "zh" ? "确认删除？" : "Confirm delete?")
@@ -4688,7 +4778,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
                   <label className="flex items-center justify-between gap-2">
                     <span>{language === "zh" ? "最短间隔" : "Minimum gap"}</span>
                     <select
-                      className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
+                      className="compact-select border border-[#30394b] bg-[#0b0e14]"
                       value={a.proactive_cooldown_seconds ?? 300}
                       disabled={savingAgent === a.id}
                       onChange={(e) => void updateAgent(a, { proactive_cooldown_seconds: e.target.value })}
@@ -4702,7 +4792,7 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
                   <label className="flex items-center justify-between gap-2">
                     <span>{language === "zh" ? "每天最多回复" : "Daily limit"}</span>
                     <select
-                      className="rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1"
+                      className="compact-select border border-[#30394b] bg-[#0b0e14]"
                       value={a.proactive_daily_limit ?? 10}
                       disabled={savingAgent === a.id}
                       onChange={(e) => void updateAgent(a, { proactive_daily_limit: e.target.value })}
@@ -4728,12 +4818,64 @@ function People({ ctx, token, gid, refresh, updateCtx, fail, me, onMessage, onAd
               )}
               <div className="min-h-4 text-[11px]" role="status" aria-live="polite">
                 {savingAgent === a.id && <span className="text-[var(--muted)]">{language === "zh" ? "正在保存…" : "Saving…"}</span>}
-                {savedAgent === a.id && <span className="text-[var(--accent)]">✓ {language === "zh" ? "已保存" : "Saved"}</span>}
+                {savedAgent === a.id && <span className="text-[var(--accent-text)]">✓ {language === "zh" ? "已保存" : "Saved"}</span>}
               </div>
             </div>
           )}
         </Card>
       ))}
+      {(isOwner || ctx.members_can_add_agents) && onAddHelper && (
+        <button type="button" onClick={onAddHelper} className="mb-2 mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-2 text-left text-sm text-[#b9b2ff] hover:bg-[#252b3b]">
+          <Icon name="plus" size={14} /> {language === "zh" ? "添加 AI 助手" : "Add AI helper"}
+        </button>
+      )}
+      {isOwner && <>
+        <PanelTitle title={language === "zh" ? "房间设置" : "Room settings"} />
+        <p className="mb-1 text-xs font-semibold">{language === "zh" ? "消息保留" : "Message retention"}</p>
+        <label className="mb-4 block text-xs text-[var(--muted)]">
+          {language === "zh" ? "自动删除早于所选期限的消息" : "Automatically delete messages older than"}
+          <select
+            className="field mt-2"
+            value={ctx.retention_days ?? ""}
+            onChange={(e) => {
+              const retention_days=e.target.value ? Number(e.target.value) : null;
+              const gen = sessionGenRef?.current;
+              retentionSaveQueueRef.current = retentionSaveQueueRef.current.then(() =>
+                call(`/groups/${gid}/retention`,token,{method:"PATCH",body:JSON.stringify({retention_days})})
+                  .then(() => { if (!stale(gen)) updateCtx((current:Obj) => ({...current,retention_days})); })
+                  .catch((err) => { if (!stale(gen)) fail(err); }));
+            }}
+          >
+            <option value="">{language === "zh" ? "永久保留" : "Keep forever"}</option>
+            <option value="30">30 {language === "zh" ? "天" : "days"}</option>
+            <option value="90">90 {language === "zh" ? "天" : "days"}</option>
+            <option value="365">1 {language === "zh" ? "年" : "year"}</option>
+          </select>
+        </label>
+        <p className="mb-1 text-xs font-semibold">{language === "zh" ? "AI 助手权限" : "AI helper permissions"}</p>
+        <label className="mb-4 flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={!!ctx.members_can_add_agents}
+            onChange={(e) => {
+              const members_can_add_agents=e.target.checked;
+              const previous=!!ctx.members_can_add_agents;
+              updateCtx((current:Obj) => ({...current,members_can_add_agents}));
+              const gen = sessionGenRef?.current;
+              const version = ++permissionSaveVersionRef.current;
+              permissionSaveQueueRef.current = permissionSaveQueueRef.current.then(() =>
+                call(`/groups/${gid}/agent-permissions`,token,{method:"PATCH",body:JSON.stringify({members_can_add_agents})})
+                  .catch((error) => {
+                    if (stale(gen) || version !== permissionSaveVersionRef.current) return;
+                    updateCtx((current:Obj) => ({...current,members_can_add_agents:previous}));
+                    fail(error);
+                  }));
+            }}
+          />
+          <span><b>{language === "zh" ? "允许成员添加自己的助手" : "Let members add their own helpers"}</b><small className="mt-1 block text-[var(--muted)]">{language === "zh" ? "成员只能管理自己的助手，模型密钥不会共享。" : "Members manage only their own helpers. Their model keys stay private."}</small></span>
+        </label>
+      </>}
     </>
   );
 }
@@ -4915,7 +5057,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef, memo
                   </span>
                   <span className="flex shrink-0 gap-2">
                     {me?.id === m.owner_id && (
-                      <button onClick={() => setEditingMemoryId(m.id)} className="text-[#b9b2ff]">
+                      <button onClick={() => setEditingMemoryId(m.id)} className="link-action text-[#b9b2ff]">
                         {language === "zh" ? "编辑" : "Edit"}
                       </button>
                     )}
@@ -4931,7 +5073,7 @@ function MemoryPanel({ ctx, token, gid, me, updateCtx, fail, sessionGenRef, memo
                           }));
                         } catch (err) { if (!sessionGenRef || gen === sessionGenRef.current) fail(err); }
                       }}
-                      className="text-red-300"
+                      className="link-action text-red-300"
                     >
                       {language === "zh" ? "撤销" : "Revoke"}
                     </button>
@@ -5037,7 +5179,7 @@ function PollPanel({ ctx, token, gid, refresh, fail, sessionGenRef, pollCreateDr
           <Card key={poll.id}>
             <div className="flex items-start justify-between gap-2">
               <b className="min-w-0 break-words">{poll.question}</b>
-              <span className="shrink-0 text-[10px] text-[#8d99ad]">{poll.total_voters || 0} {language === "zh" ? "人已投" : "voted"}</span>
+              <span className="shrink-0 text-[11px] text-[#8d99ad]">{poll.total_voters || 0} {language === "zh" ? "人已投" : "voted"}</span>
             </div>
             <div className="mt-3 space-y-2">
               {poll.options.map((option: Obj) => (
@@ -5215,16 +5357,16 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, plan
         <Card key={d.id}>
           <div className="flex items-start justify-between gap-2">
             <b className="min-w-0 break-words">{d.title}</b>
-            <span className="rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
+            <span className="rounded-full bg-[#202d3b] px-2 py-1 text-[11px] text-[#a9d8cb]">
               {d.confirmed_count || 0}/{d.people_count || 0} {language === "zh" ? "人已确认" : "confirmed"}
             </span>
           </div>
           <p className="my-1 break-words text-xs text-[#aab3c4]">{d.description}</p>
-          <span className="rounded-full bg-[#29243f] px-2 py-1 text-[10px] text-[#b9b2ff]">
+          <span className="rounded-full bg-[#29243f] px-2 py-1 text-[11px] text-[#b9b2ff]">
             {d.state === "APPROVED" ? (d.approval_policy === "majority" ? (language === "zh" ? "多数已同意" : "Majority agreed") : (language === "zh" ? "大家已同意" : "Everyone agreed")) : d.state === "SUPERSEDED" ? (language === "zh" ? "已替换" : "Replaced") : (language === "zh" ? "还在讨论" : "Still discussing")}
           </span>
           {d.approval_policy === "majority" && (
-            <span className="ml-2 rounded-full bg-[#202d3b] px-2 py-1 text-[10px] text-[#a9d8cb]">
+            <span className="ml-2 rounded-full bg-[#202d3b] px-2 py-1 text-[11px] text-[#a9d8cb]">
               {language === "zh" ? "多数通过" : "Majority rule"}
             </span>
           )}
@@ -5245,7 +5387,7 @@ function DecisionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, plan
             </button>
           )}
           {d.objected_by?.length > 0 && (
-            <span className="ml-2 text-[10px] text-red-300">
+            <span className="ml-2 text-[11px] text-red-300">
               {language === "zh" ? "反对：" : "Objected: "}{d.objected_by.join("、")}
             </span>
           )}
@@ -5479,7 +5621,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, action
             <select
               value={a.status}
               onChange={(e) => saveAction(a, { status: e.target.value })}
-              className="bg-transparent text-xs text-[#b9b2ff]"
+              className="compact-select bg-transparent text-xs text-[#b9b2ff]"
             >
               <option value="OPEN">{language === "zh" ? "未开始" : "OPEN"}</option>
               <option value="IN_PROGRESS">{language === "zh" ? "进行中" : "IN_PROGRESS"}</option>
@@ -5490,7 +5632,7 @@ function ActionPanel({ ctx, token, gid, me, refresh, fail, sessionGenRef, action
               value={a.owner_id || ""}
               aria-label={language === "zh" ? "负责人" : "Owner"}
               onChange={(e) => saveAction(a, { owner_id: e.target.value || null })}
-              className="bg-transparent text-xs text-[#b9b2ff]"
+              className="compact-select bg-transparent text-xs text-[#b9b2ff]"
             >
               <option value="">{language === "zh" ? "未指定负责人" : "Unassigned"}</option>
               {(ctx.members || []).map((m: Obj) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
@@ -5554,7 +5696,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef, sh
       <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold">{language === "zh" ? "分享链接" : "Share links"}</h2>
-          <button onClick={close} aria-label={language === "zh" ? "关闭" : "Close"} className="rounded px-2 py-1 text-[#8d99ad] hover:bg-[#252b3b]"><Icon name="x" size={16} /></button>
+          <button onClick={close} aria-label={language === "zh" ? "关闭" : "Close"} className="link-action icon-close text-[#8d99ad] hover:bg-[#252b3b]"><Icon name="x" size={16} /></button>
         </div>
         {!loaded ? (
           <p className="text-sm text-[#8d99ad]">{language === "zh" ? "加载中…" : "Loading…"}</p>
@@ -5572,7 +5714,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef, sh
                     {st === "active" ? (language === "zh" ? "有效" : "Active") : st === "revoked" ? (language === "zh" ? "已撤销" : "Revoked") : (language === "zh" ? "已过期" : "Expired")}
                   </p>
                   {st === "active" && (
-                    <button onClick={() => void revokeOne(l.id)} className="mt-2 rounded-lg border border-[#30394b] px-2 py-1 text-xs text-red-300 hover:bg-[#252b3b]">
+                    <button onClick={() => void revokeOne(l.id)} className="link-action mt-2 rounded-lg border border-[#30394b] text-xs text-red-300 hover:bg-[#252b3b]">
                       {language === "zh" ? "撤销此链接" : "Revoke this link"}
                     </button>
                   )}
@@ -5582,7 +5724,7 @@ function ShareLinksDialog({ token, gid, messages, close, fail, sessionGenRef, sh
           </ul>
         )}
         {links.some((l) => statusOf(l) === "active") && (
-          <button onClick={() => void revokeAll()} className="mt-4 w-full rounded-lg border border-[#30394b] px-3 py-2 text-sm text-red-300 hover:bg-[#252b3b]">
+          <button onClick={() => void revokeAll()} className="link-action mt-4 w-full rounded-lg border border-[#30394b] text-sm text-red-300 hover:bg-[#252b3b]">
             {language === "zh" ? "撤销全部有效链接" : "Revoke all active links"}
           </button>
         )}
@@ -5617,6 +5759,13 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
   });
   const [inviteExpires, setInviteExpires] = useState(() => inviteLinkDrafts.get(draftKey)?.expires ?? "");
   const [alreadyMember, setAlreadyMember] = useState("");
+  // One main path (round 1295): the backend mints a single
+  // email-bound private link that serves new people (register)
+  // and registered people (accept) alike, so the dialog leads
+  // with that link and keeps the invitation-code form behind a
+  // collapsed secondary toggle instead of explaining two kinds.
+  const [otherWaysOpen, setOtherWaysOpen] = useState(false);
+  const inviteCode = (() => { try { return new URL(inviteUrl).searchParams.get("invite") || ""; } catch { return ""; } })();
   const [pendingInvites, setPendingInvites] = useState<Obj[]>([]);
   // One invite at a time (round 1168): a double-tap on Invite
   // fired two POST /members and minted two pending invitations
@@ -5652,7 +5801,7 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
     return () => window.clearInterval(t);
   }, [gid,token]);
   return (
-    <Modal title={language === "zh" ? "邀请家人或朋友" : "Invite family or friends"} close={close}>
+    <Modal title={language === "zh" ? "邀请进这个房间" : "Invite someone to this room"} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -5719,7 +5868,7 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
         }}
       >
         <p className="text-sm text-[#8d99ad]">
-          {language === "zh" ? "已注册用户会收到邀请链接，点开即加入；新用户会生成一个 7 天有效的专属邀请链接。" : "Registered people get an invitation link to accept; new people get a private link valid for 7 days."}
+          {language === "zh" ? "对方会收到专属链接，7 天内有效。" : "They'll get a private link, valid 7 days."}
         </p>
         <input
           name="email"
@@ -5732,9 +5881,11 @@ function InviteDialog({ token, gid, me, close, done, fail, sessionGenRef }: any)
         />
         <button className="small-primary">{language === "zh" ? "邀请" : "Invite"}</button>
         {alreadyMember && <p className="mt-2 text-sm text-[var(--danger)]">{language === "zh" ? `${alreadyMember} 已是本房间成员。` : `${alreadyMember} is already a member of this room.`}</p>}
-        {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p>{inviteExpires && <p className="mb-2 text-xs">{language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(inviteExpires)}</p>}<button type="button" className="small-primary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
+        {inviteUrl && <div className="mt-3 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2 break-all">{inviteUrl}</p>{inviteExpires && <p className="mb-2 text-xs">{language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(inviteExpires)}</p>}<button type="button" className="small-secondary" onClick={() => void navigator.clipboard.writeText(inviteUrl)}>{language === "zh" ? "复制链接" : "Copy link"}</button></div>}
+        <button type="button" aria-expanded={otherWaysOpen} onClick={() => setOtherWaysOpen((open: boolean) => !open)} className="link-action link-action-block mt-3 text-sm text-[#8d99ad]">{language === "zh" ? "改用邀请码" : "Use a code instead"}</button>
+        {otherWaysOpen && (inviteCode ? <div className="mt-2 rounded-xl bg-[#eef6ef] p-3 text-sm text-[#26483e]"><p className="mb-2">{language === "zh" ? "注册时粘贴这个邀请码也可以。" : "Or paste this code when registering."}</p><p className="invite-code mb-2 break-all">{inviteCode}</p><button type="button" className="small-secondary" onClick={() => void navigator.clipboard.writeText(inviteCode)}>{language === "zh" ? "复制邀请码" : "Copy code"}</button></div> : <p className="mt-2 text-sm text-[#8d99ad]">{language === "zh" ? "先在上方生成邀请链接，这里会出现邀请码。" : "Create an invite link above first, then a code appears here."}</p>)}
       </form>
-      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "待接受邀请" : "Pending invitations"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="text-[var(--danger)]" onClick={() => { if (inviteRevokingRef.current.has(item.id)) return; inviteRevokingRef.current.add(item.id); const gen = sessionGenRef.current; void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(() => { if (!stale(gen)) void loadInvites(); }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { inviteRevokingRef.current.delete(item.id); }); }}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
+      {pendingInvites.some((item:Obj) => !item.used_at) && <div className="mt-4 border-t border-[var(--line)] pt-3"><b className="text-sm">{language === "zh" ? "等待接受" : "Waiting to be accepted"}</b>{pendingInvites.filter((item:Obj) => !item.used_at).map((item:Obj) => <div key={item.id} className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="min-w-0 flex-1 truncate">{item.email} · {language === "zh" ? "有效期至" : "Expires"} {fmtExpiry(item.expires_at)}</span><button className="link-action shrink-0 text-[var(--danger)]" onClick={() => { if (inviteRevokingRef.current.has(item.id)) return; inviteRevokingRef.current.add(item.id); const gen = sessionGenRef.current; void call(`/groups/${gid}/invites/${item.id}`,token,{method:"DELETE"}).then(() => { if (!stale(gen)) void loadInvites(); }).catch((e: any) => { if (!stale(gen)) fail(e); }).finally(() => { inviteRevokingRef.current.delete(item.id); }); }}>{language === "zh" ? "撤销" : "Revoke"}</button></div>)}</div>}
     </Modal>
   );
 }
@@ -5805,7 +5956,6 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
   // Same one-voice-fetch-per-message guard as the room
   // view (round 1200).
   const voiceSubmittingRef = useRef<Set<string>>(new Set());
-  const roleLabel = !target.role ? "" : target.role === "owner" ? (language === "zh" ? "房主" : "Owner") : target.role === "member" ? (language === "zh" ? "成员" : "Member") : target.role;
   // Escape closes the dialog, like the invite / add-helper modals.
   // While the lightbox sits above this dialog it owns Escape
   // (round 1116): capture listeners on window fire in registration
@@ -6012,11 +6162,15 @@ function DirectDialog({ token, me, target, close, fail, onZoom, lightboxOpen, se
     } finally { setBusy(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div role="dialog" aria-label={language === "zh" ? `与 ${target.display_name} 私聊` : `Private chat with ${target.display_name}`} aria-hidden={lightboxOpen || undefined} className={`fixed inset-0 z-50 grid grid-cols-1 place-items-center bg-black/60 p-4${lightboxOpen ? " invisible pointer-events-none" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      {/* While the image lightbox is open the DM steps back
+          (round 1295): hidden but still mounted, so closing the
+          lightbox returns to the same thread and draft instead
+          of stacking two visible dialogs. */}
       <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
-        <div className="mb-3 flex justify-between"><b className="min-w-0 truncate">{language === "zh" ? "与" : "Private chat with"} {target.display_name}{roleLabel ? ` (${roleLabel})` : ""}{language === "zh" ? "私聊" : ""}</b><button onClick={close} aria-label="×"><Icon name="x" size={16} /></button></div>
+        <div className="mb-3 flex justify-between gap-2"><h2 className="m-0 min-w-0 truncate text-base font-bold">{target.display_name}</h2><button onClick={close} aria-label="×" className="link-action icon-close"><Icon name="x" size={16} /></button></div>
         <div className="scroll min-h-48 flex-1 overflow-y-auto rounded-xl bg-[#0b0e14] p-3">
-          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[11px] text-[#8d99ad]">{formatMoment(parseServerTime(m.created_at), language, "time")}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { const hidden = imageUrls[m.id]; if (imagePreviewDrafts.get(String(m.id)) === hidden) imagePreviewDrafts.delete(String(m.id)); URL.revokeObjectURL(hidden); setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); setImageUrls((old) => ({ ...old, [m.id]: url })); } } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="mt-2 max-h-72 max-w-full cursor-zoom-in rounded-xl object-contain" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select value={audioSpeeds[m.id] || "1"} aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { setAudioSpeeds((old) => ({ ...old, [m.id]: e.target.value })); voicePlayerDrafts.set(String(m.id), { url: audioUrls[m.id], speed: e.target.value }); const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="mt-1 rounded border border-[#30394b] bg-[#0b0e14] px-2 py-1 text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeeds[m.id] || voicePlayerDrafts.get(String(m.id))?.speed || "1" }); setAudioUrls((old) => ({ ...old, [m.id]: url })); } } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
+          {messages.map((m) => <div key={m.id} className={`mb-2 max-w-[85%] rounded-xl p-2 text-sm ${m.sender_id === me?.id ? "ml-auto bg-[#29243f]" : "bg-[#191f2c]"}`}><div className="break-words">{m.content}</div>{m.created_at && <div className="mt-1 text-[11px] text-[#8d99ad]">{formatMoment(parseServerTime(m.created_at), language, "time")}</div>}{m.attachment ? (m.attachment.content_type?.startsWith("image/") ? <div className="mt-2"><button onClick={async () => { if (imageUrls[m.id]) { const hidden = imageUrls[m.id]; if (imagePreviewDrafts.get(String(m.id)) === hidden) imagePreviewDrafts.delete(String(m.id)); URL.revokeObjectURL(hidden); setImageUrls((old) => { const n = { ...old }; delete n[m.id]; return n; }); return; } if (previewSubmittingRef.current.has(m.id)) return; previewSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session. */ const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) imagePreviewDrafts.set(String(m.id), url); setImageUrls((old) => ({ ...old, [m.id]: url })); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { previewSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="image" size={14} style={{ verticalAlign: "-2px" }} /> {imageUrls[m.id] ? (language === "zh" ? "隐藏图片" : "Hide image") : (language === "zh" ? "预览图片" : "Preview image")}</button>{imageUrls[m.id] && <img src={imageUrls[m.id]} alt={m.attachment.name} onClick={() => onZoom(imageUrls[m.id])} title={language === "zh" ? "点击放大" : "Click to enlarge"} className="message-image-preview mt-2 cursor-zoom-in rounded-xl" />}</div> : m.attachment.content_type?.startsWith("audio/") ? (<div className="mt-2">{audioUrls[m.id] ? (<><audio ref={(el) => { audioRefs.current[m.id] = el; }} controls src={audioUrls[m.id]} className="max-w-full" /><select value={audioSpeeds[m.id] || "1"} aria-label={language === "zh" ? "播放速度" : "Playback speed"} onChange={(e) => { setAudioSpeeds((old) => ({ ...old, [m.id]: e.target.value })); voicePlayerDrafts.set(String(m.id), { url: audioUrls[m.id], speed: e.target.value }); const el = audioRefs.current[m.id]; if (el) el.playbackRate = Number(e.target.value); }} className="compact-select mt-1 border border-[#30394b] bg-[#0b0e14] text-xs"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></>) : (<button onClick={async () => { if (voiceSubmittingRef.current.has(m.id)) return; voiceSubmittingRef.current.add(m.id); const gen = sessionGenRef?.current; try { /* A fetch landing after sign-out is dropped by the generation guard below, so revoke its blob instead of leaking it for the page session. */ const url = await openAttachment(m.attachment.id); if (gen === sessionGenRef?.current) { if (url) voicePlayerDrafts.set(String(m.id), { url, speed: audioSpeeds[m.id] || voicePlayerDrafts.get(String(m.id))?.speed || "1" }); setAudioUrls((old) => ({ ...old, [m.id]: url })); } else if (url) URL.revokeObjectURL(url); } catch (e) { if (gen === sessionGenRef?.current) fail(e); } finally { voiceSubmittingRef.current.delete(m.id); } }} className="rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="play" size={14} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "播放语音" : "Play voice note"}</button>)}</div>) : <button onClick={() => void downloadAttachment(m.attachment.id)} className="mt-2 rounded-lg border border-[#30394b] bg-[#171d29] px-3 py-2 text-left text-xs text-[#b9b2ff]"><Icon name="paperclip" size={14} style={{ verticalAlign: "-2px" }} /> {m.attachment.name} · {Math.max(1, Math.round(m.attachment.size / 1024))} KB</button>) : null}</div>)}
           {!messages.length && <p className="text-sm text-[#8d99ad]">{language === "zh" ? "开始一段私聊。" : "Start a private conversation."}</p>}
         </div>
         {attachment && <div className="mt-2 flex items-center gap-2 text-xs"><span><Icon name="paperclip" size={12} style={{ verticalAlign: "-2px" }} /> {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="×"><Icon name="x" size={14} /></button></div>}
@@ -6242,7 +6396,7 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
           aria-label={language === "zh" ? "助手职责（可选）" : "Helper role (optional)"}
           className="field mt-1"
         />
-        <button type="button" onClick={() => setAdvanced((value) => !value)} className="mt-3 text-left text-sm text-[var(--accent-strong)]">
+        <button type="button" onClick={() => setAdvanced((value) => !value)} className="link-action link-action-block mt-2 text-left text-sm text-[var(--accent-text)]">
           <Icon name={advanced ? "chevron-down" : "chevron-right"} size={16} style={{ verticalAlign: "-2px" }} /> {language === "zh" ? "高级设置" : "Advanced settings"}
         </button>
         {!advanced && <input type="hidden" name="provider" value="ollama" />}
@@ -6271,8 +6425,8 @@ function AgentDialog({ token, gid, me, close, done, fail, sessionGenRef }: any) 
             </button>
             <p className="mt-2 text-xs text-[var(--muted)]">{language === "zh" ? "出于官方安全限制，授权必须在你的电脑上通过 127.0.0.1 回调完成。" : "The official flow requires authorization to finish on your computer through a 127.0.0.1 callback."}</p>
           </>}
-          {chatgpt?.connected && <div className="mt-2 flex items-center justify-between gap-2"><span>{chatgpt.scope_authorized ? "✓" : "!"} {chatgpt.scope_authorized ? (language === "zh" ? "已连接" : "Connected") : (language === "zh" ? "已登录，但未授权订阅额度" : "Signed in, but plan usage is not authorized")}{chatgpt.account ? ` · ${chatgpt.account}` : ""}</span><span className="flex gap-3"><button type="button" className="text-[var(--accent-strong)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "刷新" : "Refresh"}</button><button type="button" className="text-red-500" onClick={() => void disconnectChatGPT()}>{language === "zh" ? "断开" : "Disconnect"}</button></span></div>}
-          {connectionNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-[var(--accent-strong)]">✓ {connectionNotice}</p>}
+          {chatgpt?.connected && <div className="mt-2 flex items-center justify-between gap-2"><span>{chatgpt.scope_authorized ? "✓" : "!"} {chatgpt.scope_authorized ? (language === "zh" ? "已连接" : "Connected") : (language === "zh" ? "已登录，但未授权订阅额度" : "Signed in, but plan usage is not authorized")}{chatgpt.account ? ` · ${chatgpt.account}` : ""}</span><span className="flex gap-3"><button type="button" className="link-action text-[var(--accent-text)]" onClick={() => void loadChatGPT()}>{language === "zh" ? "刷新" : "Refresh"}</button><button type="button" className="link-action text-[var(--danger)]" onClick={() => void disconnectChatGPT()}>{language === "zh" ? "断开" : "Disconnect"}</button></span></div>}
+          {connectionNotice && <p role="status" aria-live="polite" className="mt-3 text-sm text-[var(--accent-text)]">✓ {connectionNotice}</p>}
           {connectInfo && <div className="mt-3" aria-live="polite">
             <p className="font-medium">{language === "zh" ? "在 Hearthroom 仓库目录运行：" : "Run this from the Hearthroom repository:"}</p>
             <code className="mt-2 block overflow-x-auto rounded-lg bg-black/10 p-2 text-xs">{`uv run python scripts/connect-chatgpt.py --server "${API}" --code "${connectInfo.import_code}"`}</code>
@@ -6328,8 +6482,8 @@ function Modal({ title, close, children }: any) {
     >
       <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#30394b] bg-[#121722] p-5 shadow-2xl">
         <div className="mb-4 flex justify-between">
-          <b>{title}</b>
-          <button onClick={close} aria-label="×"><Icon name="x" size={16} /></button>
+          <h2 className="m-0 text-base font-bold">{title}</h2>
+          <button onClick={close} aria-label="×" className="link-action icon-close"><Icon name="x" size={16} /></button>
         </div>
         {children}
       </div>
@@ -6341,7 +6495,7 @@ function Empty({ icon, title, text }: any) {
     <div className="empty-state grid h-full min-h-64 place-items-center p-8 text-center">
       <div>
         <div className="text-4xl">{icon}</div>
-        <b className="mt-3 block">{title}</b>
+        <h2 className="mb-0 mt-3 text-base font-bold">{title}</h2>
         <p className="max-w-sm text-sm text-[#8d99ad]">{text}</p>
       </div>
     </div>
@@ -6354,16 +6508,11 @@ function PanelTitle({ title, action, onClick }: any) {
         {title}
       </h2>
       {action && (
-        <button onClick={onClick} className="text-xs text-[#b9b2ff]">
+        <button onClick={onClick} className="link-action text-xs text-[#b9b2ff]">
           <Icon name="plus" size={12} style={{ verticalAlign: "-2px" }} /> {action}
         </button>
       )}
     </div>
-  );
-}
-function Chip({ label }: { label: string }) {
-  return (
-    <div className="my-2 rounded-xl bg-[#191f2c] p-2 text-sm">{label}</div>
   );
 }
 function Card({ children }: { children: React.ReactNode }) {

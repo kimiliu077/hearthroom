@@ -316,7 +316,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -341,7 +341,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await owner.getByRole("button", { name: "Invite people" }).click();
     // The dialog copy used to promise direct join; it now states the
     // real accept flow.
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     // Registered users are NOT auto-added: they get a pending link and
@@ -485,7 +485,7 @@ test("a private chat can send an image and shows it to both sides on Galaxy S24 
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -557,7 +557,7 @@ test("a private chat can send an image and shows it to both sides on iPhone SE (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -630,7 +630,7 @@ test("a private chat can send an image and shows it to both sides on Pixel 6a (r
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -703,7 +703,7 @@ test("a private chat can send an image and shows it to both sides on iPhone 14 (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -776,7 +776,7 @@ test("a private chat can send an image and shows it to both sides on Pixel 6 (ro
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -850,7 +850,7 @@ test("a private chat can send an image and shows it to both sides on iPhone 15 (
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -924,7 +924,7 @@ test("a private chat can send an image and shows it to both sides at 320px (roun
     await owner.locator(".context nav").getByRole("button", { name: "People", exact: true }).click();
     await owner.locator(".context").getByRole("button", { name: "Message", exact: true }).click();
     const ownerDialog = owner.locator(".fixed.inset-0.z-50");
-    await expect(ownerDialog.getByText("Private chat with")).toBeVisible({ timeout: 15000 });
+    await expect(ownerDialog.getByPlaceholder("Write a private message")).toBeVisible({ timeout: 15000 });
     const card = owner.locator(".fixed.inset-0.z-50 > div");
     const cardBox = await card.boundingBox();
     expect(cardBox, "DM dialog card box").toBeTruthy();
@@ -2115,7 +2115,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2149,7 +2149,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2183,7 +2183,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2217,7 +2217,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2251,7 +2251,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2286,7 +2286,7 @@ test("a revoked invite link says invalid instead of showing a false confirmation
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
     expect(inviteUrl).toBeTruthy();
     await owner.getByRole("button", { name: "Revoke", exact: true }).click();
-    await expect(owner.getByText("Pending invitations")).toHaveCount(0);
+    await expect(owner.getByText("Waiting to be accepted")).toHaveCount(0);
     await visitor.goto(inviteUrl!);
     await expect(visitor.getByText("This invitation link is invalid or expired.")).toBeVisible();
     await expect(visitor.getByText("Invitation loaded")).toHaveCount(0);
@@ -2325,7 +2325,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r666-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
@@ -2374,7 +2374,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r667-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
@@ -2423,7 +2423,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r668-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
@@ -2472,7 +2472,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r669-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
@@ -2521,7 +2521,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r670-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();
@@ -2571,7 +2571,7 @@ test("inviting a registered user sends a pending link to accept, and pending inv
     await register(owner, "Direct Owner", `r671-dj-owner-${unique}@example.com`);
     await createRoom(owner, "Direct Join Room");
     await owner.getByRole("button", { name: "Invite people" }).click();
-    await expect(owner.getByText("Registered people get an invitation link to accept")).toBeVisible();
+    await expect(owner.getByText("They'll get a private link, valid 7 days.")).toBeVisible();
     await owner.getByPlaceholder("Their email").fill(memberEmail);
     await owner.getByRole("button", { name: "Invite", exact: true }).click();
     const inviteUrl = await owner.locator("text=/\\?invite=/").first().textContent();

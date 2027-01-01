@@ -257,7 +257,10 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
     const viewport = page.viewportSize()!;
     // (No overflow assertion: after the round-771 label shortening
     // the row fits at 320px. The loop below is the oracle.)
-    for (const name of ["Room info", "Invite people", "Search messages", "Highlights", "Notifications", "More room actions"]) {
+    // Highlights is not a bar button since the header-hierarchy
+    // round (1293): it lives in the … menu, checked right after
+    // the loop so its 320px reachability coverage is kept.
+    for (const name of ["Room info", "Invite people", "Search messages", "Add helper", "Notifications", "More room actions"]) {
       const btn = page.getByRole("button", { name, exact: true });
       await btn.scrollIntoViewIfNeeded();
       const b = await btn.boundingBox();
@@ -265,6 +268,15 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
       expect(b!.x, `${name} left`).toBeGreaterThanOrEqual(0);
       expect(b!.x + b!.width, `${name} right edge after scroll`).toBeLessThanOrEqual(viewport.width);
     }
+    await page.getByRole("button", { name: "More room actions" }).click();
+    const highlights = page.locator(".room-more-menu").getByRole("button", { name: "Highlights", exact: true });
+    await expect(highlights).toBeVisible({ timeout: 15000 });
+    const hb = await highlights.boundingBox();
+    expect(hb, "Highlights menu item box").toBeTruthy();
+    expect(hb!.x, "Highlights menu item left").toBeGreaterThanOrEqual(0);
+    expect(hb!.x + hb!.width, "Highlights menu item right edge").toBeLessThanOrEqual(viewport.width);
+    await page.getByRole("button", { name: "More room actions" }).click();
+    await expect(highlights).toBeHidden();
     await page.getByRole("button", { name: "Room info" }).click();
     const drawer = page.locator(".context");
     await expect(drawer).toBeVisible({ timeout: 15000 });
@@ -297,10 +309,11 @@ test("the layout fits at 320px (round 52)", async ({ browser }) => {
 
 test("a long unbroken message and display name fit at 390px (round 61)", async ({ browser }) => {
   // Round 61: the message body container is min-w-0 flex-1 with
-  // break-words, so a 200-char unbroken message should wrap — but
-  // the msg-head sender <b> has no truncate/min-w-0, and display
-  // names go up to 80 chars. An 80-char unbroken name must not push
-  // the ⋯ menu button out of the viewport.
+  // break-words, so a 200-char unbroken message should wrap, and an
+  // 80-char unbroken display name must not push the ⋯ menu button
+  // out of the viewport. Own messages carry no name since the
+  // right-alignment round, so the head is time + tick + menu; the
+  // long name still stresses the room header and member rows.
   test.setTimeout(180_000);
   const ctx = await browser.newContext({ ...devices["iPhone 15"] });
   const page = await ctx.newPage();
@@ -320,10 +333,11 @@ test("a long unbroken message and display name fit at 390px (round 61)", async (
     const bodyBox = await article.locator(".message-body").boundingBox();
     expect(bodyBox, "message body box").toBeTruthy();
     expect(bodyBox!.x + bodyBox!.width, "message body right edge").toBeLessThanOrEqual(viewport.width);
-    const nameBox = await article.locator(".msg-head b").boundingBox();
-    expect(nameBox, "sender name box").toBeTruthy();
-    expect(nameBox!.x, "name left").toBeGreaterThanOrEqual(0);
-    expect(nameBox!.x + nameBox!.width, "sender name right edge").toBeLessThanOrEqual(viewport.width);
+    await expect(article.locator(".msg-head b"), "own message carries no sender name").toHaveCount(0);
+    const headBox = await article.locator(".msg-head").boundingBox();
+    expect(headBox, "message head box").toBeTruthy();
+    expect(headBox!.x, "head left").toBeGreaterThanOrEqual(0);
+    expect(headBox!.x + headBox!.width, "message head right edge").toBeLessThanOrEqual(viewport.width);
     const moreBtn = article.getByRole("button", { name: "More actions" });
     const moreBox = await moreBtn.boundingBox();
     expect(moreBox, "more-actions button box").toBeTruthy();
